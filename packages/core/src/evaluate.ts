@@ -1,0 +1,188 @@
+import { parseCondition, type CondOperand, type ParsedCondition } from "./expr.js";
+
+type InconclusiveReason =
+  | "missing-input"
+  | "type-mismatch"
+  | "unsupported-expression"
+  | "invalid-expression"
+  | "unsupported-operation"
+  | "external-availability";
+
+interface Inconclusive {
+  kind: "inconclusive";
+  reason: InconclusiveReason;
+  reference?: string;
+  at?: string;
+}
+
+export type ConditionResult = { kind: "known"; value: boolean } | Inconclusive;
+type Scalar = string | number | boolean | null;
+type OperandResult = { kind: "value"; value: Scalar } | Inconclusive;
+
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function operandValue(operand: CondOperand, fields: Readonly<Record<string, unknown>>): OperandResult {
+  if (operand.type === "ref" && (operand.root !== "fields" || operand.path.length !== 1)) {
+    return { kind: "inconclusive", reason: "unsupported-expression", reference: operand.raw };
+  }
+  const value = operand.type === "literal" ? operand.value : own(fields, operand.path[0]);
+  if (value === undefined) return { kind: "inconclusive", reason: "missing-input", reference: operand.raw };
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    return { kind: "inconclusive", reason: operand.type === "literal" ? "invalid-expression" : "type-mismatch", reference: operand.raw };
+  }
+  if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
+    return { kind: "value", value };
+  }
+  return { kind: "inconclusive", reason: "type-mismatch", reference: operand.raw };
+}
+
+/** M7: 評価済みの Field 値とパース済みの式から、暗黙の型変換なしに等価比較する。 */
+export function evaluateCondition(
+  condition: ParsedCondition,
+  fields: Readonly<Record<string, unknown>>,
+): ConditionResult {
+  if (condition.errors.length || !condition.ast) return { kind: "inconclusive", reason: "invalid-expression" };
+  const ast = condition.ast;
+  if (ast.type !== "comparison" || (ast.op !== "==" && ast.op !== "!=")) {
+    return { kind: "inconclusive", reason: "unsupported-expression" };
+  }
+  const left = operandValue(ast.left, fields);
+  if (left.kind === "inconclusive") return left;
+  const right = operandValue(ast.right, fields);
+  if (right.kind === "inconclusive") return right;
+  if (typeof left.value !== typeof right.value) return { kind: "inconclusive", reason: "type-mismatch" };
+  return { kind: "known", value: ast.op === "==" ? left.value === right.value : left.value !== right.value };
+}
+
+interface EvaluationField {
+  type: string;
+  eventId?: string;
+  visibleWhen?: string;
+  enabledWhen?: string;
+  permission?: unknown;
+}
+
+interface EvaluationBranch {
+  id: string;
+  to: string;
+  when?: string;
+  otherwise?: boolean;
+}
+
+interface EvaluationEvent {
+  from: string;
+  to?: string;
+  target?: string;
+  trigger?: string | { component: string; event: string };
+  branches?: readonly EvaluationBranch[];
+}
+
+interface RoleAccess {
+  screen?: { view: boolean };
+  fields?: Readonly<Record<string, { view?: boolean; edit?: boolean }>>;
+  events?: Readonly<Record<string, { execute?: boolean }>>;
+}
+
+/** Resolved Specification のうち、M7 が参照する契約。 */
+export interface EvaluationScreen {
+  fields?: Readonly<Record<string, EvaluationField>>;
+  events?: Readonly<Record<string, EvaluationEvent>>;
+  accessControl?: { roles: Readonly<Record<string, RoleAccess>> };
+  permissions?: readonly unknown[];
+}
+
+/** 評価時点の観測入力。fields は既定値・Binding を解決した後の Effective Field Value。 */
+export interface EvaluationInput {
+  state: string;
+  actor?: string;
+  fields: Readonly<Record<string, unknown>>;
+  /** 仕様外の業務判定。必要な結果を取得できない場合は明示的に unknown を渡す。 */
+  externalAvailability?: boolean | "unknown";
+}
+
+export type OperationResult =
+  | { kind: "selected"; branch?: string; to: string }
+  | { kind: "denied"; reason: "state" | "permission" | "visibility" | "enabled" | "external-availability" }
+  | { kind: "no-match" }
+  | Inconclusive;
+
+export interface PreparedOperation {
+  evaluate(input: EvaluationInput): OperationResult;
+}
+
+const unsupportedOperation: OperationResult = { kind: "inconclusive", reason: "unsupported-operation" };
+
+/** 検証済み・参照解決済みの単一画面を対象に、条件式を一度だけパースして繰り返し評価する。 */
+export function prepareOperation(
+  screen: EvaluationScreen,
+  eventId: string,
+  targetId?: string,
+): PreparedOperation {
+  const event = own(screen.events, eventId);
+  if (!event || typeof event.trigger === "object" || screen.permissions?.length) {
+    return { evaluate: () => unsupportedOperation };
+  }
+  // 共通 Event の複数の Field のうちどれを操作するかは、呼び出し元が明示する。
+  const linkedFields = Object.keys(screen.fields ?? {}).filter((key) => own(screen.fields, key)?.eventId === eventId);
+  const target = targetId ?? event.target ?? (linkedFields.length === 1 ? linkedFields[0] : undefined);
+  const field = target === undefined ? undefined : own(screen.fields, target);
+  if ((target !== undefined && !field)
+    || (targetId !== undefined && (event.target ? targetId !== event.target : field?.eventId !== eventId))
+    || (target === undefined && linkedFields.length > 1)
+    || field?.permission !== undefined) {
+    return { evaluate: () => unsupportedOperation };
+  }
+  const visible = field?.visibleWhen === undefined ? undefined : parseCondition(field.visibleWhen);
+  const enabled = field?.enabledWhen === undefined ? undefined : parseCondition(field.enabledWhen);
+  const branches = event.branches?.map((branch) => ({
+    id: branch.id,
+    to: branch.to,
+    condition: branch.otherwise === true ? undefined : parseCondition(branch.when ?? ""),
+  }));
+
+  return {
+    evaluate(input) {
+      if (input.state !== event.from) return { kind: "denied", reason: "state" };
+      if (screen.accessControl) {
+        if (input.actor === undefined) return { kind: "inconclusive", reason: "missing-input", reference: "actor" };
+        const role = own(screen.accessControl.roles, input.actor);
+        const execute = own(role?.events, eventId)?.execute ?? own(role?.events, "*")?.execute;
+        if (role?.screen?.view !== true || execute !== true) return { kind: "denied", reason: "permission" };
+        if (target !== undefined) {
+          const individual = own(role.fields, target);
+          const wildcard = own(role.fields, "*");
+          if ((individual?.view ?? wildcard?.view) !== true
+            || (event.trigger === "change" && (individual?.edit ?? wildcard?.edit) !== true)) {
+            return { kind: "denied", reason: "permission" };
+          }
+        }
+      }
+      if (input.externalAvailability === false) return { kind: "denied", reason: "external-availability" };
+      if (visible) {
+        const result = evaluateCondition(visible, input.fields);
+        if (result.kind === "inconclusive") return { ...result, at: "visibleWhen" };
+        if (!result.value) return { kind: "denied", reason: "visibility" };
+      }
+      if (enabled) {
+        const result = evaluateCondition(enabled, input.fields);
+        if (result.kind === "inconclusive") return { ...result, at: "enabledWhen" };
+        if (!result.value) return { kind: "denied", reason: "enabled" };
+      }
+      if (input.externalAvailability === "unknown") return { kind: "inconclusive", reason: "external-availability" };
+      if (branches) {
+        for (const branch of branches) {
+          if (branch.condition) {
+            const result = evaluateCondition(branch.condition, input.fields);
+            if (result.kind === "inconclusive") return { ...result, at: branch.id };
+            if (!result.value) continue;
+          }
+          return { kind: "selected", branch: branch.id, to: branch.to };
+        }
+        return { kind: "no-match" };
+      }
+      return event.to === undefined ? unsupportedOperation : { kind: "selected", to: event.to };
+    },
+  };
+}
