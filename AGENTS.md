@@ -8,6 +8,7 @@
 - 開発速度と実行性能が衝突する場合や、機能、品質、セキュリティ、互換性に影響する判断は、選択肢と影響を示して利用者に相談する。
 - 問題・課題は [GitHub Issues](https://github.com/itwillrain/screen-spec/issues) で管理する。既存の課題を確認し、重複を避けて再現例や完了条件を記録する。対応する PR から Issue を参照する。
 - マイルストーンと進捗の正本は [Screen Spec Roadmap](https://github.com/users/itwillrain/projects/1)。Issue を該当するマイルストーンに割り当て、着手・完了時に状態を更新する。ROADMAP.md は設計意図と完了条件を参照するために使う。
+- 承認を待つ操作とそれに依存する作業だけを保留し、独立して進められる調査・実装・テスト・文書化を続ける。再開時に承認状況と最新の差分を確認する。
 
 ## Commit policy
 
