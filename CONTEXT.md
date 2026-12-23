@@ -123,3 +123,25 @@ _Avoid_: Validation Error, Schema Error
 **Field Review Workspace**:
 デザインを参照しながらScreen Elementsと直接関連するEvent、Branch、API、診断を確認する、エンジニア向けの読み取り専用Viewer領域。
 _Avoid_: Editor, Design preview
+
+## 仕様検証の用語（計画中）
+
+[ロードマップ](./ROADMAP.md) で使う概念。現行 YAML の予約語ではない。
+
+**Actor**:
+画面を操作する主体。ユーザー編集画面では、操作者の権限と編集対象の `fields.role` は独立している。
+
+**Input Domain**:
+検証対象の入力が取り得る値と組み合わせの範囲。Fixture に現れた値が全候補とは限らない。
+
+**Inconclusive（判定不能）**:
+入力不足、未対応の式、探索上限などにより結論を出せない結果。Fallback Branch がなく、すべての条件を偽と確認した No Match とは区別する。
+
+**Invariant（不変条件）**:
+対象とするすべての観測時点で成立する必要がある性質。例として、送信中の状態では再送信できないことが挙げられる。
+
+**Counterexample（反例）**:
+検証対象の性質が成立しないことを再現できる具体的な入力と状態。全件一致を要求していない場合、No Match が起きる入力はそれだけでは反例にならない。
+
+**Branch Coverage（分岐網羅率）**:
+指定した Input Domain で選択可能と確認できた Branch のうち、テストデータと操作で選択を確認した Branch の割合。先行する Branch が選ばれた場合、後続の条件が真でも後続は数えない。

@@ -1,0 +1,39 @@
+specVersion: "0.1"
+screen:
+  id: yabane-weekly
+  group: Yabane
+  name: 週別アサイン（1名・1週の抜粋）
+  description: >-
+    佐藤の2026-12-14週を編集する。入力は下書きにのみ反映し、試算成功時に計画に反映できる。
+    空欄は週指定を解除し、0は明示指定。期間外は操作不可で0を表示する。
+    期間判定、動的なヒント、試算処理、反映失敗は別紙参照。
+  layout:
+    sections:
+      - id: allocation
+        title: 週別アサイン
+        fields: [weeklyRate, applyButton]
+  fields:
+    weeklyRate:
+      label: 佐藤 2026-12-14の週 稼働率
+      type: number
+      required: false
+      # 0〜100の整数へ補正する。拒否を意味する min / max は使わない。
+    applyButton:
+      label: 計画に反映
+      type: button
+      eventId: applyPlan
+  states:
+    editing:
+      name: 週別アサイン編集中
+      initial: true
+    applied:
+      name: 計画への反映成功（保存完了は含まない）
+  events:
+    # 操作可能で反映が成功する経路のみを切り出す。
+    applyPlan:
+      trigger: click
+      target: applyButton
+      from: editing
+      to: applied
+      expects:
+        state: applied
