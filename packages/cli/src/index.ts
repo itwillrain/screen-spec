@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { resolve as resolvePath } from "node:path";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import {
   analyzeProject,
+  diagnoseBranches,
+  type EvaluationScreen,
   generateTestItems,
   testItemsToCsv,
   testItemsToMarkdown,
@@ -14,7 +16,8 @@ import { validateDocument, resolveDocument } from "@screen-spec/core/node";
 function printUsage(): void {
   console.error(`Usage:
   screen-spec validate <file.yaml> [<file.yaml> ...]
-  screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]`);
+  screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
+  screen-spec diagnose <screen.yaml> <eventId> <domain.json>`);
 }
 
 interface TestgenOptions {
@@ -85,6 +88,31 @@ async function runTestgen(args: string[]): Promise<number> {
   }
 }
 
+async function runDiagnose(args: string[]): Promise<number> {
+  const [path, eventId, domainPath] = args;
+  if (args.length !== 3 || args.some((arg) => !arg || arg.startsWith("-"))) {
+    printUsage();
+    return 2;
+  }
+  try {
+    const absolutePath = resolvePath(path);
+    const validation = await validateDocument(absolutePath);
+    if (!validation.valid) {
+      for (const issue of validation.issues) console.error(`✗ [${issue.stage}] ${issue.message}`);
+      return 1;
+    }
+    const document = await resolveDocument(absolutePath) as { screen?: EvaluationScreen };
+    if (!document.screen) throw new Error("Expected a screen document");
+    const domain: unknown = JSON.parse(readFileSync(resolvePath(domainPath), "utf8"));
+    const report = diagnoseBranches(document.screen, eventId, domain);
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    return 0;
+  } catch (error) {
+    console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
 async function runValidate(files: string[]): Promise<number> {
   if (files.length === 0) {
     printUsage();
@@ -145,6 +173,8 @@ async function main(): Promise<number> {
       return runValidate(rest);
     case "testgen":
       return runTestgen(rest);
+    case "diagnose":
+      return runDiagnose(rest);
     case undefined:
     case "-h":
     case "--help":

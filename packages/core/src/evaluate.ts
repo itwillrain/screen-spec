@@ -110,9 +110,17 @@ export type OperationResult =
 
 export interface PreparedOperation {
   evaluate(input: EvaluationInput): OperationResult;
+  /** 診断時だけ、操作可の場合に全 Branch の条件を独立に評価する。null は Fallback。 */
+  inspect(input: EvaluationInput): { result: OperationResult; conditions?: ReadonlyArray<ConditionResult | null> };
 }
 
-const unsupportedOperation: OperationResult = { kind: "inconclusive", reason: "unsupported-operation" };
+const unsupportedOperation: Inconclusive = { kind: "inconclusive", reason: "unsupported-operation" };
+const unsupported: PreparedOperation = {
+  evaluate: () => unsupportedOperation,
+  inspect: () => ({ result: unsupportedOperation }),
+};
+type AvailabilityResult = { kind: "allowed" } | Inconclusive | Extract<OperationResult, { kind: "denied" }>;
+const allowed = { kind: "allowed" } as const;
 
 /** 検証済み・参照解決済みの単一画面を対象に、条件式を一度だけパースして繰り返し評価する。 */
 export function prepareOperation(
@@ -122,7 +130,7 @@ export function prepareOperation(
 ): PreparedOperation {
   const event = own(screen.events, eventId);
   if (!event || typeof event.trigger === "object" || screen.permissions?.length) {
-    return { evaluate: () => unsupportedOperation };
+    return unsupported;
   }
   // 共通 Event の複数の Field のうちどれを操作するかは、呼び出し元が明示する。
   const linkedFields = Object.keys(screen.fields ?? {}).filter((key) => own(screen.fields, key)?.eventId === eventId);
@@ -132,7 +140,7 @@ export function prepareOperation(
     || (targetId !== undefined && (event.target ? targetId !== event.target : field?.eventId !== eventId))
     || (target === undefined && linkedFields.length > 1)
     || field?.permission !== undefined) {
-    return { evaluate: () => unsupportedOperation };
+    return unsupported;
   }
   const visible = field?.visibleWhen === undefined ? undefined : parseCondition(field.visibleWhen);
   const enabled = field?.enabledWhen === undefined ? undefined : parseCondition(field.enabledWhen);
@@ -142,47 +150,66 @@ export function prepareOperation(
     condition: branch.otherwise === true ? undefined : parseCondition(branch.when ?? ""),
   }));
 
+  const eventFrom = event.from;
+  const trigger = event.trigger;
+  const linearTo = event.to;
+  function availability(input: EvaluationInput): AvailabilityResult {
+    if (input.state !== eventFrom) return { kind: "denied", reason: "state" };
+    if (screen.accessControl) {
+      if (input.actor === undefined) return { kind: "inconclusive", reason: "missing-input", reference: "actor" };
+      const role = own(screen.accessControl.roles, input.actor);
+      const execute = own(role?.events, eventId)?.execute ?? own(role?.events, "*")?.execute;
+      if (role?.screen?.view !== true || execute !== true) return { kind: "denied", reason: "permission" };
+      if (target !== undefined) {
+        const individual = own(role.fields, target);
+        const wildcard = own(role.fields, "*");
+        if ((individual?.view ?? wildcard?.view) !== true
+          || (trigger === "change" && (individual?.edit ?? wildcard?.edit) !== true)) {
+          return { kind: "denied", reason: "permission" };
+        }
+      }
+    }
+    if (input.externalAvailability === false) return { kind: "denied", reason: "external-availability" };
+    if (visible) {
+      const result = evaluateCondition(visible, input.fields);
+      if (result.kind === "inconclusive") return { ...result, at: "visibleWhen" };
+      if (!result.value) return { kind: "denied", reason: "visibility" };
+    }
+    if (enabled) {
+      const result = evaluateCondition(enabled, input.fields);
+      if (result.kind === "inconclusive") return { ...result, at: "enabledWhen" };
+      if (!result.value) return { kind: "denied", reason: "enabled" };
+    }
+    if (input.externalAvailability === "unknown") return { kind: "inconclusive", reason: "external-availability" };
+    return allowed;
+  }
+
+  function select(input: EvaluationInput, inspected?: ReadonlyArray<ConditionResult | null>): OperationResult {
+    if (branches) {
+      for (let index = 0; index < branches.length; index += 1) {
+        const branch = branches[index];
+        if (branch.condition) {
+          const result = inspected?.[index] ?? evaluateCondition(branch.condition, input.fields);
+          if (result.kind === "inconclusive") return { ...result, at: branch.id };
+          if (!result.value) continue;
+        }
+        return { kind: "selected", branch: branch.id, to: branch.to };
+      }
+      return { kind: "no-match" };
+    }
+    return linearTo === undefined ? unsupportedOperation : { kind: "selected", to: linearTo };
+  }
+
   return {
     evaluate(input) {
-      if (input.state !== event.from) return { kind: "denied", reason: "state" };
-      if (screen.accessControl) {
-        if (input.actor === undefined) return { kind: "inconclusive", reason: "missing-input", reference: "actor" };
-        const role = own(screen.accessControl.roles, input.actor);
-        const execute = own(role?.events, eventId)?.execute ?? own(role?.events, "*")?.execute;
-        if (role?.screen?.view !== true || execute !== true) return { kind: "denied", reason: "permission" };
-        if (target !== undefined) {
-          const individual = own(role.fields, target);
-          const wildcard = own(role.fields, "*");
-          if ((individual?.view ?? wildcard?.view) !== true
-            || (event.trigger === "change" && (individual?.edit ?? wildcard?.edit) !== true)) {
-            return { kind: "denied", reason: "permission" };
-          }
-        }
-      }
-      if (input.externalAvailability === false) return { kind: "denied", reason: "external-availability" };
-      if (visible) {
-        const result = evaluateCondition(visible, input.fields);
-        if (result.kind === "inconclusive") return { ...result, at: "visibleWhen" };
-        if (!result.value) return { kind: "denied", reason: "visibility" };
-      }
-      if (enabled) {
-        const result = evaluateCondition(enabled, input.fields);
-        if (result.kind === "inconclusive") return { ...result, at: "enabledWhen" };
-        if (!result.value) return { kind: "denied", reason: "enabled" };
-      }
-      if (input.externalAvailability === "unknown") return { kind: "inconclusive", reason: "external-availability" };
-      if (branches) {
-        for (const branch of branches) {
-          if (branch.condition) {
-            const result = evaluateCondition(branch.condition, input.fields);
-            if (result.kind === "inconclusive") return { ...result, at: branch.id };
-            if (!result.value) continue;
-          }
-          return { kind: "selected", branch: branch.id, to: branch.to };
-        }
-        return { kind: "no-match" };
-      }
-      return event.to === undefined ? unsupportedOperation : { kind: "selected", to: event.to };
+      const availabilityResult = availability(input);
+      return availabilityResult.kind === "allowed" ? select(input) : availabilityResult;
+    },
+    inspect(input) {
+      const availabilityResult = availability(input);
+      if (availabilityResult.kind !== "allowed") return { result: availabilityResult };
+      const conditions = branches?.map((branch) => branch.condition ? evaluateCondition(branch.condition, input.fields) : null);
+      return { result: select(input, conditions), conditions };
     },
   };
 }
