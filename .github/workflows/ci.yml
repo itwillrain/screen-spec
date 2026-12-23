@@ -6,39 +6,76 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect Markdown-only pull requests
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          # The merge commit's first parent is the PR base. Include deletions and renames.
+          if git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude,icase)*.md'; then
+            git -c core.whitespace=-blank-at-eol diff --check HEAD^1 HEAD
+            echo "markdown=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Node
+        if: steps.changes.outputs.markdown != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        if: steps.changes.outputs.markdown != 'true'
+        run: npm ci --no-audit --no-fund
 
       - name: Lint
+        if: steps.changes.outputs.markdown != 'true'
         run: npm run lint
 
       - name: Typecheck
+        if: steps.changes.outputs.markdown != 'true'
         run: npm run typecheck
 
       - name: Test
-        run: npm test
+        if: steps.changes.outputs.markdown != 'true'
+        # pretypecheck already built core and CLI, so skip the duplicate pretest build.
+        run: npm --ignore-scripts test
+
+      - name: Validate example screens and fixtures
+        if: steps.changes.outputs.markdown != 'true'
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { resolve } from 'node:path';
+          import { discoverSpecFiles } from './apps/viewer/scripts/copy-specs.mjs';
+          const { screens, testData } = discoverSpecFiles(resolve('examples'));
+          const files = [...screens, ...testData].map(file => resolve('examples', file));
+          execFileSync(process.execPath, ['packages/cli/dist/index.js', 'validate', ...files], { stdio: 'inherit' });
+          NODE
 
       - name: Build docs
+        if: github.event_name != 'pull_request'
         run: npm run build --workspace @screen-spec/docs
 
       - name: Build viewer
+        if: github.event_name != 'pull_request'
         run: npm run build --workspace @screen-spec/viewer
 
       - name: Install Playwright browser
+        if: github.event_name == 'workflow_dispatch'
         run: npx playwright install --with-deps chromium
 
       - name: Viewer E2E smoke test
+        if: github.event_name == 'workflow_dispatch'
         run: npm run test:e2e
