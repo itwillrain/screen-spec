@@ -11,9 +11,12 @@
 | メンバー | 名前の変更で担当作業も更新、削除で担当解除 | 操作の影響範囲と確認手順をどう書くか | 実装確認 |
 | 試算 | 下書きの試算に失敗すると反映不可 | 操作前の可否と操作後の失敗を区別できるか | 実装確認 |
 | 保存 | 不正入力は400、版競合は409 | 画面内の反映と保存完了の境界はどこか | サーバー側確認 |
-| WBS | 画面グループを展開して作業を見る | 繰り返しと階層の中で同じ行を識別できるか | 次の調査候補 |
-| 見積り・休日 | 工数や休日の変更で日程を再試算する | 計算結果の表示と業務計算を切り離せるか | 次の調査候補 |
-| 入出力 | CSVを取り込む | 失敗後に元の計画が維持されるか | 次の調査候補 |
+| WBS | ガイド・検索・絞り込みが無い状態でグループを開閉。ガントと一覧は折り畳み状態を別に保持する | 表示形式を替えた後、どの状態を復帰するか | [Board.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/wbs/Board.tsx) の toggle と displayFold |
+| 見積り | サンプル196人日（うちレビュー28）で4人なら49日、5人なら40日。人数上限2、20人日、バッファ20%の別例では6人を指定しても12日 | 画面に出す計算結果を外部入力として渡せるか | [日程テスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/wbs/schedule.test.ts) と [見積りテスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/estimation/estimate.test.ts) |
+| 休日 | 2026年5月1日開始、作業4・レビュー2人日、2人。5月7日を休日に加えると終了が8日から11日に移る | 同じ工数での入力差分と再計算結果を分けられるか | 上記の日程テスト |
+| CSV取込 | 有効な候補を読み込んだ後、工数列のないCSVを選ぶ。前の候補は消え、エラーを表示し、追加・入替はできない。計画は変わらない | 直前の成功結果を誤って適用できないか | [Exchange.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/exchange/Exchange.tsx) の run・onSave と [readSheet](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/exchange/sheet.ts) |
+
+以上は参照版の実装とテストコードに基づく。フィルター解除後の展開状態、試算中の一時表示、複数の読込要求が前後した場合は未確認。数値は各テストの前提に限定する。
 
 参照した Yabane の [用語集](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/docs/ubiquitous-language.md)、[Team.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/assignment/Team.tsx)、[edit.ts](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/assignment/edit.ts)、[capacity.ts](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/assignment/capacity.ts)、[save.ts](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/save.ts)。
 
@@ -74,7 +77,7 @@ CI は4セルの契約、初期データの順序、生成される期待値を�
 | 反映中 | 試算成功後、親の apply を更新前に例外を投げるテスト用関数に差し替える | アラートに例外のメッセージ。下書きは残る。親が更新後に投げた場合の巻き戻しは保証外 | ローカル例外の再現条件を別紙で補足 |
 | 保存時 | 同じ版で再度保存して更新対象が0件 | 409と退避・再読込の案内を返す。保存済みの版を上書きせず再試行しない | API の onError.cases に分離 |
 
-[試算処理](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/wbs/schedule.ts)、Team.tsx、[保存テスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/save.test.ts) の読み取りに基づく。409はサーバー応答までが確認範囲で、クライアント上の表示や復旧は別途確認する。
+[試算処理](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/wbs/schedule.ts)、Team.tsx、[保存テスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/save.test.ts) の読み取りに基づく。[client.ts](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/client.ts) は409を競合に変換する。[useWorkspace.ts](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/useWorkspace.ts) では検証後に編集中の計画を保持し、保存時に競合すると次の保存を抑止する。[Planner.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/workspace/Planner.tsx) の競合時の操作は再読込。再読込後に未保存の計画が復元されるとは限らない。
 
 ## M7 へ渡す判定表
 
