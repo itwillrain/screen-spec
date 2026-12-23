@@ -1,0 +1,59 @@
+specVersion: "0.1"
+screen:
+  id: yabane-matrix
+  group: Yabane
+  name: 週別アサイン（2名×2週）
+  description: >-
+    12月14日と21日の週を抜粋。初期表示から最初の1セルの変更までを観測する。
+    期間外の0は表示専用。入力を消す操作と0の入力は区別する。
+  layout:
+    sections:
+      - { id: sato, title: 佐藤, columns: 2, fields: [a14, a21] }
+      - { id: suzuki, title: 鈴木, columns: 2, fields: [b14, b21] }
+  fields:
+    a14:
+      label: 佐藤 2026-12-14の週 稼働率
+      type: number
+      eventId: changeWeek
+      eventContext: &cell
+        memberId: { type: string, description: 行番号に依存しないメンバーID }
+        weekStart: { type: string, description: 月曜の日付（YYYY-MM-DD） }
+        rawValue: { type: string, description: 空文字で週指定を解除 }
+    a21:
+      label: 佐藤 2026-12-21の週 稼働率
+      type: number
+      eventId: changeWeek
+      eventContext: *cell
+    b14:
+      label: 鈴木 2026-12-14の週 稼働率
+      type: number
+      eventId: changeWeek
+      eventContext: *cell
+    b21:
+      label: 鈴木 2026-12-21の週 稼働率
+      type: number
+      eventId: changeWeek
+      eventContext: *cell
+  states:
+    opening: { name: 表示前, initial: true }
+    ready: { name: 初期表示 }
+    edited: { name: 下書き変更済み }
+  events:
+    openMatrix:
+      trigger: load
+      from: opening
+      to: ready
+      expects:
+        state: ready
+        fields:
+          a14: { value: 0, enabled: true }
+          a21: { value: "", enabled: true }
+          b14: { value: 0, enabled: false }
+          b21: { value: 30, enabled: true }
+    changeWeek:
+      trigger: change
+      from: ready
+      # 全セル共通。変更先は操作時に渡すメンバーIDと週開始日で識別する。
+      to: edited
+      expects:
+        state: edited
