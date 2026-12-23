@@ -12,7 +12,7 @@
 
 [Yabane の週別アサイン](examples/yabane/README.md) と [ドメイン整理](docs/domain/yabane.md) で、入力値・実効値・反映済みの値の違いを検討しています。
 
-[画面仕様の検証ロードマップ](./ROADMAP.md) に、M7〜M10 の着手順と完了条件をまとめています。まずユーザー編集画面を例に、入力ごとにどの Branch が選ばれるかを確認し、分岐診断、不変条件の検証、テストデータの網羅状況の可視化へ進みます。これらは計画中の機能です。
+[画面仕様の検証ロードマップ](./ROADMAP.md) に、M7〜M10 の着手順と完了条件をまとめています。まずユーザー編集画面を例に、入力ごとにどの Branch が選ばれるかを確認し、分岐診断、不変条件の検証、テストデータの網羅状況の可視化へ進みます。M7 の条件評価と M8 の分岐診断を実装済みです。M9〜M10 は計画中です。
 
 ## リポジトリ構成（npm workspaces モノレポ）
 
@@ -73,6 +73,17 @@ npm run testgen -- examples/pages/users/edit.screen.yaml --test-data examples/fi
 npm test
 npm run typecheck
 ```
+
+### 分岐診断（M8）
+
+明示した有限の Input Domain を対象に、条件が真になる入力と実際に選択される入力を区別します。
+
+```bash
+npm run build:packages
+node packages/cli/dist/index.js diagnose packages/cli/test/fixtures/overlap.screen.yaml edit packages/cli/test/fixtures/overlap.domain.json
+```
+
+JSON で診断・具体例を返します。定義域の指定方法、探索上限、判定不能の扱いは [評価規則](docs/domain/evaluation.md#m8-の有限定義域と分岐診断) を参照してください。既存の validate / testgen の結果は変わりません。
 
 ## CI の実行範囲
 

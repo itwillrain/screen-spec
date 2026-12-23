@@ -1,0 +1,6 @@
+{
+  "state": "viewing",
+  "fields": {
+    "role": ["admin", "editor", "viewer"]
+  }
+}

@@ -60,3 +60,9 @@ export {
   type CompareOp,
   type CondOperand,
 } from "./expr.js";
+export {
+  diagnoseBranches,
+  type BranchDiagnostic,
+  type BranchDiagnostics,
+} from "./branch-diagnostics.js";
+export type { EvaluationInput, EvaluationScreen } from "./evaluate.js";
