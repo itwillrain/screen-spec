@@ -5,7 +5,8 @@ import { discoverSpecFiles } from "./copy-specs.mjs";
 
 test("project sample exposes every nested screen through the manifest", () => {
   const root = join(import.meta.dirname, "../../../examples");
-  assert.deepEqual(discoverSpecFiles(root).screens, [
+  const { screens, testData } = discoverSpecFiles(root);
+  assert.deepEqual(screens, [
     "pages/audit/log.screen.yaml",
     "pages/notifications/detail.screen.yaml",
     "pages/notifications/edit.screen.yaml",
@@ -14,5 +15,7 @@ test("project sample exposes every nested screen through the manifest", () => {
     "pages/permissions/role-list.screen.yaml",
     "pages/users/edit.screen.yaml",
     "pages/users/list.screen.yaml",
+    "yabane/weekly.screen.yaml",
   ]);
+  assert.ok(testData.includes("yabane/weekly.fixtures.yaml"));
 });
