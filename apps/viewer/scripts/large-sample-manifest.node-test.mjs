@@ -15,7 +15,9 @@ test("project sample exposes every nested screen through the manifest", () => {
     "pages/permissions/role-list.screen.yaml",
     "pages/users/edit.screen.yaml",
     "pages/users/list.screen.yaml",
+    "yabane/matrix.screen.yaml",
     "yabane/weekly.screen.yaml",
   ]);
+  assert.ok(testData.includes("yabane/matrix.fixtures.yaml"));
   assert.ok(testData.includes("yabane/weekly.fixtures.yaml"));
 });

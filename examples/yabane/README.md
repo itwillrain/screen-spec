@@ -1,6 +1,6 @@
 # Yabane で画面仕様を検証する
 
-**対象は週別アサインの1セルと「計画に反映」の成功経路。** 佐藤の標準稼働率は80%。2026年12月14日（月）から始まる週を編集する。実装から読み取った挙動を記録した。業務上の正しさはレビューで判断する。
+**1セルの反映と、2名×2週の編集を別の例で確認する。** 佐藤の標準稼働率は80%。2026年12月14日（月）から始まる週を編集する。実装から読み取った挙動を記録した。業務上の正しさはレビューで判断する。
 
 - [画面仕様](weekly.screen.yaml) と [初期データ5件](weekly.fixtures.yaml) は Screen Spec v0.1 の文書。
 - [ドメイン整理と未解決事項](../../docs/domain/yabane.md) は言語の変更を検討するための資料。
@@ -35,13 +35,31 @@ W04〜W06 は変更関数の入力例。ブラウザでのキー入力途中の�
 
 **失敗経路の確認**　下書きの試算が失敗した場合は完了予定日が「未定」になり、反映ボタンを押せない。試算成功後に反映処理自体が例外を返す場合はエラーを表示する。どちらも YAML の成功経路には含めていない。`applied` はサンプルの観測終了点で、別画面やサーバー保存の完了を意味しない。
 
+## 2名×2週で同じセルを追跡する
+
+[画面](matrix.screen.yaml) と [初期データ](matrix.fixtures.yaml) はテスト用に4セルを固定した抜粋。実際のYabaneは8週を表示する。初回表示と最初の変更だけを扱う。
+
+| メンバー | 12月14日週 | 12月21日週 |
+| --- | --- | --- |
+| 佐藤（a） | a14 は明示0、編集可 | a21 は空欄、実効80、編集可 |
+| 鈴木（b） | b14 は期間外で0、保持値50、編集不可 | b21 は30、編集可 |
+
+1. `original` と `reversed` をそれぞれ初期状態にする。配列の順序だけが違う。レイアウトの並べ替え機能は想定しない。
+2. `openMatrix` の期待値で a14 と b14 の編集可否を確認する。別試験で鈴木の開始週を14日に変更すると b14 は50、編集可になる。
+3. 初期状態から `changeWeek` に `{ memberId: "b", weekStart: "2026-12-21", rawValue: "65" }` を渡す。両方の並びで b21 だけが65になる。b14 の保持値は50のまま。
+4. 再度初期状態から a21 に50を入力し、反映せずに消去する。実効値は80に戻り、元の計画は変わらない。
+
+`eventContext` は受け渡す値の型を宣言する。具体的な値の供給、セル更新、前後比較は実装側の責務として残る。[検証結果と判断](../../docs/domain/yabane.md) も参照。
+
 ## リポジトリでの再確認
 
 依存関係を導入済みの Screen Spec ルートで実行する。
 
 ```sh
+npm run validate -- examples/yabane/matrix.screen.yaml examples/yabane/matrix.fixtures.yaml
+npm run testgen -- examples/yabane/matrix.screen.yaml --test-data examples/yabane/matrix.fixtures.yaml --format markdown
 npm run validate -- examples/yabane/weekly.screen.yaml examples/yabane/weekly.fixtures.yaml
 npm run testgen -- examples/yabane/weekly.screen.yaml --test-data examples/yabane/weekly.fixtures.yaml --format markdown
 ```
 
-現行の生成対象は遷移1件と初期表示5件。W01〜W06 は手動レビュー用であり、自動生成の件数には含まれない。
+2名×2週の生成対象は遷移2件と初期表示2件。1セルの生成対象は遷移1件と初期表示5件。W01〜W06 は手動レビュー用であり、自動生成の件数には含まれない。
