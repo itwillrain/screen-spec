@@ -74,6 +74,17 @@ npm test
 npm run typecheck
 ```
 
+## CI の実行範囲
+
+| 実行契機 | チェック内容 |
+| --- | --- |
+| Markdown（.md）だけの PR | Git の差分チェック（競合マーカーなど）。依存関係のインストールは省略 |
+| その他の PR | Lint、型検査、単体テスト、Viewer が検出するサンプル画面とテストデータの CLI 検証 |
+| main への push | 通常の PR 検証に加えて Docs と Viewer をビルド |
+| 手動実行 | main と同じ検証に加えて Playwright で Viewer の E2E を実行 |
+
+Viewer の動作確認が必要なときは [Actions の CI](https://github.com/itwillrain/screen-spec/actions/workflows/ci.yml) で **Run workflow** から対象ブランチを選びます。ローカルでは Chromium を準備して `npm run test:e2e` を実行します。
+
 ## ドキュメントサイト
 
 言語仕様のドキュメントは [Blume](https://useblume.dev/) で構築しています。
