@@ -87,6 +87,7 @@ interface RoleAccess {
 
 /** Resolved Specification のうち、M7 が参照する契約。 */
 export interface EvaluationScreen {
+  states?: Readonly<Record<string, unknown>>;
   fields?: Readonly<Record<string, EvaluationField>>;
   events?: Readonly<Record<string, EvaluationEvent>>;
   accessControl?: { roles: Readonly<Record<string, RoleAccess>> };
@@ -109,6 +110,7 @@ export type OperationResult =
   | Inconclusive;
 
 export interface PreparedOperation {
+  checkAvailability(input: EvaluationInput): AvailabilityResult;
   evaluate(input: EvaluationInput): OperationResult;
   /** 診断時だけ、操作可の場合に全 Branch の条件を独立に評価する。null は Fallback。 */
   inspect(input: EvaluationInput): { result: OperationResult; conditions?: ReadonlyArray<ConditionResult | null> };
@@ -116,10 +118,11 @@ export interface PreparedOperation {
 
 const unsupportedOperation: Inconclusive = { kind: "inconclusive", reason: "unsupported-operation" };
 const unsupported: PreparedOperation = {
+  checkAvailability: () => unsupportedOperation,
   evaluate: () => unsupportedOperation,
   inspect: () => ({ result: unsupportedOperation }),
 };
-type AvailabilityResult = { kind: "allowed" } | Inconclusive | Extract<OperationResult, { kind: "denied" }>;
+export type AvailabilityResult = { kind: "allowed" } | Inconclusive | Extract<OperationResult, { kind: "denied" }>;
 const allowed = { kind: "allowed" } as const;
 
 /** 検証済み・参照解決済みの単一画面を対象に、条件式を一度だけパースして繰り返し評価する。 */
@@ -201,6 +204,7 @@ export function prepareOperation(
   }
 
   return {
+    checkAvailability: availability,
     evaluate(input) {
       const availabilityResult = availability(input);
       return availabilityResult.kind === "allowed" ? select(input) : availabilityResult;
@@ -213,3 +217,4 @@ export function prepareOperation(
     },
   };
 }
+

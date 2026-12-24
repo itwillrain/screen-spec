@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import {
   analyzeProject,
   diagnoseBranches,
+  verifyOperationUnavailable,
   type EvaluationScreen,
   generateTestItems,
   testItemsToCsv,
@@ -17,7 +18,8 @@ function printUsage(): void {
   console.error(`Usage:
   screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
-  screen-spec diagnose <screen.yaml> <eventId> <domain.json>`);
+  screen-spec diagnose <screen.yaml> <eventId> <domain.json>
+  screen-spec verify <screen.yaml> <eventId> <domain.json>`);
 }
 
 interface TestgenOptions {
@@ -88,7 +90,7 @@ async function runTestgen(args: string[]): Promise<number> {
   }
 }
 
-async function runDiagnose(args: string[]): Promise<number> {
+async function runEvaluation(args: string[], command: "diagnose" | "verify"): Promise<number> {
   const [path, eventId, domainPath] = args;
   if (args.length !== 3 || args.some((arg) => !arg || arg.startsWith("-"))) {
     printUsage();
@@ -104,6 +106,11 @@ async function runDiagnose(args: string[]): Promise<number> {
     const document = await resolveDocument(absolutePath) as { screen?: EvaluationScreen };
     if (!document.screen) throw new Error("Expected a screen document");
     const domain: unknown = JSON.parse(readFileSync(resolvePath(domainPath), "utf8"));
+    if (command === "verify") {
+      const report = verifyOperationUnavailable(document.screen, eventId, domain);
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+      return report.status === "verified" ? 0 : report.status === "counterexample" ? 3 : 4;
+    }
     const report = diagnoseBranches(document.screen, eventId, domain);
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     return 0;
@@ -174,7 +181,8 @@ async function main(): Promise<number> {
     case "testgen":
       return runTestgen(rest);
     case "diagnose":
-      return runDiagnose(rest);
+    case "verify":
+      return runEvaluation(rest, command);
     case undefined:
     case "-h":
     case "--help":
@@ -188,3 +196,4 @@ async function main(): Promise<number> {
 }
 
 main().then((code) => process.exit(code));
+

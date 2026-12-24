@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { prepareOperation, type EvaluationScreen } from "../src/evaluate.js";
 import { resolveDocument } from "../src/node.js";
+import { verifyOperationUnavailable } from "../src/invariant.js";
 
 const example = fileURLToPath(new URL("../../../examples/pages/users/edit.screen.yaml", import.meta.url));
 type SubmitEvent = NonNullable<EvaluationScreen["events"]>[string] & {
@@ -51,5 +52,27 @@ describe("M9 二重送信の観測点（評価器の基礎契約）", () => {
     const broken = { ...screen, events: { ...screen.events, submit: { ...screen.events.submit, from: "submitting" } } };
     expect(prepareOperation(broken, "submit").evaluate({ state: "submitting", fields: {} }))
       .toMatchObject({ kind: "inconclusive", reason: "missing-input", reference: "actor" });
+  });
+});
+
+
+
+describe("M9 ユーザー編集の不変条件検証", () => {
+  it("実際の画面契約の遷移先を観測し、反例を修正すると同じ定義域で消える", async () => {
+    const screen = await userEdit();
+    const first = prepareOperation(screen, "submit").evaluate({ state: "editing", actor: "admin", fields: {} });
+    if (first.kind !== "selected") throw new Error("submit was not selected");
+    const domain = { state: first.to, actor: "admin", fields: { role: ["admin", "editor", "viewer"] } };
+    const broken = { ...screen, events: { ...screen.events, submit: { ...screen.events.submit, from: first.to, expects: { state: "viewing" } } } };
+    expect(verifyOperationUnavailable(broken, "submit", domain)).toMatchObject({
+      status: "counterexample",
+      counterexample: { expected: "denied", actual: "allowed", input: { state: "submitting", actor: "admin", fields: { role: "admin" } }, result: { kind: "selected", to: "submitting" } },
+    });
+    expect(verifyOperationUnavailable(screen, "submit", domain)).toMatchObject({
+      status: "verified", exhaustive: true, counts: { denied: 3, allowed: 0, inconclusive: 0 },
+    });
+    expect(verifyOperationUnavailable(broken, "submit", { state: first.to, fields: {} })).toMatchObject({
+      status: "inconclusive", inconclusiveExample: { result: { reason: "missing-input", reference: "actor" } },
+    });
   });
 });

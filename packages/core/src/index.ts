@@ -66,3 +66,9 @@ export {
   type BranchDiagnostics,
 } from "./branch-diagnostics.js";
 export type { EvaluationInput, EvaluationScreen } from "./evaluate.js";
+
+export {
+  verifyOperationUnavailable,
+  type InvariantVerification,
+  type OperationCounterexample,
+} from "./invariant.js";

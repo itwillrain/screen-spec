@@ -85,6 +85,16 @@ node packages/cli/dist/index.js diagnose packages/cli/test/fixtures/overlap.scre
 
 JSON で診断・具体例を返します。定義域の指定方法、探索上限、判定不能の扱いは [評価規則](docs/domain/evaluation.md#m8-の有限定義域と分岐診断) を参照してください。既存の validate / testgen の結果は変わりません。
 
+### 不変条件検証（M9）
+
+指定状態で操作を開始できないことを有限の Input Domain 内で検証します。送信中の再送信禁止の例:
+
+```bash
+node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml submit packages/cli/test/fixtures/submission.domain.json
+```
+
+確認済み（終了コード0）、反例（3）、判定不能（4）の JSON を返します。反例には入力、状態、Event、実際の評価を含めます。詳しくは [M9 の評価規則](docs/domain/evaluation.md#m9-の観測点と不変条件の検証) を参照してください。既存コマンドや v0.1 の文書形式は変わりません。
+
 ## CI の実行範囲
 
 | 実行契機 | チェック内容 |
@@ -133,3 +143,4 @@ GitHub Pages では docs をルート、viewer を `/screen-spec/viewer/` に配
 - ✅ 画面仕様・テストデータからのテスト項目候補生成・Viewer表示
 - ✅ テスト項目のMarkdown/CSV出力（core・CLI・Viewer）
 - ✅ 複数画面・testDataの横断検証
+

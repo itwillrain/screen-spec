@@ -1,0 +1,7 @@
+{
+  "state": "submitting",
+  "actor": "admin",
+  "fields": {
+    "role": ["admin", "editor", "viewer"]
+  }
+}
