@@ -37,7 +37,7 @@ function deref(root: unknown, node: unknown, depth = 0): unknown {
     .map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
   let current: unknown = root;
   for (const part of parts) {
-    if (!isObject(current)) return undefined;
+    if (!isObject(current) || !Object.hasOwn(current, part)) return undefined;
     current = current[part];
   }
   return deref(root, current, depth + 1);
@@ -141,4 +141,173 @@ export function findOperation(openapi: unknown, operationId: string): OpenApiOpe
     }
   }
   return undefined;
+}
+
+interface SourceField {
+  type?: string;
+  required?: boolean;
+  default?: unknown;
+}
+
+interface ApiAction {
+  action?: { apiCall?: string };
+  onError?: { to?: string; cases?: readonly { when?: { status?: number; code?: string }; to?: string }[] };
+}
+
+export interface ApiContractScreen {
+  fields?: Record<string, SourceField>;
+  params?: { path?: Record<string, SourceField>; query?: Record<string, SourceField> };
+  data?: Record<string, { schema?: SourceField }>;
+  apiBindings?: Record<string, {
+    openapi?: { operationId?: string };
+    request?: Partial<Record<"path" | "query" | "body", Record<string, unknown>>>;
+    response?: { mapping?: Record<string, string> };
+  }>;
+  events?: Record<string, ApiAction & { branches?: readonly ApiAction[] }>;
+}
+
+export interface ApiContractIssue {
+  code: "unknown-binding" | "unknown-operation" | "missing-required" | "missing-property"
+    | "optional-source" | "type-mismatch" | "unsupported" | "undeclared-status" | "unhandled-status";
+  at: string;
+  detail: string;
+}
+
+function segment(key: string) {
+  return key.replace(/~/g, "~0").replace(/\//g, "~1");
+}
+
+function family(type?: string) {
+  switch (type) {
+    case "string": case "text": case "email": case "select": return "string";
+    case "number": case "integer": return "number";
+    case "checkbox": case "boolean": return "boolean";
+    case "array": return "array";
+  }
+}
+
+function responseType(root: unknown, schema: unknown, path: string) {
+  let node = deref(root, schema);
+  for (const name of path.split(".")) {
+    if (!isObject(node) || !isObject(node.properties)) return undefined;
+    if (!Object.hasOwn(node.properties, name)) return null;
+    node = deref(root, node.properties[name]);
+  }
+  return schemaType(root, node);
+}
+
+/** 参照解決済み画面の1 Binding と呼び出し元が選んだ OpenAPI 文書を照合する。 */
+export function checkApiBinding(screen: ApiContractScreen, id: string, api: unknown): ApiContractIssue[] {
+  const base = "/screen/apiBindings/" + segment(id);
+  const binding = screen.apiBindings && Object.hasOwn(screen.apiBindings, id) ? screen.apiBindings[id] : undefined;
+  if (!binding) return [{ code: "unknown-binding", at: base, detail: id }];
+  const operationId = binding.openapi?.operationId;
+  const op = operationId && findOperation(api, operationId);
+  if (!op || !isObject(api) || !isObject(api.paths)) {
+    return [{ code: "unknown-operation", at: base + "/openapi/operationId", detail: operationId ?? "" }];
+  }
+  const item = api.paths[op.path];
+  const raw = isObject(item) ? item[op.method.toLowerCase()] : undefined;
+  if (!isObject(raw)) return [{ code: "unsupported", at: base, detail: op.path }];
+  const issues: ApiContractIssue[] = [];
+  function compare(at: string, field: SourceField | undefined, type: string | undefined, required: boolean) {
+    if (!field || !family(field.type) || !family(type)) {
+      issues.push({ code: "unsupported", at, detail: type ?? "unknown schema" });
+      return;
+    }
+    if (family(field.type) !== family(type)) {
+      issues.push({ code: "type-mismatch", at, detail: "screen=" + field.type + ", api=" + type });
+    }
+    if (required && !field.required && field.default == null) {
+      issues.push({ code: "optional-source", at, detail: "required" });
+    }
+  }
+
+  function request(part: "path" | "query" | "body", name: string, type: string | undefined, required: boolean) {
+    const at = base + "/request/" + part + "/" + segment(name);
+    const values = binding?.request?.[part];
+    if (!values || !Object.hasOwn(values, name)) {
+      if (required) issues.push({ code: "missing-required", at, detail: name });
+      return;
+    }
+    const expr = values[name];
+    const match = typeof expr === "string" && /^\{(fields|screen\.route|screen\.query)\.([^{}.]+)\}$/.exec(expr);
+    if (!match) {
+      issues.push({ code: "unsupported", at, detail: "request expression" });
+      return;
+    }
+    const source = match[1] === "fields" ? screen.fields
+      : match[1] === "screen.route" ? screen.params?.path : screen.params?.query;
+    compare(at, source && Object.hasOwn(source, match[2]) ? source[match[2]] : undefined, type, required);
+  }
+
+  for (const param of op.parameters) {
+    if (param.in === "path" || param.in === "query") {
+      request(param.in, param.name, param.type, param.required === true || param.in === "path");
+    }
+  }
+  for (const part of ["path", "query"] as const) {
+    for (const name of Object.keys(binding.request?.[part] ?? {})) {
+      if (!op.parameters.some(param => param.in === part && param.name === name)) {
+        issues.push({ code: "missing-property", at: base + "/request/" + part + "/" + segment(name), detail: name });
+      }
+    }
+  }
+  const container = deref(api, raw.requestBody);
+  const body = deref(api, jsonSchema(api, container));
+  if (!binding.request?.body && isObject(container) && container.required !== true) {
+    // 省略可能なリクエスト本体を丸ごと省く場合は内部の必須項目を検査しない。
+  } else if (isObject(body) && isObject(body.properties)) {
+    const required = new Set(Array.isArray(body.required) ? body.required : []);
+    for (const name of Object.keys(body.properties)) {
+      request("body", name, schemaType(api, body.properties[name]), required.has(name));
+    }
+    for (const name of Object.keys(binding.request?.body ?? {})) {
+      if (!Object.hasOwn(body.properties, name)) {
+        issues.push({ code: "missing-property", at: base + "/request/body/" + segment(name), detail: name });
+      }
+    }
+  } else if (binding.request?.body || raw.requestBody) {
+    issues.push({ code: "unsupported", at: base + "/request/body", detail: "JSON object schema" });
+  }
+
+  const responses = isObject(raw.responses) ? raw.responses : {};
+  const codes = Object.keys(responses);
+  const success = codes.find(code => /^2(\d\d|XX)$/.test(code));
+  const response = success && jsonSchema(api, responses[success]);
+  for (const [target, path] of Object.entries(binding.response?.mapping ?? {})) {
+    const at = base + "/response/mapping/" + segment(target);
+    const type = responseType(api, response, path);
+    const field = target.startsWith("fields.") ? screen.fields?.[target.slice(7)]
+      : target.startsWith("data.") ? screen.data?.[target.slice(5)]?.schema : undefined;
+    if (type === null) issues.push({ code: "missing-property", at, detail: path });
+    else compare(at, field, type, false);
+  }
+
+  function errors(event: ApiAction, location: string) {
+    if (event.action?.apiCall !== id) return;
+    const at = location + "/onError";
+    const handled = new Set<string>();
+    for (const [index, c] of (event.onError?.cases ?? []).entries()) {
+      if (c.when?.status === undefined) continue;
+      const code = String(c.when.status);
+      if (!codes.includes(code) && !codes.includes(code[0] + "XX") && !codes.includes("default")) {
+        issues.push({ code: "undeclared-status", at: at + "/cases/" + index + "/when/status", detail: code });
+      }
+      if (c.to && c.when.code === undefined) handled.add(code);
+    }
+    if (!event.onError?.to) {
+      for (const code of codes) {
+        if (/^[45](\d\d|XX)$/.test(code) && !handled.has(code)) {
+          issues.push({ code: "unhandled-status", at, detail: code });
+        }
+      }
+    }
+  }
+  for (const [key, event] of Object.entries(screen.events ?? {})) {
+    const location = "/screen/events/" + segment(key);
+    errors(event, location);
+    event.branches?.forEach((branch, index) => errors(branch, location + "/branches/" + index));
+  }
+  return issues;
 }
