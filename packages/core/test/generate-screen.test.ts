@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { it } from "vitest";
+import { resolveDocument } from "../src/node.js";
+import { prepareOperation, type EvaluationScreen } from "../src/evaluate.js";
+import { generateScreenModule } from "../src/generate-screen.js";
+import { createScreen, type Input, type EventId } from "./fixtures/exchange.generated.js";
+
+const path = fileURLToPath(new URL("../../../examples/yabane/exchange.screen.yaml", import.meta.url));
+const { screen } = await resolveDocument(path) as { screen: EvaluationScreen };
+const types = { candidateTaskCount: "number", replace: "boolean" } as const;
+
+it("生成物は解決済みの画面と一致し、期待値や表示情報を含まない", () => {
+  const source = generateScreenModule(screen, types);
+  assert.equal(source, readFileSync(new URL("./fixtures/exchange.generated.ts", import.meta.url), "utf8"));
+  assert.doesNotMatch(source, /expects|CSV取り込み|layout/);
+  assert.equal(generateScreenModule(screen, types), source);
+});
+
+it("全イベントで操作可否と遷移を core と照合し、代表例の期待値も独立に確認する", () => {
+  const runtime = createScreen();
+  const inputs: Input[] = [
+    { state: "idle", fields: {} }, { state: "reading", fields: {} },
+    { state: "failed", fields: { candidateTaskCount: 1, replace: false } },
+    { state: "preview", fields: {} },
+    { state: "preview", fields: { candidateTaskCount: 0, replace: true } },
+    { state: "preview", fields: { candidateTaskCount: 1, replace: false } },
+    { state: "preview", fields: { candidateTaskCount: 1, replace: true } },
+    { state: "preview", fields: { candidateTaskCount: 1 }, externalAvailability: false },
+  ];
+  for (const id of Object.keys(screen.events!) as EventId[]) {
+    const core = prepareOperation(screen, id);
+    for (const input of inputs) {
+      assert.deepEqual(runtime.available(id, input), core.checkAvailability(input));
+      assert.deepEqual(runtime.evaluate(id, input), core.evaluate(input));
+    }
+  }
+  assert.deepEqual(runtime.evaluate("apply", inputs[2]), { kind: "denied", reason: "state" });
+  assert.equal(runtime.evaluate("apply", inputs[3]).kind, "inconclusive");
+  assert.deepEqual(runtime.available("apply", inputs[4]), { kind: "denied", reason: "enabled" });
+  assert.deepEqual(runtime.evaluate("apply", inputs[5]), { kind: "selected", branch: "append", to: "applied" });
+  assert.deepEqual(runtime.evaluate("apply", inputs[6]), { kind: "selected", branch: "replace", to: "applied" });
+});
+
+it("型の注入と未知の項目を拒否し、識別子は引用する", () => {
+  assert.throws(() => generateScreenModule(screen, { bogus: "number" }), /bogus/);
+  assert.throws(() => generateScreenModule(screen, { replace: "bad" as "number" }), /replace/);
+  const source = generateScreenModule({ ...screen, states: { 'a"b': {} } });
+  assert.ok(source.includes(JSON.stringify('a"b')));
+});
+
+it("生成した型は不明な状態、イベント、入力型を拒否する", () => {
+  const runtime = createScreen();
+  // @ts-expect-error 不明な状態
+  const badState: Input = { state: "bogus", fields: {} };
+  // @ts-expect-error 画面の件数は数値
+  const badCount: Input = { state: "preview", fields: { candidateTaskCount: "1" } };
+  // @ts-expect-error 画面に存在しないイベント
+  const badEvent: EventId = "bogus";
+  assert.equal(runtime.evaluate(badEvent, badState).kind, "inconclusive");
+  assert.equal(runtime.evaluate("apply", badCount).kind, "inconclusive");
+});
