@@ -1,50 +1,6 @@
 import { prepareOperation, type ConditionResult, type EvaluationInput, type EvaluationScreen, type OperationResult } from "./evaluate.js";
 
-type Scalar = string | number | boolean | null;
-const DEFAULT_MAX_INPUTS = 10_000;
-const MAX_INPUTS = 100_000;
-
-interface InputDomain {
-  state: string;
-  actor?: string;
-  target?: string;
-  externalAvailability?: boolean | "unknown";
-  fields: ReadonlyArray<readonly [string, readonly Scalar[]]>;
-  maxInputs: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isScalar(value: unknown): value is Scalar {
-  return value === null || typeof value === "string" || typeof value === "boolean"
-    || (typeof value === "number" && Number.isFinite(value));
-}
-
-/** 明示された有限の直積のみ。Fixture や Field の default から候補を推定しない。 */
-function readDomain(raw: unknown): InputDomain {
-  const keys = new Set(["state", "actor", "target", "externalAvailability", "fields", "maxInputs"]);
-  if (!isRecord(raw) || Object.keys(raw).some((key) => !keys.has(key))) throw new Error("Invalid Input Domain");
-  const { state, actor, target, externalAvailability, fields, maxInputs = DEFAULT_MAX_INPUTS } = raw;
-  if (typeof state !== "string" || !state
-    || (actor !== undefined && (typeof actor !== "string" || !actor))
-    || (target !== undefined && (typeof target !== "string" || !target))
-    || (externalAvailability !== undefined && typeof externalAvailability !== "boolean" && externalAvailability !== "unknown")
-    || !isRecord(fields)
-    || typeof maxInputs !== "number" || !Number.isSafeInteger(maxInputs) || maxInputs < 1 || maxInputs > MAX_INPUTS) {
-    throw new Error("Invalid Input Domain state, actor, target, fields or maxInputs");
-  }
-  const values: Array<readonly [string, readonly Scalar[]]> = [];
-  for (const [key, candidates] of Object.entries(fields)) {
-    if (!key || !Array.isArray(candidates) || !candidates.length
-      || !Array.from(candidates).every(isScalar) || new Set(candidates).size !== candidates.length) {
-      throw new Error(`Invalid or duplicate candidates in fields.${key}`);
-    }
-    values.push([key, candidates as Scalar[]]);
-  }
-  return { state, actor, target, externalAvailability, fields: values, maxInputs };
-}
+import { domainSize, enumerateInputs, readDomain } from "./input-domain.js";
 
 export interface BranchDiagnostic {
   id: string;
@@ -79,12 +35,9 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
   const operation = prepareOperation(screen, eventId, domain.target);
   // 選択された条件だけでなく、先行 Branch に隠れた後続条件も独立に調べる。
   const branchIndex = new Map(event.branches.map((branch, index) => [branch.id, index]));
-  const total = domain.fields.reduce((product, [, candidates]) => product * BigInt(candidates.length), 1n);
-  const count = Number(total < BigInt(domain.maxInputs) ? total : BigInt(domain.maxInputs));
+  const size = domainSize(domain);
   const report: BranchDiagnostics = {
-    totalInputs: total.toString(),
-    evaluatedInputs: count,
-    exhaustive: BigInt(count) === total,
+    ...size,
     counts: { selected: 0, denied: 0, noMatch: 0, inconclusive: 0 },
     branches: event.branches.map((branch) => ({
       id: branch.id,
@@ -95,15 +48,7 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
       shadowedCount: 0,
     })),
   };
-  // 直積全体をメモリに構築しない。最後の Field を最速で変化させる決定的な順序。
-  const indices = domain.fields.map(() => 0);
-  for (let i = 0; i < count; i += 1) {
-    const input: EvaluationInput = {
-      state: domain.state,
-      actor: domain.actor,
-      externalAvailability: domain.externalAvailability,
-      fields: Object.fromEntries(domain.fields.map(([name, candidates], index) => [name, candidates[indices[index]]])),
-    };
+  for (const input of enumerateInputs(domain, size.evaluatedInputs)) {
     const { result, conditions } = operation.inspect(input);
     switch (result.kind) {
       case "denied":
@@ -144,11 +89,6 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
         }
       }
     }
-    for (let j = indices.length - 1; j >= 0; j -= 1) {
-      indices[j] += 1;
-      if (indices[j] < domain.fields[j][1].length) break;
-      indices[j] = 0;
-    }
   }
   const hasAvailableInput = report.counts.selected + report.counts.noMatch > 0;
   for (const branch of report.branches) {
@@ -159,3 +99,4 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
   }
   return report;
 }
+

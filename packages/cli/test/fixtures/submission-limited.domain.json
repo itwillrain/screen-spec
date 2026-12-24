@@ -1,0 +1,6 @@
+{
+  "state": "submitting",
+  "actor": "admin",
+  "fields": { "role": ["admin", "editor", "viewer"] },
+  "maxInputs": 1
+}
