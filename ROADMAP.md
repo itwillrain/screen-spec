@@ -1,6 +1,6 @@
 # 画面仕様の検証ロードマップ
 
-[M12 の型と変換境界・比較結果](docs/domain/screen-values.md)
+[M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md)
 
 ## M11〜M18　画面の振る舞いを仕様から実行する
 
