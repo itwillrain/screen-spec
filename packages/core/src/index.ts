@@ -79,3 +79,5 @@ export {
   type CoveredBranch,
   type FixtureCoverage,
 } from "./branch-coverage.js";
+
+export { checkValue, type ScreenValue, type ValueContract, type ValueSource } from "./screen-value.js";

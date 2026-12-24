@@ -1,5 +1,7 @@
 # 画面仕様の検証ロードマップ
 
+[M12 の型と変換境界・比較結果](docs/domain/screen-values.md)
+
 ## M11〜M18　画面の振る舞いを仕様から実行する
 
 Screen Spec はフロントエンドの振る舞いを記述し、検証し、実行できる言語を目指す。操作可否や状態遷移を一度定義し、設計レビュー・実装・テストが共有する正本（SSOT）とする。進捗は [GitHub Project](https://github.com/users/itwillrain/projects/1)、個別の課題は各 Issue で管理する。
