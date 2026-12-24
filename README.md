@@ -16,6 +16,8 @@
 
 M7〜M10 は実装済みです。ユーザー編集画面を例に、条件評価・分岐診断・不変条件検証・Fixture の分岐網羅率を確認できます。
 
+[言語設計の原則と責務](docs/domain/language-design.md)（M11）では、ユーザー編集と [Yabane の CSV 取り込み](examples/yabane/exchange.screen.yaml) を使い、評価可能な観測状態と将来の実行モデルの境界を整理しています。
+
 ## リポジトリ構成（npm workspaces モノレポ）
 
 ```

@@ -155,4 +155,16 @@ _Avoid_: Editor, Design preview
 **Branch Coverage（分岐網羅率）**:
 指定した Input Domain で選択可能と確認できた Branch のうち、テストデータと操作で選択を確認した Branch の割合。先行する Branch が選ばれた場合、後続の条件が真でも後続は数えない。分子は異なる Branch の数、分母ゼロの場合は率なし。Fixture は明示した given の射影から Effective Field Value を得る。期待値を実測値とみなさず、実装テストの実行率とも区別する。
 
+## M11 の設計境界
+
+[言語設計の原則](docs/domain/language-design.md) を参照。以下は意味評価と将来の実行モデルを区別するための用語であり、v0.1 の予約語ではない。
+
+**Observation Input（観測入力）**:
+ある時点の状態、Actor、Effective Field Value と必要な外部判定を評価器に渡した入力。Fixture の given から明示的に取得できるが、expects や expected によって不足値を補わない。M7〜M10 の EvaluationInput に相当する。
+
+**Transition Result（遷移結果）**:
+既存の評価器において、操作可かつ選択された Event または Branch の遷移先。Field の値の更新、外部処理の実行、画面の描画、永続化の完了を含まない。
+
+**External Outcome（外部結果）**:
+CSV 解析結果、API レスポンスなど、評価器の外で得られ、画面が次の振る舞いを決めるために使用する結果。業務側が決めた制約や判定を画面内で再計算しない。将来の実行モデルで扱う具体的な型・受け渡し方は M13 で検討する。
 

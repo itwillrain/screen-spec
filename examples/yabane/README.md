@@ -63,3 +63,15 @@ npm run testgen -- examples/yabane/weekly.screen.yaml --test-data examples/yaban
 ```
 
 2名×2週の生成対象は遷移2件と初期表示2件。1セルの生成対象は遷移1件と初期表示5件。W01〜W06 は手動レビュー用であり、自動生成の件数には含まれない。
+
+## CSV 取り込み（M11）
+
+[画面](exchange.screen.yaml)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。既存の Event と Field を使い、読込開始・成功・失敗と反映方法の選択を確認する。
+
+```sh
+npm run validate -- examples/yabane/exchange.screen.yaml examples/yabane/exchange.fixtures.yaml
+node packages/cli/dist/index.js verify examples/yabane/exchange.screen.yaml apply examples/yabane/exchange.failed.domain.json
+node packages/cli/dist/index.js coverage examples/yabane/exchange.screen.yaml apply examples/yabane/exchange.apply.coverage.json examples/yabane/exchange.fixtures.yaml
+```
+
+失敗状態では候補数 0 / 1 と追加 / 入替の全4入力で反映不可。preview 状態の2つの Fixture では分岐網羅率 2/2 となる。これは明示した観測入力での評価であり、CSV 解析・値の消去・計画更新を実行した結果ではない。[判定表と検証限界](../../docs/domain/language-design.md) を参照。
