@@ -193,3 +193,11 @@ M7 が選択した遷移先に更新済みの観測値と副作用の要求を�
 
 **ApiContractIssue（API 契約の診断）**
 解決済み画面の API Binding と指定した OpenAPI の比較結果。at は画面側の JSON Pointer、code は不一致や検査できない理由、detail は対象の型・項目・ステータスなどを示す。[照合範囲](docs/domain/api-contract.md) を参照。
+
+## M16　TypeScript からの利用
+
+**生成モジュール**
+解決済みの画面から状態・イベント・入力の型と操作評価用のデータを生成した TypeScript。アプリは createScreen で画面ごとに初期化する。
+
+**Runtime**
+生成モジュールと動的に読み込んだ画面が共有する評価処理。M7 の操作を準備して再利用する。[生成と実行の分担](docs/domain/typescript-runtime.md) を参照。

@@ -1,6 +1,6 @@
 # 画面仕様の検証ロードマップ
 
-[M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md) ／ [M14 の探索と反例](docs/domain/sequence-search.md) ／ [M15 の API 契約照合](docs/domain/api-contract.md)
+[M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md) ／ [M14 の探索と反例](docs/domain/sequence-search.md) ／ [M15 の API 契約照合](docs/domain/api-contract.md) ／ [M16 の生成と実行](docs/domain/typescript-runtime.md)
 
 ## M11〜M18　画面の振る舞いを仕様から実行する
 
@@ -19,7 +19,7 @@ Screen Spec はフロントエンドの振る舞いを記述し、検証し、�
 | [M17 React 連携・Yabane への実践適用](https://github.com/itwillrain/screen-spec/issues/34) | 画面の条件を二重管理せず実装できるか | React の小さなアダプターで Yabane の代表操作を試し、描画と外部 I/O を分離する。既存の振る舞いと照合し、手書きの重複・導入工数・操作性能の差を記録する。 |
 | [M18 開発体験・性能・品質の成熟](https://github.com/itwillrain/screen-spec/issues/35) | 実案件で継続的に使えるか | 小規模・大規模の固定例で検証・ビルド・実行の時間とメモリを比較し、回帰を判断する基準を決める。初見の利用者が仕様作成から診断・修正まで再現できる手順を整え、稼働開始に向けて互換性を保証する範囲と検査方法を決める。 |
 
-各段階で Yabane の具体例を使い、開発の待ち時間とアプリの実行性能を同じ条件で比較する。期待値は評価結果と独立に用意する。通常 CI を維持し、言語変更や大きなトレードオフは採用前に相談する。TypeScript の生成方式と Runtime の分担は M16 の計測を経て決める。
+各段階で Yabane の具体例を使い、開発の待ち時間とアプリの実行性能を同じ条件で比較する。期待値は評価結果と独立に用意する。通常 CI を維持し、言語変更や大きなトレードオフは採用前に相談する。M16 の試作では型と評価用データを生成し、実行時は共通の評価器を使う。
 
 ### M11 の設計・検証結果
 
