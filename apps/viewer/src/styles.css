@@ -1254,3 +1254,12 @@ html[data-theme="dark"] .drawer-icon-button:hover { background: #202a36; color: 
     max-block-size: min(70dvh, 48rem);
   }
 }
+
+
+/* M10: opt-in の仕様検証。既存のテスト項目タブに最小限の入力と結果を追加する。 */
+.coverage-panel { margin: 0.75rem 0 1.25rem; padding: 0.75rem; border: 1px solid currentColor; border-radius: 0.4rem; }
+.coverage-panel summary { font-weight: 600; cursor: pointer; }
+.coverage-label { display: grid; gap: 0.3rem; margin: 0.75rem 0; }
+.coverage-label select { width: fit-content; max-width: 100%; font: inherit; }
+.coverage-label textarea { box-sizing: border-box; width: 100%; font-family: monospace; resize: vertical; }
+.coverage-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }

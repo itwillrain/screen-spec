@@ -5,6 +5,7 @@ import { CodeHighlight } from './CodeHighlight'
 import { testItemsToCsv, testItemsToMarkdown } from '@screen-spec/core'
 import { StateDiagram } from './StateDiagram'
 import { ApiTab } from './ApiTab'
+import { BranchCoveragePanel } from './BranchCoveragePanel'
 import type { AccessControlView, EventOutcomeView, ExpectationView, ScreenView } from './screen-view'
 
 interface Props {
@@ -155,7 +156,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
       {active === 'transitions' ? (
         <TransitionsTab screen={screen} screenIds={screenIds} onNavigate={onNavigate} />
       ) : null}
-      {active === 'tests' ? <TestItemsTab screen={screen} /> : null}
+      {active === 'tests' ? <TestItemsTab screen={screen} onOpenEvent={openEvent} /> : null}
       {active === 'raw' ? (
         <section>
           <pre className="raw"><code><CodeHighlight source={screen.rawText}/></code></pre>
@@ -166,7 +167,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
   )
 }
 
-function TestItemsTab({ screen }: { screen: ScreenView }) {
+function TestItemsTab({ screen, onOpenEvent }: { screen: ScreenView; onOpenEvent: (eventId: string) => void }) {
   const [category, setCategory] = useState('all')
   const categories = Array.from(new Set(screen.testItems.map((item) => item.category)))
   const items = category === 'all'
@@ -185,6 +186,7 @@ function TestItemsTab({ screen }: { screen: ScreenView }) {
   }
   return (
     <section>
+      <BranchCoveragePanel screen={screen} onOpenEvent={onOpenEvent} />
       <p className="muted">形式化された仕様から機械的に導出したテスト候補です。</p>
       <div className="test-export">
         <button className="test-export-button" onClick={() => download('markdown')}>Markdownをダウンロード</button>
@@ -548,3 +550,4 @@ function TransitionsTab({
     </section>
   )
 }
+

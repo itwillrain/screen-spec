@@ -92,3 +92,27 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 
 このコマンドは観測状態を推定しない。実行前と直後の遷移先、API 成功・失敗の観測点は上の表と基礎契約テストで確認し、各状態の不変条件を必要に応じて別々に検証する。固定状態や単一 Event の検証であり、全経路、複数 API の競合、実装レベルでの二重送信防止は保証しない。
 
+## M10 の分岐網羅率
+
+`screen-spec coverage <screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]` で指定した単一 Branched Event の Branch Coverage を算出する。[ユーザー編集の設定例](../../examples/pages/users/edit.edit.coverage.json) を使う。
+
+```json
+{
+  "domain": {
+    "state": "viewing",
+    "actor": "admin",
+    "fields": { "role": ["admin", "editor", "viewer"] }
+  },
+  "fixtureFields": { "role": ["user", "role"] }
+}
+```
+
+- `domain` は M8 と同じ Input Domain。Actor、現在状態、操作対象、外部判定は全 Fixture で固定する。Fixture の実効値候補を定義域から推定しない。
+- `fixtureFields` は Domain の全 Field と、Fixture の **given 内** のパス（キーの配列）の対応。上の例は `given.user.role` を解決済み Field 値として評価するという明示的な射影である。API や Binding、既定値の実行を再現するものではない。Fixture の `expected.fields` や `expects` から値を補わない。入力不足・非スカラーは判定不能、既知の候補外の値は定義域外として扱う。
+- M8 で実際に選択可能と確認した異なる Branch の数を分母、M7 が定義域内の Fixture で実際に選択したその Branch の数を分子とする。重複 Fixture、同じ Branch に到達する別 Fixture は分子を増やさない。分母ゼロなら `ratio: null`。
+- `domainComplete` は探索上限や判定不能が残っていないかを示す。false の場合の率は**既知の選択可能 Branch だけ**の割合であり、仕様全体の網羅率として扱わない。列挙上限の先にある Branch を Fixture が選択した場合は `outsideDiagnosed` に別掲する。
+- M8 の診断・未確認 Branch の選択入力例、各 Fixture の操作結果を返す。No Match、操作不可、判定不能、定義域外は区別する。未確認の入力例はテスト候補で、期待結果はレビューで確定する。
+- CLI は計算結果の JSON を終了コード0で出力する。文書・設定エラーは1、引数エラーは2。Fixture は Viewer と同様に原文の given の明示値を読む。テストデータ文書全体の構造検証は既存 `validate` を用いる。
+- Viewer はテスト項目タブの「分岐網羅率（仕様モデル）」で Event と同じ JSON を指定し、読み込み済みの該当画面の Fixture を評価する。画面ファイルの隣に `<画面ファイル名>.<eventId>.coverage.json`（例: `edit.edit.coverage.json`）があれば「同梱の設定例を読む」で読み込める。計算はボタン操作時のみで、画面表示時に列挙しない。
+
+既存のユーザー編集 Fixture（admin / editor）では 1/2、viewer の Fixture を追加すると 2/2。これは指定定義域における仕様モデルの確認であり、UI 実装・実際のテスト実行の網羅率ではない。v0.1 YAML に新しいキーは追加しない。

@@ -95,6 +95,16 @@ node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml sub
 
 確認済み（終了コード0）、反例（3）、判定不能（4）の JSON を返します。反例には入力、状態、Event、実際の評価を含めます。詳しくは [M9 の評価規則](docs/domain/evaluation.md#m9-の観測点と不変条件の検証) を参照してください。既存コマンドや v0.1 の文書形式は変わりません。
 
+### 分岐網羅率（M10）
+
+明示した定義域で選択可能と確認できた Branch に対して、Fixture の given から実際に選択できた分岐の割合を確認します。
+
+```bash
+node packages/cli/dist/index.js coverage examples/pages/users/edit.screen.yaml edit examples/pages/users/edit.edit.coverage.json examples/fixtures/users/edit.fixtures.yaml
+```
+
+ユーザー編集の既存 Fixture では 1/2、未確認の readOnly の入力例は `role: viewer`。Viewer のテスト項目タブでも同じ設定で計算できます。[評価規則](docs/domain/evaluation.md#m10-の分岐網羅率) を参照してください。実装テストの実行率ではありません。
+
 ## CI の実行範囲
 
 | 実行契機 | チェック内容 |
@@ -143,4 +153,5 @@ GitHub Pages では docs をルート、viewer を `/screen-spec/viewer/` に配
 - ✅ 画面仕様・テストデータからのテスト項目候補生成・Viewer表示
 - ✅ テスト項目のMarkdown/CSV出力（core・CLI・Viewer）
 - ✅ 複数画面・testDataの横断検証
+
 

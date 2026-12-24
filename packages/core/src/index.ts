@@ -72,3 +72,10 @@ export {
   type InvariantVerification,
   type OperationCounterexample,
 } from "./invariant.js";
+
+export {
+  calculateBranchCoverage,
+  type BranchCoverage,
+  type CoveredBranch,
+  type FixtureCoverage,
+} from "./branch-coverage.js";
