@@ -89,3 +89,5 @@ export {
   type TransitionResult,
   type EffectRequest,
 } from "./transition.js";
+
+export { prepareSequenceSearch, type TransitionCase, type SequenceReport, type SequenceStep } from "./sequence.js";

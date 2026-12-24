@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { it } from "vitest";
+import { prepareSequenceSearch, type SequenceStep, type TransitionCase } from "../src/sequence.js";
 import { resolveDocument } from "../src/node.js";
 import type { EvaluationScreen } from "../src/evaluate.js";
 import { prepareTransition, type TransitionRule } from "../src/transition.js";
@@ -77,4 +78,82 @@ it("更新規則を省くと expects があっても旧候補は消えない", (
 it("更新先の重複と非有限数は準備時に拒否する", () => {
   assert.throws(() => prepareTransition(screen, "readFirst", { ...start, copy: { candidate: "string" } }), /candidate/);
   assert.throws(() => prepareTransition(screen, "readFirst", { kind: "input", set: { count: Infinity } }), /count/);
+});
+
+function exchangeSearch(broken: boolean, extra: TransitionCase[] = []) {
+  const events = screen.events!;
+  const model = broken
+    ? { ...screen, events: { ...events, apply: { ...events.apply, from: "failed" } } }
+    : screen;
+  return prepareSequenceSearch(model, [
+    ...extra,
+    { eventId: "apply", rule: { kind: "input" }, message: { kind: "input", fields: {} } },
+    { eventId: "readFailed", rule: { kind: "outcome", copy: { error: "string" } },
+      message: { kind: "outcome", fields: { error: "missing-days" } } },
+    { eventId: "readAgain", rule: broken ? { ...start, set: {} } : start,
+      message: { kind: "input", fields: { csv: "task\nUX" } } },
+    { eventId: "readSucceeded", rule: { kind: "outcome", copy: { candidate: "string", candidateTaskCount: "number" } },
+      message: parsed },
+    { eventId: "readFirst", rule: start, message: file },
+  ]);
+}
+
+const forbidden = (step: SequenceStep) => step.before.state === "failed" && step.eventId === "apply";
+
+it("M14: 旧候補の反映に至る最短の5操作を返し、修正版では循環を含めて探索を終える", () => {
+  const search = exchangeSearch(true);
+  const report = search(initial, forbidden);
+  assert.equal(report.status, "counterexample");
+  assert.equal(report.depth, 5);
+  assert.deepEqual(report.counterexample?.map(s => s.eventId),
+    ["readFirst", "readSucceeded", "readAgain", "readFailed", "apply"]);
+  assert.equal(report.counterexample?.[4].before.fields.candidate, "UI");
+  assert.equal(report.counterexample?.[4].result.branch, "append");
+  assert.deepEqual(search(initial, forbidden), report);
+  const fixed = exchangeSearch(false)(initial, forbidden);
+  assert.equal(fixed.status, "verified");
+  assert.equal(fixed.exhaustive, true);
+  assert.equal(fixed.visited, 5);
+  assert.equal(fixed.evaluated, 25);
+  assert.equal(fixed.unknown, 0);
+});
+
+it("深さと件数の上限を区別し、最後の試行で得た反例を保持する", () => {
+  const search = exchangeSearch(true);
+  const shallow = search(initial, forbidden, { maxDepth: 4 });
+  assert.equal(shallow.status, "inconclusive");
+  assert.equal(shallow.stop, "depth-limit");
+  assert.equal(shallow.depth, 4);
+  const short = search(initial, forbidden, { maxEvaluations: 1 });
+  assert.equal(short.status, "inconclusive");
+  assert.equal(short.stop, "evaluation-limit");
+  assert.equal(short.evaluated, 1);
+  const { evaluated } = search(initial, forbidden);
+  assert.equal(search(initial, forbidden, { maxEvaluations: evaluated }).status, "counterexample");
+  for (const n of [0, -1, 1.5, Infinity, NaN, 100001]) {
+    assert.throws(() => search(initial, forbidden, { maxDepth: n }), RangeError);
+    assert.throws(() => search(initial, forbidden, { maxEvaluations: n }), RangeError);
+  }
+});
+
+it("無効な入力を報告し、別経路の反例の探索を続ける", () => {
+  const invalid: TransitionCase = { eventId: "readFirst", rule: start, message: { kind: "input", fields: {} } };
+  const result = exchangeSearch(false, [invalid])(initial, forbidden);
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.unknown, 1);
+  assert.equal(result.firstUnknown?.result.kind, "invalid-value");
+  assert.equal(exchangeSearch(true, [invalid])(initial, forbidden).status, "counterexample");
+});
+
+it("空の探索対象を拒否し、不明なイベントで安全を断定しない", () => {
+  assert.throws(() => prepareSequenceSearch(screen, []), RangeError);
+  const search = prepareSequenceSearch(screen, [{ eventId: "unknown", rule: start, message: file }]);
+  assert.equal(search(initial, forbidden).status, "inconclusive");
+  assert.throws(() => search({ state: "idle", fields: { invalid: NaN } }, forbidden), TypeError);
+});
+
+it("既知の観測点に戻る遷移も検査する", () => {
+  const report = exchangeSearch(false)(initial, step => step.eventId === "readAgain");
+  assert.equal(report.status, "counterexample");
+  assert.deepEqual(report.counterexample?.map(step => step.eventId), ["readFirst", "readSucceeded", "readAgain"]);
 });
