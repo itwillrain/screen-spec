@@ -1,0 +1,24 @@
+specVersion: "0.1"
+testData:
+  screen: yabane-exchange
+  # preview 状態の観測入力。候補と元の計画は別の値として保持する。
+  # 与えた CSV と候補の対応関係を M7〜M10 が計算するわけではない。
+  fixtures:
+    - id: appendCandidate
+      description: 正常読込済み、追加
+      given:
+        csv: "タスク,作業工数\n画面設計,5"
+        candidateTasks: [{ name: 画面設計, work: 5 }]
+        planTasks: [{ name: 既存作業, work: 3 }]
+        observed: { candidateTaskCount: 1, replace: false }
+      expected:
+        fields: { candidateTaskCount: 1, replace: false }
+    - id: replaceCandidate
+      description: 正常読込済み、入替
+      given:
+        csv: "タスク,作業工数\n画面設計,5"
+        candidateTasks: [{ name: 画面設計, work: 5 }]
+        planTasks: [{ name: 既存作業, work: 3 }]
+        observed: { candidateTaskCount: 1, replace: true }
+      expected:
+        fields: { candidateTaskCount: 1, replace: true }

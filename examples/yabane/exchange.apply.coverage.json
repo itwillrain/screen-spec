@@ -1,0 +1,13 @@
+{
+  "domain": {
+    "state": "preview",
+    "fields": {
+      "candidateTaskCount": [0, 1],
+      "replace": [false, true]
+    }
+  },
+  "fixtureFields": {
+    "candidateTaskCount": ["observed", "candidateTaskCount"],
+    "replace": ["observed", "replace"]
+  }
+}
