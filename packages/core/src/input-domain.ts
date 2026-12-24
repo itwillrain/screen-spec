@@ -13,11 +13,11 @@ export interface InputDomain {
   maxInputs: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isScalar(value: unknown): value is Scalar {
+export function isScalar(value: unknown): value is Scalar {
   return value === null || typeof value === "string" || typeof value === "boolean"
     || (typeof value === "number" && Number.isFinite(value));
 }
@@ -70,3 +70,4 @@ export function* enumerateInputs(domain: InputDomain, count: number): IterableIt
     }
   }
 }
+

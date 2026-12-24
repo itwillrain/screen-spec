@@ -153,5 +153,6 @@ _Avoid_: Editor, Design preview
 検証対象の性質が成立しないことを再現できる具体的な入力と状態。全件一致を要求していない場合、No Match が起きる入力はそれだけでは反例にならない。ただし、操作開始不可という Invariant では、No Match であっても操作可であれば反例になる。
 
 **Branch Coverage（分岐網羅率）**:
-指定した Input Domain で選択可能と確認できた Branch のうち、テストデータと操作で選択を確認した Branch の割合。先行する Branch が選ばれた場合、後続の条件が真でも後続は数えない。
+指定した Input Domain で選択可能と確認できた Branch のうち、テストデータと操作で選択を確認した Branch の割合。先行する Branch が選ばれた場合、後続の条件が真でも後続は数えない。分子は異なる Branch の数、分母ゼロの場合は率なし。Fixture は明示した given の射影から Effective Field Value を得る。期待値を実測値とみなさず、実装テストの実行率とも区別する。
+
 

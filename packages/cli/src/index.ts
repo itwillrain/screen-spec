@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import {
   analyzeProject,
   diagnoseBranches,
+  calculateBranchCoverage,
+  parseYaml,
   verifyOperationUnavailable,
   type EvaluationScreen,
   generateTestItems,
@@ -19,7 +21,8 @@ function printUsage(): void {
   screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
   screen-spec diagnose <screen.yaml> <eventId> <domain.json>
-  screen-spec verify <screen.yaml> <eventId> <domain.json>`);
+  screen-spec verify <screen.yaml> <eventId> <domain.json>
+  screen-spec coverage <screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]`);
 }
 
 interface TestgenOptions {
@@ -90,9 +93,9 @@ async function runTestgen(args: string[]): Promise<number> {
   }
 }
 
-async function runEvaluation(args: string[], command: "diagnose" | "verify"): Promise<number> {
-  const [path, eventId, domainPath] = args;
-  if (args.length !== 3 || args.some((arg) => !arg || arg.startsWith("-"))) {
+async function runEvaluation(args: string[], command: "diagnose" | "verify" | "coverage"): Promise<number> {
+  const [path, eventId, domainPath, ...fixturePaths] = args;
+  if ((command === "coverage" ? args.length < 4 : args.length !== 3) || args.some((arg) => !arg || arg.startsWith("-"))) {
     printUsage();
     return 2;
   }
@@ -103,9 +106,16 @@ async function runEvaluation(args: string[], command: "diagnose" | "verify"): Pr
       for (const issue of validation.issues) console.error(`✗ [${issue.stage}] ${issue.message}`);
       return 1;
     }
-    const document = await resolveDocument(absolutePath) as { screen?: EvaluationScreen };
+    const document = await resolveDocument(absolutePath) as { screen?: EvaluationScreen & { id: string } };
     if (!document.screen) throw new Error("Expected a screen document");
     const domain: unknown = JSON.parse(readFileSync(resolvePath(domainPath), "utf8"));
+    if (command === "coverage") {
+      // Fixture の given の明示値だけを読み、Viewer と同じ射影規則で評価する。
+      const testData = fixturePaths.map((file) => (parseYaml(readFileSync(resolvePath(file), "utf8")) as { testData?: unknown })?.testData);
+      const report = calculateBranchCoverage(document.screen, eventId, domain, testData);
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+      return 0;
+    }
     if (command === "verify") {
       const report = verifyOperationUnavailable(document.screen, eventId, domain);
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
@@ -182,6 +192,7 @@ async function main(): Promise<number> {
       return runTestgen(rest);
     case "diagnose":
     case "verify":
+    case "coverage":
       return runEvaluation(rest, command);
     case undefined:
     case "-h":
@@ -196,4 +207,5 @@ async function main(): Promise<number> {
 }
 
 main().then((code) => process.exit(code));
+
 

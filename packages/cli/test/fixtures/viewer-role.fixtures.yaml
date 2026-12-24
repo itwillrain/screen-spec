@@ -1,0 +1,11 @@
+specVersion: "0.1"
+testData:
+  screen: user-edit
+  fixtures:
+    - id: viewerUser
+      given:
+        user:
+          role: viewer
+      expected:
+        fields:
+          role: viewer
