@@ -18,6 +18,9 @@ export {
   type ProjectTestData,
 } from "./analyze.js";
 export {
+  checkApiBinding,
+  type ApiContractScreen,
+  type ApiContractIssue,
   findOperation,
   hasResponsePath,
   type OpenApiOperation,
