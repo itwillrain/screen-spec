@@ -60,3 +60,25 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 - Branch の `status` は、実際に選ばれた例があれば `selectable`。全件を調べ、操作可能な入力があり、選択・条件の判定不能がなく、選ばれる例がない場合は、隠蔽例があれば `shadowed`、なければ `unreachable`。それ以外は `inconclusive`。部分的な重なりは違反ではない。
 - 選択例、隠蔽例（先行 Branch ID）、No Match、操作不可、判定不能の代表入力を返す。未対応式などにより後続条件の真偽が不明な場合は、その Branch の `unknownConditionExample` で理由を示す。
 - CLI は機械可読な JSON を標準出力へ返す。診断実行自体の成功は終了コード0（No Match や判定不能も含む）、文書・入力エラーは1、引数エラーは2。これは入力された定義域内の仕様モデルの診断であり、全入力や実装の正しさを保証しない。
+
+## M9 の観測点（実装前の契約）
+
+[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の submit を題材にする。[基礎契約テスト](../../packages/core/test/submission-invariant.test.ts) では既存評価器で次の観測点を確認する。
+
+| 観測点 | 状態の根拠 | 送信操作 |
+| --- | --- | --- |
+| 実行前 | 現在状態 editing | 可（Actor admin） |
+| 実行直後 | submit.to = submitting | 不可 |
+| API 成功後 | onSuccess.to = viewing | 不可 |
+| API 失敗（既定）後 | onError.to = error | 不可 |
+| API 失敗（入力エラー）後 | onError.cases の to = editing | 可 |
+
+不変条件は「submitting にあるとき、指定した送信操作を開始できない」。成功・失敗後のすべての状態で操作不可であることではない。実行開始時の状態から到達する経路だけを調べると、誤って submit.from を submitting にした仕様では実行開始できず、反例を見落とす。指定状態を直接観測する試験も必要。
+
+実装方針:
+- M8 の Input Domain の列挙と探索上限を再利用する。まず単一 Event、明示した状態・Actor・Field 値に限定する。
+- 操作開始可否を Branch の選択と切り分ける。No Match は操作不可ではない。条件が評価できなければ理由を返す。
+- 実行直後は Event / 選択 Branch の to、API 結果後は該当する onSuccess / onError の遷移を観測する。API 自体は実行せず、結果が未指定なら推定しない。expects は期待値であって観測値には使わない。
+- 検証結果を反例あり、指定範囲で確認済み、判定不能に区別する。反例には Event ID、状態、Actor、解決済み Field 値、期待する操作可否、実際の評価を含める。
+
+この段階では評価器の基礎契約のみを確認しており、不変条件検証器や CLI は未実装。固定状態や単一 Event の検証であり、全経路、複数 API の競合、実装レベルでの二重送信防止は保証しない。
