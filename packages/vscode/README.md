@@ -35,3 +35,51 @@ code --extensionDevelopmentPath="$PWD/packages/vscode" .
 | 1画面の編集と再診断 | 1.16 ms | 0.89〜1.22 ms |
 
 VS Code の起動、表示、150 ms の入力待ち、外部参照の読み込みは含みません。実際の拡張はプロジェクト全件の事前走査を行いません。通常の CI に追加した拡張バンドルの生成はローカルで72 ms、生成物は約779 KiBでした。Viewer のバンドルに拡張は含めません。
+
+## Neovim・LazyVim と Vim で試す（開発版）
+
+リポジトリのルートで上記のインストールと `pnpm run build:vscode` を実行すると、同じ解析処理を使う単独の Node.js サーバーも生成されます。VS Code のインストールは不要です。環境変数 `SCREEN_SPEC_LSP` に信頼できるビルドの絶対パスを設定してからエディタを起動します。
+
+```sh
+export SCREEN_SPEC_LSP="$PWD/packages/vscode/dist/screen-spec-lsp.cjs"
+nvim --headless -u NONE -l packages/vscode/test/neovim.lua
+```
+
+### Neovim 0.11 以降
+
+LazyVim では `lua/config/autocmds.lua`、素の Neovim では `init.lua` に追加します。信頼できるプロジェクトのルートに空の `.screen-spec-root` ファイルを置いて有効にします。参照先の未保存編集も同期するため、対象ルート内の共通 YAML・JSON にも接続します。画面固有の補完、診断、定義ジャンプは `*.screen.yaml` と `*.screen.yml` に限定します。
+
+```lua
+vim.lsp.config("screen_spec", {
+  cmd = { "node", assert(vim.env.SCREEN_SPEC_LSP), "--stdio" },
+  filetypes = { "yaml", "json" },
+  root_dir = function(buf, start)
+    local root = vim.fs.root(buf, ".screen-spec-root")
+    if root then start(root) end
+  end,
+})
+vim.lsp.enable("screen_spec")
+```
+
+`:checkhealth vim.lsp` で接続を確認します。LazyVim では上のユーザー編集の例で `EmailField` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
+
+### Vim + vim-lsp
+
+[vim-lsp](https://github.com/prabirshrestha/vim-lsp) を導入し、信頼できるプロジェクトのルートから Vim を起動する場合の設定例です。
+
+```vim
+if executable('node') && filereadable($SCREEN_SPEC_LSP) && filereadable('.screen-spec-root')
+  let g:screen_spec_root = getcwd()
+  augroup screen_spec
+    autocmd!
+    autocmd User lsp_setup call lsp#register_server({
+        \ 'name': 'screen_spec',
+        \ 'cmd': {server_info -> ['node', $SCREEN_SPEC_LSP, '--stdio']},
+        \ 'root_uri': {server_info -> lsp#utils#path_to_uri(g:screen_spec_root)},
+        \ 'allowlist': ['yaml', 'json'],
+        \ })
+  augroup END
+endif
+```
+
+`:LspStatus` で接続、`:LspDefinition` で定義ジャンプを確認します。サーバーは単一ルートで動きます。外部ツールによる更新がクライアントから通知されない場合は参照元を開き直してください。
