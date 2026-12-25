@@ -159,3 +159,13 @@ fn complete_trace_includes_success_and_rejected_duplicate_application() {
     ]);
     Machine::compile(SOURCE).unwrap().verify(&steps).unwrap();
 }
+
+#[test]
+fn retry_of_identical_csv_is_a_distinct_attempt() {
+    let machine = Machine::compile(SOURCE).unwrap();
+    let mut session = machine.start();
+    let first = session.dispatch(&read("same")).unwrap().unwrap();
+    session.dispatch(&Message::outcome("failure", [("error", text("invalid"))])).unwrap();
+    let retry = session.dispatch(&read("same")).unwrap().unwrap();
+    assert_ne!(first, retry);
+}
