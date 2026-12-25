@@ -1,5 +1,7 @@
 //! Experimental keyed records for Screen Spec. No filesystem or UI dependencies.
 mod array_ir;
+mod document;
+pub use document::compile_ir;
 pub use array_ir::compile_array_ir;
 mod compiler;
 pub mod flow;

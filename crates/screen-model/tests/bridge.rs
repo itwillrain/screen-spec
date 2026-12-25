@@ -34,3 +34,21 @@ fn room_matches_runtime_input() {
     .unwrap();
     assert_eq!(ir, include_str!("room.generated.json").trim());
 }
+#[test]
+fn compile_from_one_entry() {
+    for (path, expected) in [
+        ("weekly", include_str!("weekly.generated.json")),
+        ("exchange", include_str!("exchange.generated.json")),
+    ] {
+        let file = format!("../../examples/yabane/{path}.screen");
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_screen-check"))
+            .args([&file, "--ir"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().trim(),
+            expected.trim()
+        );
+    }
+}
