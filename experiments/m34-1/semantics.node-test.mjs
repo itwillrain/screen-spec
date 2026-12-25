@@ -1,3 +1,4 @@
+import { editor } from "./editor.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,12 +14,13 @@ const blocks = (lang) =>
 const [cart, room, stock] = blocks("screen");
 
 // This experiment reads the review grammar only. No application dependencies.
-function fail(code, node, previous) {
+function fail(code, node, previous, details = {}) {
   const offset = node.offset;
   throw Object.assign(new Error(code + " at " + offset + " (" + node.text + ")"), {
     code,
     offset,
     previous: previous?.offset,
+    ...details,
   });
 }
 const grammar = new Map(
@@ -107,14 +109,13 @@ const api = new Map([
 function expect(node, actual, target) {
   if (actual === target) return;
   if (target.endsWith("?") && (actual === "null" || actual === target.slice(0, -1))) return;
-  fail("type", node);
+  fail("type", node, undefined, { actual, target });
 }
 function put(table, name, entry) {
   if (table.has(name.text)) fail("duplicate", name, table.get(name.text).node);
   table.set(name.text, { node: name, ...entry });
 }
-function check(source) {
-  const root = parse(source);
+function check(source, root = parse(source)) {
   const declarations = all(root, "member").map(part);
   const of = (k) => declarations.filter((n) => n.kind === k);
   const models = new Map(),
@@ -512,3 +513,221 @@ for (const [i, [valid, source]] of syntaxCases.entries())
     if (valid) parse(source);
     else assert.throws(() => parse(source), { code: "syntax" });
   });
+
+const open = (source) => editor(source, parse, check);
+const labelEdit = { kind: "label", id: "CartBody.next", value: '確認 "🪑"' };
+const two = cart.replace("button next", 'button other "購入手続きへ" -> checkout\n    button next');
+const title = 'button next "購入手続きへ"';
+const change = (doc, op) => doc.apply(doc.preview(op));
+for (const [i, src] of [cart, room, stock, two.replaceAll("\n", "\r\n")].entries()) {
+  test("lossless CST " + i, () => {
+    const d = open(src);
+    assert.deepEqual(d.diagnostics, []);
+    assert.equal(d.print(), src);
+    assert.equal(open(d.format()).format(), d.format());
+    check(d.format());
+  });
+}
+test("GUI / source / undo / redo", () => {
+  const source = two.replace("-> checkout\n\n", "-> checkout // 🪑\n\n").replaceAll("\n", "\r\n");
+  const d = open(source);
+  const proposal = d.preview(labelEdit);
+  assert.equal(d.print(), source);
+  d.apply(proposal);
+  const changed = source.replace(title, "button next " + JSON.stringify(labelEdit.value));
+  assert.equal(d.print(), changed);
+  assert.equal(d.fields.get(labelEdit.id).label, labelEdit.value);
+  d.undo();
+  assert.equal(d.print(), source);
+  assert.throws(() => d.apply(proposal), /stale/);
+  d.redo();
+  assert.equal(d.print(), changed);
+  d.replace(source.replace(title, 'button next "コードから"'));
+  assert.equal(d.fields.get(labelEdit.id).label, "コードから");
+  assert.throws(() => d.apply(proposal), /stale/);
+});
+test("a preview belongs to exactly one editor", () => {
+  const d = open(cart);
+  assert.throws(() => d.apply(open(cart).preview(labelEdit)), /stale/);
+});
+test("shared rule exposes both actions and all buttons", () => {
+  const sample = two.replace("agreed bool = false", "agreed bool = false\n    verified bool = false");
+  const d = open(sample);
+  const op = { kind: "condition", id: "canBuy", value: "verified" };
+  const plan = d.preview(op);
+  assert.deepEqual(plan.actions, ["checkout", "submitOrder"]);
+  assert.deepEqual(plan.buttons, ["CartBody.next", "CartBody.other", "Review.submit"]);
+  d.apply(plan);
+  assert.match(d.print(), /&& agreed && verified/);
+  d.undo();
+  assert.equal(d.print(), sample);
+  assert.throws(() => d.preview({ ...op, value: "code" }));
+  assert.throws(() => d.preview({ ...op, value: "agreed\n bad = true" }));
+  assert.throws(() => d.preview({ ...op, id: "stocked" }), /readonly/);
+});
+test("move siblings with inline comments, preserve action", () => {
+  const d = open(two.replace("-> checkout\n", "-> checkout // 説明\n"));
+  change(d, { kind: "swap", id: "CartBody.other", with: "CartBody.next" });
+  assert.ok(d.print().indexOf(title) < d.print().indexOf("button other"));
+  assert.match(d.print(), /other .*checkout \/\/ 説明/);
+  assert.equal(d.fields.get("CartBody.other").action, "checkout");
+});
+test("stop at detached comment", () => {
+  const d = open(two.replace(title, "// 見出し\n    " + title));
+  assert.throws(() => d.preview({ kind: "swap", id: "CartBody.other", with: "CartBody.next" }));
+});
+test("format explicitly without touching strings or comments", () => {
+  const s = cart
+    .replace(title + " -> checkout", 'button   next  "a   -> b"->checkout   // そのまま  ')
+    .replace("    button   next", "\tbutton   next")
+    .replaceAll("\n", "\r\n");
+  const d = open(s);
+  assert.equal(d.print(), s);
+  const f = d.format();
+  assert.ok(f.includes('    button next "a   -> b" -> checkout // そのまま  \r\n'));
+  assert.equal(open(f).format(), f);
+  assert.ok(!/(?<!\r)\n/.test(f));
+});
+test("isolate malformed lines; recover, edit elsewhere, repair", () => {
+  const s = cart.replace(title + " -> checkout", 'button next "未完');
+  const d = open(s);
+  assert.equal(d.print(), s);
+  assert.equal(d.diagnostics[0].code, "syntax");
+  assert.equal(d.fields.get("CartBody.retry").action, "recalculate");
+  assert.throws(() => d.preview(labelEdit));
+  assert.throws(() => d.format());
+  change(d, { kind: "label", id: "CartBody.apply", value: "変更しました" });
+  assert.equal(d.print(), s.replace('"適用"', '"変更しました"'));
+  assert.equal(d.diagnostics[0].start, d.print().indexOf("button next"));
+  d.replace(cart);
+  assert.deepEqual(d.diagnostics, []);
+});
+test("unfinished rule keeps following declarations", () => {
+  const d = open(cart.replace("&& agreed", "&&"));
+  assert.ok(d.diagnostics.length);
+  assert.equal(d.fields.get("Review.submit").action, "submitOrder");
+  assert.equal(d.print(), cart.replace("&& agreed", "&&"));
+});
+test("unbalanced braces prohibit edits", () => {
+  const d = open(cart.slice(0, -1));
+  assert.equal(d.diagnostics[0].code, "syntax");
+  assert.throws(() => d.preview(labelEdit));
+});
+test("source ranges, suggested action and related declaration", () => {
+  const bad = cart
+    .replace(title, title.replace("購入手続きへ", "🪑"))
+    .replace("-> checkout", "-> checout")
+    .replaceAll("\n", "\r\n");
+  const err = open(bad).diagnostics[0];
+  assert.equal(bad.slice(err.start, err.end), "checout");
+  assert.equal(err.character, bad.slice(0, err.start).split("\n").at(-1).length);
+  assert.match(err.message, /checkout/);
+  const dup = open(two.replace("button other", "button next"));
+  assert.equal(dup.diagnostics[0].code, "duplicate");
+  assert.ok(dup.diagnostics[0].related < dup.diagnostics[0].start);
+  assert.throws(() => dup.preview(labelEdit));
+});
+
+test("cancel and unsupported operations are non-destructive", () => {
+  const d = open(cart);
+  const plan = d.preview(labelEdit);
+  d.cancel(plan);
+  assert.throws(() => d.apply(plan), /stale/);
+  assert.throws(() => d.preview({ ...labelEdit, id: "Review.unknown" }));
+  assert.throws(() => d.preview({ ...labelEdit, value: "\u0000" }));
+  assert.equal(d.print(), cart);
+});
+test("two independent damaged lines remain byte-identical", () => {
+  const s = cart
+    .replace(title + " -> checkout", 'button next "未完')
+    .replace('button apply "適用" -> applyCoupon', 'button apply "未完');
+  const d = open(s);
+  assert.equal(d.diagnostics.length, 2);
+  assert.equal(d.print(), s);
+  change(d, { ...labelEdit, id: "Review.submit" });
+  assert.equal(d.print(), s.replace('"注文を確定"', JSON.stringify(labelEdit.value)));
+});
+test("related scope names and line endings survive a move", () => {
+  const d = open(two.replaceAll("\n", "\r\n"));
+  change(d, { kind: "swap", id: "CartBody.other", with: "CartBody.next" });
+  assert.ok(!/(?<!\r)\n/.test(d.print()));
+  d.undo();
+  assert.equal(d.print(), two.replaceAll("\n", "\r\n"));
+});
+test("unsafe duplicate hidden by recovery is not editable", () => {
+  const d = open(two.replace('button other "購入手続きへ" -> checkout', 'button next "未完'));
+  assert.throws(() => d.preview(labelEdit));
+});
+
+test("expected and actual type are shown to the author", () => {
+  const d = open(room.replace("Lab.setPower(true)", "Lab.setPower(1)"));
+  assert.match(d.diagnostics[0].message, /bool.*int/);
+});
+test("refuse unresolved source after two restores and a fresh edit", () => {
+  const d = open(cart);
+  const p = d.preview(labelEdit);
+  change(d, { ...labelEdit, value: "仮" });
+  d.undo();
+  d.redo();
+  d.replace(cart);
+  assert.throws(() => d.apply(p), /stale/);
+});
+test("format preserves the meaning of comments and multi-line button edits", () => {
+  const s = two
+    .replace(title, 'button next\n      "購入手続きへ"')
+    .replace("  state {", "  // 🪑  状態\n  state {");
+  const d = open(s);
+  assert.deepEqual(d.diagnostics, []);
+  change(d, labelEdit);
+  assert.equal(
+    d.print(),
+    s.replace('next\n      "購入手続きへ"', "next\n      " + JSON.stringify(labelEdit.value)),
+  );
+  assert.ok(d.format().includes("// 🪑  状態"));
+});
+
+if (process.env.SCREEN_SPEC_EDIT_BENCH === "1") {
+  const positional = process.env.SCREEN_SPEC_EDIT_MODE === "range";
+  const initial = (text) => {
+    if (!positional) return open(text);
+    check(text);
+    const match = /^ *button next ("[^"]+")/dm.exec(text);
+    return { text, range: match.indices[1] };
+  };
+  const update = (d, value) => {
+    if (!positional) {
+      change(d, { ...labelEdit, value });
+      return d;
+    }
+    const [start, end] = d.range;
+    return initial(d.text.slice(0, start) + JSON.stringify(value) + d.text.slice(end));
+  };
+  const read = (d) => (positional ? d.text : d.print());
+  const measure = (fn) => {
+    const start = performance.now();
+    const result = fn();
+    return [result, performance.now() - start];
+  };
+  const starts = [],
+    updates = [];
+  for (let i = 0; i < 45; i++) {
+    const [doc, ms] = measure(() => initial(cart));
+    const [edited, latency] = measure(() => update(doc, "確認"));
+    assert.equal(read(edited), cart.replace(title, 'button next "確認"'));
+    if (i >= 5) {
+      starts.push(ms);
+      updates.push(latency);
+    }
+  }
+  function p95(list) {
+    return list.sort((a, b) => a - b)[Math.ceil(list.length * 0.95) - 1];
+  }
+  console.log(
+    JSON.stringify({
+      mode: positional ? "range" : "CST",
+      start: p95(starts),
+      update: p95(updates),
+      maxKiB: process.resourceUsage().maxRSS,
+    }),
+  );
+}
