@@ -1,0 +1,14 @@
+screen csv preview reading failed applied
+  input readAgain preview -> reading set count=0 candidate=null request parseCsv
+  outcome success reading -> preview copy count
+  outcome fail reading -> failed
+  input apply preview -> applied when count != 0
+
+screen weekly editing applied
+  input editCell editing -> editing when inPeriod == true
+  input applyPlan editing -> applied when previewReady == true
+
+screen user editing submitting error
+  input submit editing -> submitting request updateUser
+  outcome validationError submitting -> editing
+  outcome failure submitting -> error
