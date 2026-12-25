@@ -24,7 +24,8 @@ function fail(code, node, previous, details = {}) {
   });
 }
 const grammar = new Map(
-  blocks("ebnf")[0]
+  readFileSync(new URL("../../crates/screen-model/src/screen.ebnf", import.meta.url), "utf8")
+    .replaceAll("\r\n", "\n")
     .trim()
     .split("\n")
     .map((line) => {
@@ -317,11 +318,18 @@ function check(source, root = parse(source)) {
         return;
       }
       case "repeat": {
-        const [list, key] = all(n, "path");
+        const list = get(n, "path");
         const t = path(list, env, scoped);
         if (!t.endsWith("[]")) fail("type", list);
         const inner = local(env, id(n), t.slice(0, -2), true);
-        expect(key, path(key, inner, scoped), "string");
+        const rowKey = get(n, "rowKey");
+        const seen = new Set();
+        for (const key of [get(rowKey, "path"), ...all(rowKey, "keyPart").map((k) => get(k, "path"))]) {
+          const [owner, column, ...extra] = members(key);
+          if (owner.text !== id(n).text || !column || extra.length || seen.has(column.text)) fail("key", key);
+          expect(key, path(key, inner, scoped), "string");
+          seen.add(column.text);
+        }
         visit(get(n, "children"), inner);
         return;
       }
@@ -854,3 +862,10 @@ for (const { name, screen, edits, expected, at } of handoff) {
     );
   });
 }
+test("row identity keeps distinct ordered columns", () => {
+  const src =
+    'screen Grid "表" { state { initial ok } model Row { member string week string } data { rows Row[] } repeat row in rows key (row.member, row.week) { label title "週" = row.week } }';
+  check(src);
+  assert.throws(() => check(src.replace("row.member, row.week", "row.week, row.week")), { code: "key" });
+  assert.throws(() => check(src.replace("row.member, row.week", "row.week")), { code: "syntax" });
+});
