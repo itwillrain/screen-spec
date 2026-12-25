@@ -3,6 +3,7 @@ mod array_ir;
 pub use array_ir::compile_array_ir;
 mod compiler;
 pub mod flow;
+pub mod screen;
 pub use compiler::{Diagnostic, Model};
 use compiler::{Expr, Type};
 use std::collections::BTreeMap;

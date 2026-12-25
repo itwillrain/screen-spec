@@ -1,0 +1,71 @@
+screen = "screen" ID STR "{" member* "}"
+member = model | data | state | rules | view | action
+model = "model" ID "{" field+ "}"
+data = "data" "{" field+ "}" | "draft" "{" field+ "}"
+field = ID type init?
+type = ID array? nullable?
+array = "[" "]"
+nullable = "?"
+init = "=" literal
+state = "state" "{" entry moreState* "}"
+entry = first? ID
+first = "initial"
+moreState = "," entry
+rules = "rules" "{" rule+ "}"
+rule = ID title? "=" expr
+title = STR
+view = container | repeat | input | button | display | label
+container = "group" ID visible? children | "modal" ID STR visible? children
+children = "{" view+ "}"
+repeat = "repeat" ID "in" path "key" rowKey children
+visible = "when" expr
+input = widget ID STR "bind" path visible? options?
+widget = "number" | "text" | "checkbox"
+options = "{" option+ "}"
+option = "range" interval | "change" "->" invoke | "enter" "->" invoke
+button = "button" ID STR "->" invoke visible?
+invoke = ID actual?
+actual = "(" args ")"
+display = "money" ID STR "=" expr visible?
+label = "label" ID STR value? visible?
+value = "=" expr
+action = header transition guard? | header guard? body
+header = "action" ID parameters? ":" sources
+parameters = "(" param moreParam* ")"
+param = ID ":" type
+moreParam = "," param
+sources = ID moreSource*
+moreSource = "," ID
+transition = "->" ID
+guard = "require" expr
+body = effects | "{" effect* call "}"
+effects = "{" effect+ "}"
+effect = path "=" expr | "run" invoke | "show" STR
+call = "call" path "(" args? ")" "{" policy pending? success special* fallback unknown? "}"
+policy = "concurrency" mode scope?
+mode = "latest" | "reject"
+scope = "key" path
+pending = "pending" transition
+success = "success" outcome
+special = "failure" ID outcome
+fallback = "failure" outcome
+unknown = "unknown" outcome
+outcome = transition effects? | effects
+args = expr moreArg*
+moreArg = "," expr
+expr = term orTail*
+orTail = "||" term
+term = comparison andTail*
+andTail = "&&" comparison
+comparison = unary compare?
+compare = op unary | "in" interval
+op = "==" | "!=" | "<" | "<=" | ">" | ">="
+interval = unary ".." unary
+unary = "!" unary | atom
+atom = literal | path | "(" expr ")" | path "." quantifier "(" ID "=>" expr ")"
+quantifier = "all" | "any"
+path = ID access*
+access = "." ID
+literal = NUM | STR | "true" | "false" | "null"
+rowKey = path | "(" path keyPart+ ")"
+keyPart = "," path
