@@ -1,4 +1,6 @@
-# M20　週別アサインで試す繰り返し項目
+# screen-model
+
+## M20　週別アサインで試す繰り返し項目
 
 [Issue #59](https://github.com/itwillrain/screen-spec/issues/59) の未公開Rustライブラリ。[比較用DSL](../../examples/yabane/weekly.screen)を読み、[Yabaneの判定表](../../examples/yabane/README.md)を独立したテストで照合する。既存のYAMLとCLIはそのまま利用できる。この試作の文法は公開仕様として未確定。
 
@@ -36,3 +38,25 @@ cargo build --release --locked --offline
 ## 編集速度の測定
 
 `cargo run --release --offline --locked --example measure` で [計測例](examples/measure.rs) を実行する。コンパイルは1組1,000回。4・800・8,000セルで末尾セルに明示0と空欄を交互に入力し、派生値を再計算して実効値を照合する。編集は1組1万回。どちらも1組の準備後、9組の1回当たりの中央値をナノ秒で出力する。配列の初期化、全体反映、描画は編集時間に含まない。時間はCIの合否判定に使わない。
+
+## M21・M22　状態遷移と非同期処理
+
+[CSV再読込の操作列](../../docs/domain/exchange-flow.md)で、要求の発行・取消・再試行・応答の照合を検査する。
+
+## M23　ユーザー一覧と確認モーダル
+
+[画面間連携の例](examples/users.screen)を既存の Machine::compile で読み、Session::dispatch で操作する。Session::destination() で表示先名・種別・引数を取得する。画面遷移のない従来の仕様では None を返す。
+
+| 操作 | 表示先と引数 | 下書きと一覧条件 |
+| --- | --- | --- |
+| 一覧で絞り込み | list(filter) | 絞り込みを更新 |
+| 1人を選択 | edit(userId) | 選択したユーザーの値で下書きを開始 |
+| 確認を開く | confirm(userId,draft) | 編集内容を提示 |
+| 確認を閉じる、または保存失敗 | edit(userId) | 下書きと一覧条件を保持 |
+| 編集を取り消す、または保存成功 | list(filter) | 下書きと選択IDを消去、一覧条件を保持 |
+
+- page と modal を使う場合、各状態の表示先を1回ずつ宣言する。引数は宣言済みの同名項目から型を引き継ぐ。遷移先の括弧に必要な項目を列挙する。名前の区切りは空白なしのカンマ。引数不足・余分な引数・重複には、遷移を記述した行番号と項目名を返す。
+- 引数には全代入後の値を使う。必須値が null なら遷移と要求発行をまとめて拒否する。画面をまたいで保持する値はセッション内に残り、表示先には宣言した引数だけを渡す。
+- 保存要求を出した時点では確認画面に留まる。M22の要求IDが一致する saved を受けて一覧に戻る。モーダルは明示的な状態として扱い、履歴スタックやURL、描画、実際の保存処理はホストが担う。
+
+再現コマンドは `cargo test --locked --offline --test navigation`。例の更新時にも専用CIで検査する。
