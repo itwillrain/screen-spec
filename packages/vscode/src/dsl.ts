@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const messages: Record<string, string> = {
+  "unknown-name": "参照先の名前が未定義です",
+  "unknown-field": "項目が未定義です",
   syntax: "構文を確認してください",
   action: "呼び出し先の操作が未定義です",
   state: "状態が未定義です",

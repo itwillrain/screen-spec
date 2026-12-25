@@ -10,6 +10,18 @@ pub fn compile_ir<'a>(
     source: &str,
     contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> Result<String, Diagnostic> {
+    if let Some(result) = compile_array_or_flow(source) {
+        return result;
+    }
+    compile_screen_ir(source, contract).map_err(|finding| Diagnostic {
+        line: finding.line + 1,
+        code: finding.code,
+        detail: format!("column {}", finding.character + 1),
+    })
+}
+
+/// None delegates the document to the structured screen analyzer.
+pub fn compile_array_or_flow(source: &str) -> Option<Result<String, Diagnostic>> {
     let mut header = source.lines().flat_map(|line| {
         line.split("//")
             .next()
@@ -17,14 +29,10 @@ pub fn compile_ir<'a>(
             .split_whitespace()
     });
     match (header.next(), header.next(), header.next()) {
-        (Some("array"), _, _) => compile_array_ir(source),
+        (Some("array"), _, _) => Some(compile_array_ir(source)),
         (Some("screen"), Some(_), Some(state)) if crate::compiler::identifier(state) => {
-            Machine::compile(source)?.to_ir()
+            Some(Machine::compile(source).and_then(|machine| machine.to_ir()))
         }
-        _ => compile_screen_ir(source, contract).map_err(|finding| Diagnostic {
-            line: finding.line + 1,
-            code: finding.code,
-            detail: format!("column {}", finding.character + 1),
-        }),
+        _ => None,
     }
 }

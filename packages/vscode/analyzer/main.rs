@@ -4,6 +4,19 @@ use screen_model::screen::{analyze_with_contract, Effect};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 
+// The array and flow compilers report a 1-based line and optional offending name.
+// Keep CRLF bytes intact for the editor's UTF-8 to UTF-16 conversion.
+fn diagnostic_offset(text: &str, error: &screen_model::Diagnostic) -> usize {
+    let Some(line) = text.split_inclusive('\n').nth(error.line.saturating_sub(1)) else {
+        return text.len();
+    };
+    let token = line
+        .split_whitespace()
+        .find(|word| *word == error.detail)
+        .unwrap_or_else(|| line.trim_start());
+    token.as_ptr() as usize - text.as_ptr() as usize
+}
+
 fn main() -> io::Result<()> {
     let mut effects = HashMap::new();
     for arg in std::env::args().skip(1) {
@@ -26,6 +39,14 @@ fn main() -> io::Result<()> {
         let mut bytes = vec![0; len];
         input.read_exact(&mut bytes)?;
         let text = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
+        if let Some(result) = screen_model::compile_array_or_flow(text) {
+            match result {
+                Ok(_) => writeln!(out, "ok")?,
+                Err(e) => writeln!(out, "{} {}", e.code, diagnostic_offset(text, &e))?,
+            }
+            out.flush()?;
+            continue;
+        }
         // The model borrows declaration and invocation identifiers from the input.
         let offset = |id: &str| id.as_ptr() as usize - text.as_ptr() as usize;
         match analyze_with_contract(text, |path| effects.get(path).copied()) {

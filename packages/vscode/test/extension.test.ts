@@ -117,8 +117,7 @@ it("拡張が補完・F12を登録し、参照元は未保存の変更で再診�
 
 it("VS Code の .screen で修正、補完、定義移動が同じ解析結果を使う", async () => {
   vi.clearAllMocks();
-  const doc = document("yabane/weekly.screen.yaml");
-  doc.uri.fsPath += ".screen";
+  const doc = document("yabane/weekly.screen");
   doc.text =
     'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> checout draft { agreed bool = false } action checkout: ready -> done require agreed }';
   host.documents.splice(0, host.documents.length, doc);
@@ -173,6 +172,35 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
   } finally {
     for (const item of subscriptions) item?.dispose?.();
     vi.unstubAllEnvs();
+    host.documents.length = 0;
+  }
+});
+
+it.each([
+  ["weekly", "editable inPeriod", "unknown-name"],
+  ["exchange", "copy count", "unknown-field"],
+])("VS Code の %s.screen で誤記を修正すると診断が消える", async (name, token, code) => {
+  vi.clearAllMocks();
+  const doc = document("yabane/" + name + ".screen");
+  const valid = doc.text.replace(/\r?\n/g, "\r\n");
+  doc.text = valid.replace(token, token.split(" ")[0] + " missingField");
+  const start = doc.text.indexOf("missingField");
+  expect(start).toBeGreaterThan(0);
+  host.documents.splice(0, host.documents.length, doc);
+  const subscriptions: ExtensionContext["subscriptions"] = [];
+  activate({ subscriptions, extensionPath: dir } as ExtensionContext);
+  try {
+    await vi.waitFor(() =>
+      expect(host.report).toHaveBeenCalledWith(doc.uri, [
+        expect.objectContaining({ code, range: expect.objectContaining({ start, end: start + 12 }) }),
+      ]),
+    );
+    doc.text = valid;
+    doc.version++;
+    host.change.mock.calls[0][0]({ document: doc, contentChanges: [{}] });
+    await vi.waitFor(() => expect(host.report).toHaveBeenLastCalledWith(doc.uri, []));
+  } finally {
+    for (const item of subscriptions) item?.dispose?.();
     host.documents.length = 0;
   }
 });
