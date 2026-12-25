@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "crates/screen-model/**"
+      - "docs/domain/action-grammar.md"
+      - "experiments/m34-1/handoff.json"
       - "examples/yabane/weekly.screen"
       - "examples/yabane/exchange.screen"
       - ".github/workflows/model.yml"
@@ -10,6 +12,8 @@ on:
     branches: [main]
     paths:
       - "crates/screen-model/**"
+      - "docs/domain/action-grammar.md"
+      - "experiments/m34-1/handoff.json"
       - "examples/yabane/weekly.screen"
       - "examples/yabane/exchange.screen"
       - ".github/workflows/model.yml"
@@ -28,6 +32,8 @@ jobs:
           persist-credentials: false
       - run: rustc --version
       - run: cargo test --locked --offline
+      - run: cargo build --locked --offline --example check_screen
+      - run: node tests/handoff.mjs ./target/debug/examples/check_screen
       - run: cargo clippy --locked --offline --all-targets -- -D warnings
       - run: cargo build --release --locked --offline
       - run: cargo run --release --offline --locked --example measure
