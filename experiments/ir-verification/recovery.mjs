@@ -4,6 +4,12 @@ import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.
 // Start each review question with a fresh cart. Never infer expected outcomes from the IR.
 export function checkRecovery(ir, initial, cases) {
   const checks = {
+    S1({ cart, next }) {
+      assert.equal(cart.read("CartBody.item.quantity", ["chair"]), 2);
+      assert.equal(cart.read("CartBody.total"), undefined);
+      assert.equal(next(), false);
+      assert.deepEqual(cart.snapshot().data.items, [{ id: "chair", quantity: 2, limit: 3 }]);
+    },
     S2({ cart, quantity, next }) {
       assert.equal(quantity(4), false);
       assert.equal(cart.read("CartBody.item.quantity", ["chair"]), 2);
@@ -76,7 +82,7 @@ export function checkRecovery(ir, initial, cases) {
   };
   assert.deepEqual(
     Object.keys(checks),
-    cases.map(([id]) => id).filter((id) => id !== "S1"),
+    cases.map(([id]) => id),
   );
   const failures = [];
   for (const [id, check] of Object.entries(checks)) {

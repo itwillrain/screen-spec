@@ -1,0 +1,10 @@
+screen Catalog "商品一覧" {
+  model Product { id string quantity int limit int }
+  data { products Product[] selected Product? }
+  state { initial ready }
+  repeat product in products key product.id {
+    number quantity "数量" bind product.quantity { range 1..product.limit }
+    button add "カートに入れる" -> choose(product)
+  }
+  action choose(product: Product): ready { selected = product }
+}
