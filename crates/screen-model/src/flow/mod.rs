@@ -1,5 +1,7 @@
 //! One synchronous transition per message. Requests are data; this crate performs no I/O.
 mod parse;
+mod analysis;
+pub mod order;
 mod navigation;
 pub use navigation::{Destination, Surface};
 use navigation::Route;
@@ -28,6 +30,7 @@ enum Kind {
     Cancel,
 }
 
+#[derive(Clone)]
 pub struct Message {
     id: Option<u64>,
     kind: Kind,
@@ -128,6 +131,7 @@ struct Effect {
 }
 
 struct Rule {
+    line: usize,
     kind: Kind,
     from: Vec<String>,
     to: String,
@@ -137,11 +141,14 @@ struct Rule {
 }
 
 pub struct Machine {
+    header: usize,
+    states: Vec<String>,
     initial: Snapshot,
     routes: BTreeMap<String, Route>,
     rules: BTreeMap<String, Rule>,
 }
 
+#[derive(Clone)]
 pub struct Session<'a> {
     machine: &'a Machine,
     current: Snapshot,
