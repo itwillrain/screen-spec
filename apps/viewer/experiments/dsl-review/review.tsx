@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCompiledRuntime, type FlowIr, type ScreenIr } from "@screen-spec/core/runtime";
 import "../../src/themes.css";
@@ -7,12 +7,110 @@ import "./review.css";
 type Example<T> = { path: string; source: string; ir: T };
 declare const __EXAMPLES__: {
   csv: Example<FlowIr>;
-  weekly: Example<{ format: "array-v1" }>;
+  weekly: Example<{ format: "array-v1"; editable: string }>;
   catalog: Example<ScreenIr>;
 };
 const examples = __EXAMPLES__;
 const labels = { csv: "CSV取り込み", weekly: "週別アサイン", catalog: examples.catalog.ir.title };
 type Name = keyof typeof labels;
+
+// Fixture-only references until the compiler supplies source spans.
+// Do not guess a location from an identifier occurrence or a stale line number.
+function uniqueLine(source: string, declaration: string) {
+  const lines = source.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " "));
+  const index = lines.indexOf(declaration);
+  return index >= 0 && index === lines.lastIndexOf(declaration) ? index + 1 : undefined;
+}
+
+const apply = examples.csv.ir.rules.find((rule) => rule.kind === "input" && rule.name === "apply");
+const applyLine =
+  apply && uniqueLine(examples.csv.source, `input apply from ${apply.from.join(" ")} -> ${apply.to}`);
+const guardLine = apply?.positive && uniqueLine(examples.csv.source, `when ${apply.positive} > 0`);
+const editableLine =
+  examples.weekly.ir.editable === "inPeriod"
+    ? uniqueLine(examples.weekly.source, "editable inPeriod")
+    : undefined;
+const product = examples.catalog.ir.views.find((view) => view.kind === "repeat" && view.id === "product");
+const quantity = product?.children.find((view) => view.kind === "number" && view.id === "quantity");
+const [minimum, maximum] = quantity?.range ?? [];
+const quantityLine =
+  typeof minimum === "number" &&
+  Array.isArray(maximum) &&
+  maximum[0] === "get" &&
+  maximum[1].join(".") === "product.limit" &&
+  quantity?.bind?.join(".") === "product.quantity"
+    ? uniqueLine(
+        examples.catalog.source,
+        `number quantity "${quantity.label}" bind product.quantity { range ${minimum}..product.limit }`,
+      )
+    : undefined;
+const trialQuantity = 3;
+
+function Reason({ example, line, children }: { example: Example<unknown>; line?: number; children: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const target = useRef<HTMLLIElement>(null);
+  return (
+    <aside>
+      <strong>{children}</strong>
+      {line === undefined ? (
+        <p>対応する定義を特定できません。</p>
+      ) : (
+        <>
+          <button
+            aria-haspopup="dialog"
+            onClick={() => {
+              dialog.current?.showModal();
+              target.current?.scrollIntoView({ block: "center" });
+            }}
+          >
+            DSLの定義へ
+          </button>
+          <dialog ref={dialog} aria-labelledby="location" aria-describedby="definition">
+            <h2 id="location">
+              {example.path} ・ {line}行目
+            </h2>
+            <form method="dialog">
+              <button>理由に戻る</button>
+            </form>
+            <ol>
+              {example.source.split(/\r?\n/).map((text, index) =>
+                index + 1 === line ? (
+                  <li key={index} id="definition" ref={target}>
+                    {text}
+                  </li>
+                ) : (
+                  <li key={index}>{text}</li>
+                ),
+              )}
+            </ol>
+          </dialog>
+        </>
+      )}
+    </aside>
+  );
+}
+
+function ApplyReason({ state, count }: { state: string; count: unknown }) {
+  if (apply && !apply.from.includes(state)) {
+    return (
+      <Reason
+        example={examples.csv}
+        line={applyLine}
+      >{`現在は ${state} です。反映できる状態は ${apply.from.join("、")} です。`}</Reason>
+    );
+  }
+  if (apply?.positive === "count" && count === 0) {
+    return (
+      <Reason
+        example={examples.csv}
+        line={applyLine && guardLine && guardLine > applyLine ? guardLine : undefined}
+      >
+        候補が0件です。反映には1件以上必要です。
+      </Reason>
+    );
+  }
+  return <p>反映できない理由を特定できません。</p>;
+}
 
 function Facts({ values }: { values: Record<string, string | number> }) {
   return (
@@ -86,6 +184,7 @@ function Csv() {
       >
         反映を試す
       </button>
+      {!available && <ApplyReason state={flow.snapshot().state} count={count} />}
       <p role="status">{message}</p>
       <p>入替の表示条件は統合待ちです。反映は要求の内容まで確認でき、外部への送信は行いません。</p>
     </>
@@ -139,6 +238,14 @@ function Weekly() {
           空欄に戻す
         </button>
       </div>
+      {!editable &&
+        (examples.weekly.ir.editable === "inPeriod" && cells.get(key, "inPeriod") === false ? (
+          <Reason example={examples.weekly} line={editableLine}>
+            期間外のため編集できません（inPeriod = false）。
+          </Reason>
+        ) : (
+          <p>編集できない理由を特定できません。</p>
+        ))}
       <p role="status">
         操作回数 {version}　現在は{inside ? "期間内" : "期間外"}です。
       </p>
@@ -158,7 +265,9 @@ function Catalog() {
     }),
   );
   const [result, setResult] = useStep("同じ数量を別の行にも試せます。");
+  const [rejected, setRejected] = useState<string>();
   const snap = runtime.snapshot();
+  const row = (snap.data.products as { id: string; limit: number }[]).find((item) => item.id === rejected);
   const selected = snap.data.selected as { id: string } | null;
   return (
     <>
@@ -169,30 +278,36 @@ function Catalog() {
             商品 {id}　数量 {String(runtime.read("product.quantity", [id]))}
           </strong>
           <button
-            onClick={() =>
-              setResult(
-                runtime.send("product.quantity", { key: [id], value: 3 }) === false
-                  ? "商品 " + id + " の変更を拒否"
-                  : "商品 " + id + " の数量を変更",
-              )
-            }
+            onClick={() => {
+              const refused = runtime.send("product.quantity", { key: [id], value: trialQuantity }) === false;
+              setRejected(refused ? id : undefined);
+              setResult(refused ? "商品 " + id + " の変更を拒否" : "商品 " + id + " の数量を変更");
+            }}
           >
-            商品 {id} に3を入力
+            商品 {id} に{trialQuantity}を入力
           </button>
           <button
-            onClick={() =>
+            onClick={() => {
+              setRejected(undefined);
               setResult(
                 runtime.send("product.add", { key: [id] }) === false
                   ? "操作を拒否"
                   : "商品 " + id + " を選択",
-              )
-            }
+              );
+            }}
           >
             商品 {id} を選択
           </button>
         </div>
       ))}
       <p role="status">{result}</p>
+      {row && (
+        <Reason example={examples.catalog} line={quantityLine}>
+          {quantityLine
+            ? `商品 ${row.id} の入力値は${trialQuantity}、定義範囲は${minimum}〜${row.limit}です。`
+            : "数量の変更が拒否されました。"}
+        </Reason>
+      )}
       <p>範囲の判定は操作時にRuntimeが行います。事前の操作可否は取得できません。</p>
     </>
   );
@@ -231,7 +346,7 @@ function Review() {
         </details>
       </section>
       <p>
-        現在の単体IRには拒否理由と宣言・利用位置の対応がありません。定義へのジャンプは統合後に確認します。
+        操作の可否はRuntimeで確認しています。理由と定義行は、この3例の観測値とコンパイル結果を原文と照合したものです。
       </p>
     </main>
   );
