@@ -1,6 +1,6 @@
 # 画面仕様の検証ロードマップ
 
-[M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md) ／ [M14 の探索と反例](docs/domain/sequence-search.md) ／ [M15 の API 契約照合](docs/domain/api-contract.md) ／ [M16 の生成と実行](docs/domain/typescript-runtime.md)
+[M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md) ／ [M14 の探索と反例](docs/domain/sequence-search.md) ／ [M15 の API 契約照合](docs/domain/api-contract.md) ／ [M16 の生成と実行](docs/domain/typescript-runtime.md) ／ [M17 の React 連携](docs/domain/react-exchange.md)
 
 ## M11〜M18　画面の振る舞いを仕様から実行する
 
