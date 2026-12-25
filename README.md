@@ -2,9 +2,13 @@
 
 [![CI](https://github.com/itwillrain/screen-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/itwillrain/screen-spec/actions/workflows/ci.yml)
 
-画面詳細設計書を記述する OpenAPI ライクな言語仕様と、その関連ツール。
+画面の振る舞いを一度記述し、設計レビュー、実装、テストで共有するための言語とツールです。
 
-- YAML を主な記述形式とし、JSON Schema（draft 2020-12）で検証できる
+[専用DSL（`.screen`）への移行](docs/decisions/0016-dsl-compiler.md)を進めています。現行のCLI・Viewer・エディタ連携で画面を扱う場合は `.screen.yaml` を使ってください。`.screen` は [Rustで検証中の記法](crates/screen-model/README.md)です。同じ画面を両方の形式で書く必要はありません。
+
+## 現行版の機能
+
+- JSON Schema（draft 2020-12）によるYAMLの検証
 - `$ref` によるコンポーネント再利用（純粋参照・OpenAPI 互換）
 - 特定の UI フレームワークに依存しない
 
@@ -14,13 +18,9 @@
 
 ## 開発計画
 
-[Yabane の週別アサイン](examples/yabane/README.md) と [ドメイン整理](docs/domain/yabane.md) で、入力値・実効値・反映済みの値の違いを検討しています。
+[Screen Spec Roadmap](https://github.com/users/itwillrain/projects/1) で進捗を管理しています。[DSLへの移行課題 #116](https://github.com/itwillrain/screen-spec/issues/116) と [Yabaneの比較例](examples/yabane/README.md) で、切り替えに必要な検証を確認できます。
 
-[画面仕様の検証ロードマップ](./ROADMAP.md) に、M11〜M18 の計画と完了条件をまとめています。画面の振る舞いを設計・実装・テストで共有する正本（SSOT）とし、仕様から実行できるようにすることが目標です。
-
-M7〜M10 は実装済みです。ユーザー編集画面を例に、条件評価・分岐診断・不変条件検証・Fixture の分岐網羅率を確認できます。
-
-[言語設計の原則と責務](docs/domain/language-design.md)（M11）では、ユーザー編集と [Yabane の CSV 取り込み](examples/yabane/exchange.screen.yaml) を使い、評価可能な観測状態と将来の実行モデルの境界を整理しています。
+[言語設計の原則と責務](docs/domain/language-design.md) ／ [初期の検証計画（M11〜M18）](ROADMAP.md)
 
 ## リポジトリ構成（pnpm workspace モノレポ）
 
