@@ -133,3 +133,29 @@ test("testgen follows changes to DSL outcomes and preserves independent cases", 
   assert.match(flow, /apply\.accepted.*updatePlan/);
   cli(["testgen", exchange, "--test-data", "fixture.yaml"], 2);
 });
+
+test("stale CSV failures cannot interrupt a refresh or discard its preview", (t) => {
+  const save = fixture(t);
+  const stale = { reply: "failure", to: 1, data: { error: "obsolete" } };
+  const steps = [
+    { input: "read", data: { csv: "old" } },
+    { input: "refresh", data: { csv: "new" } },
+    stale,
+    { reply: "success", to: 2, data: { candidate: "fresh", count: 2 } },
+    stale,
+    { input: "apply", data: { replace: true } },
+  ];
+  const plan = { observe: ["count", "error"], probe: { apply: { replace: true } }, steps };
+  const rows = JSON.parse(cli(["trace", exchange, save("refresh.json", JSON.stringify(plan))]).stdout);
+  assert.deepEqual(
+    rows.map((r) => [r.accepted, r.state, r.received, r.available.apply, r.request]),
+    [
+      [true, "reading", {}, false, "parseCsv"],
+      [true, "reading", {}, false, "parseCsv"],
+      [false, "reading", {}, false, null],
+      [true, "preview", { count: 2 }, true, null],
+      [false, "preview", { count: 2 }, true, null],
+      [true, "applied", { count: 2 }, false, "updatePlan"],
+    ],
+  );
+});
