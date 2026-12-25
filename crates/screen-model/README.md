@@ -32,3 +32,7 @@ cargo test --locked --offline
 cargo clippy --locked --offline --all-targets -- -D warnings
 cargo build --release --locked --offline
 ```
+
+## 編集速度の測定
+
+`cargo run --release --offline --locked --example measure` で [計測例](examples/measure.rs) を実行する。コンパイルは1組1,000回。4・800・8,000セルで末尾セルに明示0と空欄を交互に入力し、派生値を再計算して実効値を照合する。編集は1組1万回。どちらも1組の準備後、9組の1回当たりの中央値をナノ秒で出力する。配列の初期化、全体反映、描画は編集時間に含まない。時間はCIの合否判定に使わない。

@@ -28,3 +28,4 @@ jobs:
       - run: cargo test --locked --offline
       - run: cargo clippy --locked --offline --all-targets -- -D warnings
       - run: cargo build --release --locked --offline
+      - run: cargo run --release --offline --locked --example measure
