@@ -81,3 +81,21 @@ cargo build --release --locked --offline
 Report は試行数、完了した列数、最大試行深さを記録する。Verified は指定した有限集合での確認。試行予算や待ち行列4096件の上限による打ち切りは Cutoff、不正な入力値や完了列なしは Unknown。全入力、無限の再試行、実通信は検証範囲に含まない。
 
 measure_flow の static_users_ns はコンパイル済みユーザー例の到達性検査、response_order_ns は4要素の応答順検証。どちらも1万回ずつ9組の中央値。
+
+## M34.2　週別アサインをTypeScriptで実行する
+
+[週別のDSL](../../examples/yabane/weekly.screen)をRustで解析し、複合キー、入力の型、編集条件、依存順に解決した派生値をJSONで出力する。[TypeScriptの実行処理](../../packages/core/src/array-runtime.ts)はこの生成物を読み、1セルの編集時にはそのセルだけを再計算する。画面YAMLの読込や式の再解析は行わない。現時点の対象は繰り返し項目だけで、画面の配置や非同期操作は含まない。内部形式と実行関数は試験用で公開APIには含めない。
+
+リポジトリ直下で次の手順を実行する。RustのテストはCLI出力と保存した生成物の一致を検査する。生成物は手で編集しない。
+
+```sh
+cargo run --manifest-path crates/screen-model/Cargo.toml --locked --offline --bin screen-check -- examples/yabane/weekly.screen --array-ir > crates/screen-model/tests/weekly.generated.json
+cargo test --manifest-path crates/screen-model/Cargo.toml --locked --offline
+pnpm exec vitest run packages/core/test/array-runtime.test.ts
+pnpm --filter @screen-spec/core run build
+node crates/screen-model/examples/measure-array.mjs
+```
+
+日付から期間内かを判定し、入力を0〜100の整数に補正するのはTypeScript側の呼び出し元の責務。週指定なしは項目の省略、編集時の解除は空文字で表す。標準101通り、週指定102通り（指定なしを含む）、期間内外2通りの計20,604通りで表示値と実効値を検査する。日付計算や任意の操作列はこの全数検査の範囲外。
+
+計測は上のRustの編集速度と同様に、4・800・8,000セルの末尾で0と空欄を交互に入力し、実効値を読む。TypeScriptでは正規化後の数値を渡す。どちらも初期化、全体反映、描画を含まない。
