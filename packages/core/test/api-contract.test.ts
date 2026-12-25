@@ -65,13 +65,16 @@ const save = {
   },
 };
 const schema = { type: "object", required: ["revision"], properties: { revision: { type: "integer" } } };
+const errorResponse = {
+  content: { "application/json": { schema: { type: "object", properties: { code: { type: "string" } } } } },
+};
 const workspace = {
   paths: {
     "/workspace": {
       put: {
         operationId: "saveWorkspace",
         requestBody: { content: { "application/json": { schema } } },
-        responses: { "200": {}, "400": {}, "409": {} },
+        responses: { "200": {}, "400": {}, "409": errorResponse },
       },
     },
   },
@@ -112,11 +115,16 @@ it("特定コードだけの処理は409全体を扱わない。共通遷移と�
   const screen = { ...save, events: { "edit/save": { branches: [branch] } } };
   const issues = checkApiBinding(screen, "save", workspace);
   assert.deepEqual(issues, [
-    { code: "unhandled-status", at: "/screen/events/edit~1save/branches/0/onError", detail: "409" },
+    {
+      code: "unhandled-status",
+      at: "/screen/events/edit~1save/branches/0/onError",
+      apiAt: "/paths/~1workspace/put/responses/409",
+      detail: "409",
+    },
   ]);
   Object.assign(branch.onError, { to: "error" });
   const api = structuredClone(workspace);
-  Object.assign(api.paths["/workspace"].put, { responses: { "4XX": {} } });
+  Object.assign(api.paths["/workspace"].put, { responses: { "4XX": errorResponse } });
   assert.deepEqual(checkApiBinding(screen, "save", api), []);
 });
 
@@ -130,5 +138,60 @@ it("未宣言の送信パラメータと消えたレスポンス項目を区別�
       "/screen/apiBindings/getUser/request/query/removed",
       "/screen/apiBindings/getUser/response/mapping/fields.email",
     ],
+  );
+});
+
+it("更新の送信・成功・エラーを参照先まで両側の位置で示す", () => {
+  const api = structuredClone(users);
+  const edit = structuredClone(screen);
+  edit.apiBindings.updateUser.response = { mapping: { "fields.name": "data.name" } };
+  assert.deepEqual(checkApiBinding(edit, "updateUser", api), []);
+  api.components.schemas.UserInput.required.push("revision");
+  api.components.schemas.UserInput.properties.revision = { type: "integer" };
+  api.components.schemas.User.properties.name.type = "boolean";
+  api.components.schemas.Error.properties.code.enum = ["OTHER"];
+  assert.deepEqual(
+    checkApiBinding(edit, "updateUser", api).map((i) => [i.code, i.at, i.apiAt]),
+    [
+      [
+        "missing-required",
+        "/screen/apiBindings/updateUser/request/body/revision",
+        "/components/schemas/UserInput/required/3",
+      ],
+      [
+        "type-mismatch",
+        "/screen/apiBindings/updateUser/response/mapping/fields.name",
+        "/components/schemas/User/properties/name/type",
+      ],
+      [
+        "undeclared-code",
+        "/screen/events/submit/onError/cases/0/when/code",
+        "/components/schemas/Error/properties/code/enum",
+      ],
+    ],
+  );
+});
+
+it("未対応の合成型、外部参照、2件目の成功応答も黙認しない", () => {
+  const api = structuredClone(users);
+  api.components.schemas.UserInput.properties.name.oneOf = [{ type: "string" }];
+  api.components.schemas.Error.properties.code = { $ref: "other.yaml#/code" };
+  assert.deepEqual(
+    checkApiBinding(screen, "updateUser", api).map((i) => i.code),
+    ["unsupported", "unsupported"],
+  );
+  api.paths["/users/{userId}"].get.responses["201"] = {
+    content: { "application/json": { schema: { type: "object", properties: {} } } },
+  };
+  assert.ok(checkApiBinding(screen, "getUser", api).some((i) => i.apiAt?.includes("/responses/201/")));
+});
+
+it("パス共通引数の型変更とエラー本体の型変更を参照元まで追う", () => {
+  const api = structuredClone(users);
+  api.paths["/users/{userId}"].parameters[0].schema.type = "integer";
+  api.components.schemas.Error.properties.code.type = "integer";
+  assert.deepEqual(
+    checkApiBinding(screen, "updateUser", api).map((i) => i.apiAt),
+    ["/paths/~1users~1{userId}/parameters/0/schema/type", "/components/schemas/Error/properties/code/type"],
   );
 });

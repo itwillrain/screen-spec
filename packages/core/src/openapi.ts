@@ -122,26 +122,31 @@ export function hasResponsePath(openapi: unknown, operationId: string, path: str
   return true;
 }
 
-/** operationId で operation を検索し、要約情報を返す。見つからなければ undefined。 */
-export function findOperation(openapi: unknown, operationId: string): OpenApiOperation | undefined {
-  if (!isObject(openapi) || !isObject(openapi.paths)) return undefined;
+function lookup(openapi: unknown, operationId: string) {
+  if (!isObject(openapi) || !isObject(openapi.paths)) return;
   for (const [path, item] of Object.entries(openapi.paths)) {
     if (!isObject(item)) continue;
     for (const method of HTTP_METHODS) {
-      const op = item[method];
-      if (!isObject(op) || op.operationId !== operationId) continue;
-      return {
-        operationId,
-        method: method.toUpperCase(),
-        path,
-        summary: typeof op.summary === "string" ? op.summary : undefined,
-        parameters: collectParameters(openapi, item.parameters, op.parameters),
-        requestFields: topLevelProps(openapi, jsonSchema(openapi, op.requestBody)),
-        responseFields: topLevelProps(openapi, jsonSchema(openapi, firstSuccessResponse(op.responses))),
-      };
+      const raw = item[method];
+      if (isObject(raw) && raw.operationId === operationId) return { path, item, method, raw };
     }
   }
-  return undefined;
+}
+
+/** operationId で operation を検索し、要約情報を返す。 */
+export function findOperation(openapi: unknown, operationId: string): OpenApiOperation | undefined {
+  const found = lookup(openapi, operationId);
+  if (!found) return;
+  const { method, path, item, raw: op } = found;
+  return {
+    operationId,
+    method: method.toUpperCase(),
+    path,
+    summary: typeof op.summary === "string" ? op.summary : undefined,
+    parameters: collectParameters(openapi, item.parameters, op.parameters),
+    requestFields: topLevelProps(openapi, jsonSchema(openapi, op.requestBody)),
+    responseFields: topLevelProps(openapi, jsonSchema(openapi, firstSuccessResponse(op.responses))),
+  };
 }
 
 interface SourceField {
@@ -179,9 +184,11 @@ export interface ApiContractIssue {
     | "optional-source"
     | "type-mismatch"
     | "unsupported"
+    | "undeclared-code"
     | "undeclared-status"
     | "unhandled-status";
   at: string;
+  apiAt?: string;
   detail: string;
 }
 
@@ -207,14 +214,50 @@ function family(type?: string) {
   }
 }
 
-function responseType(root: unknown, schema: unknown, path: string) {
-  let node = deref(root, schema);
-  for (const name of path.split(".")) {
-    if (!isObject(node) || !isObject(node.properties)) return undefined;
-    if (!Object.hasOwn(node.properties, name)) return null;
-    node = deref(root, node.properties[name]);
+interface Located {
+  value: unknown;
+  pointer: string;
+}
+
+function locate(root: unknown, value: unknown, pointer: string): Located {
+  let seen: Set<string> | undefined;
+  while (isObject(value) && typeof value.$ref === "string") {
+    const ref: string = value.$ref;
+    seen ??= new Set<string>();
+    if (!ref.startsWith("#/") || seen.has(ref) || seen.size >= 20 || Object.keys(value).length !== 1)
+      return { value: undefined, pointer };
+    seen.add(ref);
+    pointer = ref.slice(1);
+    value = root;
+    for (const part of pointer.slice(1).split("/")) {
+      const key = part.replaceAll("~1", "/").replaceAll("~0", "~");
+      if (!isObject(value) || !Object.hasOwn(value, key)) return { value: undefined, pointer };
+      value = value[key];
+    }
   }
-  return schemaType(root, node);
+  if (
+    isObject(value) &&
+    ["oneOf", "anyOf", "allOf", "not", "if", "$dynamicRef"].some((k) => Object.hasOwn(value, k))
+  )
+    return { value: undefined, pointer };
+  return { value, pointer };
+}
+
+function locatedJson(root: unknown, container: Located): Located {
+  if (container.value === undefined) return container;
+  const path = container.pointer + "/content/application~1json/schema";
+  return locate(root, jsonSchema(root, container.value), path);
+}
+
+function property(root: unknown, schema: Located, path: string): Located {
+  let node = schema;
+  for (const key of path.split(".")) {
+    const { value, pointer } = node;
+    if (!isObject(value) || !isObject(value.properties)) return { value: undefined, pointer };
+    if (!Object.hasOwn(value.properties, key)) return { value: null, pointer: pointer + "/properties" };
+    node = locate(root, value.properties[key], pointer + "/properties/" + segment(key));
+  }
+  return node;
 }
 
 /** 参照解決済み画面の1 Binding と呼び出し元が選んだ OpenAPI 文書を照合する。 */
@@ -224,24 +267,42 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     screen.apiBindings && Object.hasOwn(screen.apiBindings, id) ? screen.apiBindings[id] : undefined;
   if (!binding) return [{ code: "unknown-binding", at: base, detail: id }];
   const operationId = binding.openapi?.operationId;
-  const op = operationId && findOperation(api, operationId);
-  if (!op || !isObject(api) || !isObject(api.paths)) {
-    return [{ code: "unknown-operation", at: base + "/openapi/operationId", detail: operationId ?? "" }];
+  const op = operationId && lookup(api, operationId);
+  if (!op) {
+    return [
+      {
+        code: "unknown-operation",
+        at: base + "/openapi/operationId",
+        apiAt: "/paths",
+        detail: operationId ?? "",
+      },
+    ];
   }
-  const item = api.paths[op.path];
-  const raw = isObject(item) ? item[op.method.toLowerCase()] : undefined;
-  if (!isObject(raw)) return [{ code: "unsupported", at: base, detail: op.path }];
+  const { item, raw } = op;
   const issues: ApiContractIssue[] = [];
-  function compare(at: string, field: SourceField | undefined, type: string | undefined, required: boolean) {
+  const operation = "/paths/" + segment(op.path) + "/" + op.method;
+  const responsesAt = operation + "/responses";
+  function compare(
+    at: string,
+    field: SourceField | undefined,
+    type: string | undefined,
+    required: boolean,
+    apiAt: string,
+  ) {
     if (!field || !family(field.type) || !family(type)) {
-      issues.push({ code: "unsupported", at, detail: type ?? "unknown schema" });
+      issues.push({ code: "unsupported", at, apiAt, detail: type ?? "unknown schema" });
       return;
     }
     if (family(field.type) !== family(type)) {
-      issues.push({ code: "type-mismatch", at, detail: "screen=" + field.type + ", api=" + type });
+      issues.push({
+        code: "type-mismatch",
+        at,
+        apiAt: apiAt + "/type",
+        detail: "screen=" + field.type + ", api=" + type,
+      });
     }
     if (required && !field.required && field.default == null) {
-      issues.push({ code: "optional-source", at, detail: "required" });
+      issues.push({ code: "optional-source", at, apiAt, detail: "required" });
     }
   }
 
@@ -250,18 +311,20 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     name: string,
     type: string | undefined,
     required: boolean,
+    apiAt: string,
+    requiredAt = apiAt,
   ) {
     const at = base + "/request/" + part + "/" + segment(name);
     const values = binding?.request?.[part];
     if (!values || !Object.hasOwn(values, name)) {
-      if (required) issues.push({ code: "missing-required", at, detail: name });
+      if (required) issues.push({ code: "missing-required", at, apiAt: requiredAt, detail: name });
       return;
     }
     const expr = values[name];
     const match =
       typeof expr === "string" && /^\{(fields|screen\.route|screen\.query)\.([^{}.]+)\}$/.exec(expr);
     if (!match) {
-      issues.push({ code: "unsupported", at, detail: "request expression" });
+      issues.push({ code: "unsupported", at, apiAt, detail: "request expression" });
       return;
     }
     const source =
@@ -270,57 +333,133 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
         : match[1] === "screen.route"
           ? screen.params?.path
           : screen.params?.query;
-    compare(at, source && Object.hasOwn(source, match[2]) ? source[match[2]] : undefined, type, required);
+    compare(
+      at,
+      source && Object.hasOwn(source, match[2]) ? source[match[2]] : undefined,
+      type,
+      required,
+      apiAt,
+    );
   }
 
-  for (const param of op.parameters) {
-    if (param.in === "path" || param.in === "query") {
-      request(param.in, param.name, param.type, param.required === true || param.in === "path");
+  const params = new Map<
+    string,
+    { node: Located; part: "query" | "path"; name: string; required: boolean }
+  >();
+  for (const [list, pointer] of [
+    [item.parameters, "/paths/" + segment(op.path)],
+    [raw.parameters, operation],
+  ] as const) {
+    if (!Array.isArray(list)) continue;
+    for (const [index, entry] of list.entries()) {
+      const param = locate(api, entry, pointer + "/parameters/" + index);
+      const v = param.value;
+      if (!isObject(v) || typeof v.in !== "string" || typeof v.name !== "string") {
+        issues.push({
+          code: "unsupported",
+          at: base + "/request",
+          apiAt: param.pointer,
+          detail: "parameter",
+        });
+      } else if (v.in === "query" || v.in === "path") {
+        params.set(v.in + ":" + v.name, {
+          node: locate(api, v.schema, param.pointer + "/schema"),
+          part: v.in,
+          name: v.name,
+          required: v.in === "path" || v.required === true,
+        });
+      } else if (v.required === true) {
+        issues.push({ code: "unsupported", at: base + "/request", apiAt: param.pointer, detail: v.in });
+      }
     }
+  }
+  for (const { node, part, name, required } of params.values()) {
+    request(part, name, schemaType(api, node.value), required, node.pointer);
   }
   for (const part of ["path", "query"] as const) {
     for (const name of Object.keys(binding.request?.[part] ?? {})) {
-      if (!op.parameters.some((param) => param.in === part && param.name === name)) {
+      if (!params.has(part + ":" + name)) {
         issues.push({
           code: "missing-property",
           at: base + "/request/" + part + "/" + segment(name),
+          apiAt: operation,
           detail: name,
         });
       }
     }
   }
-  const container = deref(api, raw.requestBody);
-  const body = deref(api, jsonSchema(api, container));
-  if (!binding.request?.body && isObject(container) && container.required !== true) {
-    // 省略可能なリクエスト本体を丸ごと省く場合は内部の必須項目を検査しない。
+  const container = locate(api, raw.requestBody, operation + "/requestBody");
+  const schema = locatedJson(api, container);
+  if (!binding.request?.body && isObject(container.value) && container.value.required === true) {
+    issues.push({
+      code: "missing-required",
+      at: base + "/request/body",
+      apiAt: container.pointer + "/required",
+      detail: "body",
+    });
+  }
+  const body = schema.value;
+  if (!binding.request?.body && isObject(container.value) && container.value.required !== true) {
+    // Optional body omitted.
   } else if (isObject(body) && isObject(body.properties)) {
-    const required = new Set(Array.isArray(body.required) ? body.required : []);
-    for (const name of Object.keys(body.properties)) {
-      request("body", name, schemaType(api, body.properties[name]), required.has(name));
+    const required: unknown[] = Array.isArray(body.required) ? body.required : [];
+    for (const name of new Set([
+      ...Object.keys(body.properties),
+      ...required.filter((v): v is string => typeof v === "string"),
+    ])) {
+      const node = locate(
+        api,
+        Object.hasOwn(body.properties, name) ? body.properties[name] : undefined,
+        schema.pointer + "/properties/" + segment(name),
+      );
+      const index = required.indexOf(name);
+      request(
+        "body",
+        name,
+        schemaType(api, node.value),
+        index >= 0,
+        node.pointer,
+        schema.pointer + "/required/" + index,
+      );
     }
     for (const name of Object.keys(binding.request?.body ?? {})) {
       if (!Object.hasOwn(body.properties, name)) {
-        issues.push({ code: "missing-property", at: base + "/request/body/" + segment(name), detail: name });
+        issues.push({
+          code: "missing-property",
+          at: base + "/request/body/" + segment(name),
+          apiAt: schema.pointer + "/properties",
+          detail: name,
+        });
       }
     }
   } else if (binding.request?.body || raw.requestBody) {
-    issues.push({ code: "unsupported", at: base + "/request/body", detail: "JSON object schema" });
+    issues.push({
+      code: "unsupported",
+      at: base + "/request/body",
+      apiAt: schema.pointer,
+      detail: "JSON object schema",
+    });
   }
 
   const responses = isObject(raw.responses) ? raw.responses : {};
   const codes = Object.keys(responses);
-  const success = codes.find((code) => /^2(\d\d|XX)$/.test(code));
-  const response = success && jsonSchema(api, responses[success]);
-  for (const [target, path] of Object.entries(binding.response?.mapping ?? {})) {
-    const at = base + "/response/mapping/" + segment(target);
-    const type = responseType(api, response, path);
-    const field = target.startsWith("fields.")
-      ? screen.fields?.[target.slice(7)]
-      : target.startsWith("data.")
-        ? screen.data?.[target.slice(5)]?.schema
-        : undefined;
-    if (type === null) issues.push({ code: "missing-property", at, detail: path });
-    else compare(at, field, type, false);
+  const responseFor = (code: string) =>
+    locatedJson(api, locate(api, responses[code], responsesAt + "/" + segment(code)));
+  const successes = codes.filter((code) => /^2(\d\d|XX)$/.test(code));
+  for (const status of successes.length ? successes : [""]) {
+    const response = status ? responseFor(status) : { value: undefined, pointer: responsesAt };
+    for (const [target, path] of Object.entries(binding.response?.mapping ?? {})) {
+      const at = base + "/response/mapping/" + segment(target);
+      const node = property(api, response, path);
+      const field = target.startsWith("fields.")
+        ? screen.fields?.[target.slice(7)]
+        : target.startsWith("data.")
+          ? screen.data?.[target.slice(5)]?.schema
+          : undefined;
+      if (node.value === null)
+        issues.push({ code: "missing-property", at, apiAt: node.pointer, detail: path });
+      else compare(at, field, schemaType(api, node.value), false, node.pointer);
+    }
   }
 
   function errors(event: ApiAction, location: string) {
@@ -330,15 +469,43 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     for (const [index, c] of (event.onError?.cases ?? []).entries()) {
       if (c.when?.status === undefined) continue;
       const code = String(c.when.status);
-      if (!codes.includes(code) && !codes.includes(code[0] + "XX") && !codes.includes("default")) {
-        issues.push({ code: "undeclared-status", at: at + "/cases/" + index + "/when/status", detail: code });
+      const status = [code, code[0] + "XX", "default"].find((k) => codes.includes(k));
+      if (!status) {
+        issues.push({
+          code: "undeclared-status",
+          at: at + "/cases/" + index + "/when/status",
+          apiAt: responsesAt,
+          detail: code,
+        });
+      } else if (c.when.code !== undefined) {
+        const node = property(api, responseFor(status), "code");
+        const location = at + "/cases/" + index + "/when/code";
+        const value = node.value;
+        if (value === null)
+          issues.push({ code: "missing-property", at: location, apiAt: node.pointer, detail: "code" });
+        else if (!isObject(value) || typeof value.type !== "string")
+          issues.push({ code: "unsupported", at: location, apiAt: node.pointer, detail: "error.code" });
+        else if (value.type !== "string")
+          issues.push({
+            code: "type-mismatch",
+            at: location,
+            apiAt: node.pointer + "/type",
+            detail: "error.code",
+          });
+        else if (Array.isArray(value.enum) && !value.enum.includes(c.when.code))
+          issues.push({
+            code: "undeclared-code",
+            at: location,
+            apiAt: node.pointer + "/enum",
+            detail: c.when.code,
+          });
       }
       if (c.to && c.when.code === undefined) handled.add(code);
     }
     if (!event.onError?.to) {
       for (const code of codes) {
         if (/^[45](\d\d|XX)$/.test(code) && !handled.has(code)) {
-          issues.push({ code: "unhandled-status", at, detail: code });
+          issues.push({ code: "unhandled-status", at, apiAt: responsesAt + "/" + code, detail: code });
         }
       }
     }
