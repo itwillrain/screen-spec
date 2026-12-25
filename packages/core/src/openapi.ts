@@ -122,26 +122,31 @@ export function hasResponsePath(openapi: unknown, operationId: string, path: str
   return true;
 }
 
-/** operationId で operation を検索し、要約情報を返す。見つからなければ undefined。 */
-export function findOperation(openapi: unknown, operationId: string): OpenApiOperation | undefined {
-  if (!isObject(openapi) || !isObject(openapi.paths)) return undefined;
+function lookup(openapi: unknown, operationId: string) {
+  if (!isObject(openapi) || !isObject(openapi.paths)) return;
   for (const [path, item] of Object.entries(openapi.paths)) {
     if (!isObject(item)) continue;
     for (const method of HTTP_METHODS) {
-      const op = item[method];
-      if (!isObject(op) || op.operationId !== operationId) continue;
-      return {
-        operationId,
-        method: method.toUpperCase(),
-        path,
-        summary: typeof op.summary === "string" ? op.summary : undefined,
-        parameters: collectParameters(openapi, item.parameters, op.parameters),
-        requestFields: topLevelProps(openapi, jsonSchema(openapi, op.requestBody)),
-        responseFields: topLevelProps(openapi, jsonSchema(openapi, firstSuccessResponse(op.responses))),
-      };
+      const raw = item[method];
+      if (isObject(raw) && raw.operationId === operationId) return { path, item, method, raw };
     }
   }
-  return undefined;
+}
+
+/** operationId で operation を検索し、要約情報を返す。 */
+export function findOperation(openapi: unknown, operationId: string): OpenApiOperation | undefined {
+  const found = lookup(openapi, operationId);
+  if (!found) return;
+  const { method, path, item, raw: op } = found;
+  return {
+    operationId,
+    method: method.toUpperCase(),
+    path,
+    summary: typeof op.summary === "string" ? op.summary : undefined,
+    parameters: collectParameters(openapi, item.parameters, op.parameters),
+    requestFields: topLevelProps(openapi, jsonSchema(openapi, op.requestBody)),
+    responseFields: topLevelProps(openapi, jsonSchema(openapi, firstSuccessResponse(op.responses))),
+  };
 }
 
 interface SourceField {
@@ -215,9 +220,10 @@ interface Located {
 }
 
 function locate(root: unknown, value: unknown, pointer: string): Located {
-  const seen = new Set<string>();
+  let seen: Set<string> | undefined;
   while (isObject(value) && typeof value.$ref === "string") {
     const ref: string = value.$ref;
+    seen ??= new Set<string>();
     if (!ref.startsWith("#/") || seen.has(ref) || seen.size >= 20 || Object.keys(value).length !== 1)
       return { value: undefined, pointer };
     seen.add(ref);
@@ -261,8 +267,8 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     screen.apiBindings && Object.hasOwn(screen.apiBindings, id) ? screen.apiBindings[id] : undefined;
   if (!binding) return [{ code: "unknown-binding", at: base, detail: id }];
   const operationId = binding.openapi?.operationId;
-  const op = operationId && findOperation(api, operationId);
-  if (!op || !isObject(api) || !isObject(api.paths)) {
+  const op = operationId && lookup(api, operationId);
+  if (!op) {
     return [
       {
         code: "unknown-operation",
@@ -272,11 +278,9 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
       },
     ];
   }
-  const item = api.paths[op.path];
-  const raw = isObject(item) ? item[op.method.toLowerCase()] : undefined;
-  if (!isObject(raw)) return [{ code: "unsupported", at: base, detail: op.path }];
+  const { item, raw } = op;
   const issues: ApiContractIssue[] = [];
-  const operation = "/paths/" + segment(op.path) + "/" + op.method.toLowerCase();
+  const operation = "/paths/" + segment(op.path) + "/" + op.method;
   const responsesAt = operation + "/responses";
   function compare(
     at: string,
@@ -338,9 +342,12 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     );
   }
 
-  const params = new Map<string, Located>();
+  const params = new Map<
+    string,
+    { node: Located; part: "query" | "path"; name: string; required: boolean }
+  >();
   for (const [list, pointer] of [
-    [isObject(item) ? item.parameters : undefined, "/paths/" + segment(op.path)],
+    [item.parameters, "/paths/" + segment(op.path)],
     [raw.parameters, operation],
   ] as const) {
     if (!Array.isArray(list)) continue;
@@ -355,27 +362,23 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
           detail: "parameter",
         });
       } else if (v.in === "query" || v.in === "path") {
-        params.set(v.in + ":" + v.name, locate(api, v.schema, param.pointer + "/schema"));
+        params.set(v.in + ":" + v.name, {
+          node: locate(api, v.schema, param.pointer + "/schema"),
+          part: v.in,
+          name: v.name,
+          required: v.in === "path" || v.required === true,
+        });
       } else if (v.required === true) {
         issues.push({ code: "unsupported", at: base + "/request", apiAt: param.pointer, detail: v.in });
       }
     }
   }
-  for (const param of op.parameters) {
-    if (param.in === "path" || param.in === "query") {
-      const node = params.get(param.in + ":" + param.name);
-      request(
-        param.in,
-        param.name,
-        schemaType(api, node?.value),
-        param.required === true || param.in === "path",
-        node?.pointer ?? operation,
-      );
-    }
+  for (const { node, part, name, required } of params.values()) {
+    request(part, name, schemaType(api, node.value), required, node.pointer);
   }
   for (const part of ["path", "query"] as const) {
     for (const name of Object.keys(binding.request?.[part] ?? {})) {
-      if (!op.parameters.some((param) => param.in === part && param.name === name)) {
+      if (!params.has(part + ":" + name)) {
         issues.push({
           code: "missing-property",
           at: base + "/request/" + part + "/" + segment(name),
