@@ -92,3 +92,10 @@ export {
 } from "./sequence.js";
 
 export { generateScreenModule } from "./generate-screen.js";
+
+export {
+  compareSpecifications,
+  type ImpactCase,
+  type SpecificationImpact,
+  type SpecificationRevision,
+} from "./impact.js";
