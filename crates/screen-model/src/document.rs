@@ -6,9 +6,9 @@ use crate::{
     Diagnostic,
 };
 
-pub fn compile_ir(
+pub fn compile_ir<'a>(
     source: &str,
-    contract: impl Fn(&str) -> Option<Signature>,
+    contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> Result<String, Diagnostic> {
     let mut header = source.lines().flat_map(|line| {
         line.split("//")

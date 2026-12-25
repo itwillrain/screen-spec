@@ -1,0 +1,6 @@
+Store.createOrder	change	Receipt	string
+Store.quote	read	Quote	CartItem[]	Coupon?
+Store.validateCoupon	read	Coupon	string
+Store.stock	read	int	string
+Lab.setPower	change	bool	bool
+Lab.read	read	Reading

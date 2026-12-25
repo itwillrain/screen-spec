@@ -3,10 +3,10 @@ use super::{facts, Facts, Names, Node, Result};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy)]
-pub struct Signature {
+pub struct Signature<'a> {
     pub effect: super::Effect,
-    pub arguments: &'static [&'static str],
-    pub result: &'static str,
+    pub arguments: &'a [&'a str],
+    pub result: &'a str,
 }
 
 fn expect(n: &Node, actual: &str, target: &str) -> Result<()> {
@@ -39,7 +39,7 @@ struct Checker<'s> {
     actions: HashMap<&'s str, Vec<&'s str>>,
     calls: Facts<'s>,
     known: HashMap<&'s str, Facts<'s>>,
-    signatures: HashMap<usize, Signature>,
+    signatures: HashMap<usize, Signature<'s>>,
 }
 impl<'s> Checker<'s> {
     fn bind(&self, env: &mut Scope<'s>, id: &Node<'s>, ty: &'s str) -> Result<()> {
@@ -286,7 +286,7 @@ impl<'s> Checker<'s> {
         Ok(())
     }
 }
-pub(super) fn check<'s>(root: &Node<'s>, signatures: HashMap<usize, Signature>) -> Result<()> {
+pub(super) fn check<'s>(root: &Node<'s>, signatures: HashMap<usize, Signature<'s>>) -> Result<()> {
     let mut env = Scope::default();
     let mut checker = Checker {
         models: HashMap::new(),
