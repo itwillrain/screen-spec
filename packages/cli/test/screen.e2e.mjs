@@ -106,3 +106,30 @@ test("documented replay clears observed values on failed reload", () => {
   );
   assert.equal(rows.at(-1).state, "failed");
 });
+
+test("testgen follows changes to DSL outcomes and preserves independent cases", (t) => {
+  const save = fixture(t);
+  const cart = readFileSync("docs/domain/action-grammar.md", "utf8")
+    .replaceAll("\r\n", "\n")
+    .split("```screen\n")[1]
+    .split("\n```")[0];
+  const generate = (source) =>
+    cli(["testgen", save("order.screen", source), "--contracts", contracts]).stdout;
+  const cases = generate(cart);
+  assert.match(cases, /submitOrder\.unknown .*checking/);
+  assert.match(cases, /submitOrder\.error\.PRICE_CHANGED .*recalculate/);
+  assert.match(cases, /submitOrder\.failure .*ready/);
+  assert.match(
+    generate(cart.replace("unknown -> checking", "unknown -> ready")),
+    /submitOrder\.unknown .*ready/,
+  );
+  const target = save("cases.csv", "before");
+  cli(["testgen", weekly, "--format", "csv", "--output", target]);
+  const table = readFileSync(target, "utf8");
+  assert.match(table, /chosen\.missing.*standard/);
+  assert.match(table, /chosen\.zero.*0/);
+  const flow = cli(["testgen", exchange]).stdout;
+  assert.match(flow, /apply\.denied.*count/);
+  assert.match(flow, /apply\.accepted.*updatePlan/);
+  cli(["testgen", exchange, "--test-data", "fixture.yaml"], 2);
+});
