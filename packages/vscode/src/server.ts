@@ -1,3 +1,4 @@
+import { DslService } from "./dsl.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -13,19 +14,40 @@ import { ScreenSource, diagnose, reference } from "./language.js";
 import { workspaceFile } from "./workspace.js";
 
 const connection = createConnection(process.stdin, process.stdout);
+const dsl = new DslService();
+const isDsl = (uri: string) => uri.startsWith("file:") && uri.endsWith(".screen");
+connection.onShutdown(() => dsl.dispose());
 const documents = new TextDocuments(TextDocument);
 let root: string | undefined;
-connection.onInitialize(({ rootUri }) => {
+// vim-lsp uses strchars() and does not advertise a position encoding.
+// Full sync keeps incremental UTF-16 edits out of this compatibility path.
+let codepoints = false;
+connection.onInitialize(({ rootUri, clientInfo, capabilities }) => {
+  codepoints = clientInfo?.name === "vim-lsp" && !capabilities.general?.positionEncodings;
   if (rootUri?.startsWith("file:")) root = fileURLToPath(rootUri);
   return {
     capabilities: {
-      textDocumentSync: TextDocumentSyncKind.Incremental,
+      textDocumentSync: codepoints ? TextDocumentSyncKind.Full : TextDocumentSyncKind.Incremental,
       completionProvider: { triggerCharacters: [" ", "."] },
       definitionProvider: true,
     },
   };
 });
 
+function offsetAt(doc: TextDocument, position: { line: number; character: number }) {
+  if (!codepoints) return doc.offsetAt(position);
+  const from = doc.offsetAt({ line: position.line, character: 0 });
+  const until = doc.offsetAt({ line: position.line, character: Number.MAX_SAFE_INTEGER });
+  return from + Array.from(doc.getText().slice(from, until)).slice(0, position.character).join("").length;
+}
+function positionAt(doc: TextDocument, offset: number) {
+  const pos = doc.positionAt(offset);
+  if (!codepoints) return pos;
+  return {
+    line: pos.line,
+    character: Array.from(doc.getText().slice(offset - pos.character, offset)).length,
+  };
+}
 const screen = (uri: string) => uri.startsWith("file:") && /\.screen\.ya?ml$/.test(uri);
 const cache = new WeakMap<TextDocument, { version: number; source: ScreenSource }>();
 function parse(doc: TextDocument) {
@@ -49,20 +71,37 @@ async function load(uri: string, deps?: Set<string>) {
   );
 }
 
-connection.onCompletion(({ textDocument: { uri }, position }) => {
+connection.onCompletion(async ({ textDocument: { uri }, position }) => {
   const doc = documents.get(uri);
+  if (doc && isDsl(uri)) {
+    const version = doc.version;
+    const model = await dsl.source(doc);
+    if (doc.version !== version || documents.get(uri) !== doc) return [];
+    return model
+      .completions(offsetAt(doc, position))
+      .map((label) => ({ label, kind: CompletionItemKind.Function }));
+  }
   if (!doc || !screen(uri)) return [];
   return parse(doc)
-    .symbols(doc.offsetAt(position))
+    .symbols(offsetAt(doc, position))
     .map(({ name }) => ({ label: name, kind: CompletionItemKind.Reference }));
 });
 
 connection.onDefinition(async ({ textDocument: { uri }, position }) => {
   const doc = documents.get(uri);
+  if (doc && isDsl(uri)) {
+    const version = doc.version;
+    const model = await dsl.source(doc);
+    if (doc.version !== version || documents.get(uri) !== doc) return null;
+    const span = model.definition(offsetAt(doc, position));
+    return span
+      ? { uri, range: { start: positionAt(doc, span.start), end: positionAt(doc, span.end) } }
+      : null;
+  }
   if (!doc || !screen(uri)) return null;
   const version = doc.version;
   const source = parse(doc);
-  const offset = doc.offsetAt(position);
+  const offset = offsetAt(doc, position);
   const ref = source.referenceAt(offset);
   let other = doc;
   let span;
@@ -78,22 +117,43 @@ connection.onDefinition(async ({ textDocument: { uri }, position }) => {
     }
   }
   if (!span || documents.get(uri) !== doc || doc.version !== version) return null;
-  return { uri: other.uri, range: { start: other.positionAt(span.start), end: other.positionAt(span.end) } };
+  return {
+    uri: other.uri,
+    range: { start: positionAt(other, span.start), end: positionAt(other, span.end) },
+  };
 });
 
 const jobs = new Map<string, { timer: NodeJS.Timeout; deps: Set<string> }>();
 async function publish(doc: TextDocument, deps: Set<string>) {
   const { uri, version } = doc;
-  const range = (start: number, end: number) => ({ start: doc.positionAt(start), end: doc.positionAt(end) });
+  const range = (start: number, end: number) => ({
+    start: positionAt(doc, start),
+    end: positionAt(doc, end),
+  });
   let diagnostics: Diagnostic[];
   try {
-    const findings = await diagnose(parse(doc), uri, async (key) => (await load(key, deps)).getText());
-    diagnostics = findings.map((f) => ({
-      source: "screen-spec",
-      severity: f.warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
-      message: f.message,
-      range: range(f.start, f.end),
-    }));
+    if (isDsl(uri)) {
+      const { issue } = await dsl.source(doc);
+      diagnostics = issue
+        ? [
+            {
+              source: "screen-spec",
+              severity: DiagnosticSeverity.Error,
+              code: issue.code,
+              message: issue.message,
+              range: range(issue.start, issue.end),
+            },
+          ]
+        : [];
+    } else {
+      const findings = await diagnose(parse(doc), uri, async (key) => (await load(key, deps)).getText());
+      diagnostics = findings.map((f) => ({
+        source: "screen-spec",
+        severity: f.warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
+        message: f.message,
+        range: range(f.start, f.end),
+      }));
+    }
   } catch (error) {
     diagnostics = [{ source: "screen-spec", message: String(error), range: range(0, 1) }];
   }
@@ -104,7 +164,7 @@ function schedule(doc: TextDocument) {
   const { uri } = doc;
   clearTimeout(jobs.get(uri)?.timer);
   const deps = new Set<string>();
-  const timer = setTimeout(() => void publish(doc, deps), 150);
+  const timer = setTimeout(() => void publish(doc, deps), isDsl(uri) ? 10 : 150);
   jobs.set(uri, { timer, deps });
 }
 function refresh(uri: string) {
@@ -114,7 +174,7 @@ function refresh(uri: string) {
   }
 }
 documents.onDidChangeContent(({ document }) => {
-  if (screen(document.uri)) schedule(document);
+  if (isDsl(document.uri) || screen(document.uri)) schedule(document);
   refresh(document.uri);
 });
 documents.onDidClose(({ document: { uri } }) => {

@@ -1,0 +1,15 @@
+[package]
+name = "screen-editor"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "screen-editor"
+path = "main.rs"
+
+[dependencies]
+screen-model = { path = "../../../crates/screen-model" }
+
+[lints.rust]
+unsafe_code = "forbid"

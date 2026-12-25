@@ -1,16 +1,43 @@
-# Screen Spec for VS Code
+# Screen Spec for VS Code / Neovim / Vim
 
-画面仕様の YAML を編集中に、項目とイベントの名前を補完し、参照先へ移動できます。診断は CLI の単一ファイル検証と同じ `@screen-spec/core` の `validateSpec` を使います。
+## 専用 DSL で操作を確認する（M34.2 開発版）
 
-## 開発版を試す
-
-VS Code 1.95 以降のデスクトップ版を使います。リポジトリのルートで次のコマンドを実行してください。最後の行は macOS / Linux の例です。
+Node.js 22.13 以降の対応版、pnpm、Rust と Cargo（検証版 1.90.0）が必要です。テストとビルドはローカルの `screen-model` をオフラインでコンパイルします。リポジトリのルートで実行してください。
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm run build:vscode
 code --extensionDevelopmentPath="$PWD/packages/vscode" .
 ```
+
+信頼できるフォルダーで `Shop.screen` を開き、以下を貼り付けます。
+
+```screen
+screen Shop "店" {
+  state { initial ready, done }
+  button next "🛒購入" -> checout
+  action checkout: ready -> done
+}
+```
+
+1. `checout` に未定義の操作という診断が出ます。名前を消して矢印の後ろで補完を呼ぶと `checkout` が候補に出ます。
+2. `checkout` に修正すると保存前に診断が消えます。ボタン側の `checkout` で F12、LazyVim の `gd`、Vim の `:LspDefinition` を使うと同じ画面の操作宣言に移動します。
+
+### 解析の範囲
+
+- [M34.2 の3画面](../../docs/domain/action-grammar.md)に対応する Rust 解析器が最初に返したエラーを表示します。以前の週別・CSV 用試作構文は対象外です。構文を受理しても実行できる保証はありません。
+- 操作の補完と移動は `button` の呼び出し先が対象です。未完成の文書では 256 Ki 文字（UTF-16 コード単位）まで宣言候補を拾い、定義移動は解析成功後に有効にします。状態・式・別ファイルへの移動は未対応です。
+- `call` の外部契約は、起動前に環境変数で渡します。未分類の操作には `api` 診断を出します。次は例の3画面用です。VS Code は環境を引き継ぐよう全ウィンドウを終了して起動してください。
+
+```sh
+export SCREEN_SPEC_EFFECTS='{"Store.createOrder":"change","Lab.setPower":"change","Store.quote":"read","Store.validateCoupon":"read","Store.stock":"read","Lab.read":"read"}'
+```
+
+- VS Code 拡張と stdio LSP はそれぞれ最初の DSL 解析時に同梱の Rust プロセスを起動し、同じ文書の同じ版を再利用します。1文書の上限は UTF-8 で 4 MiB。バイナリは実行環境ごとにビルドし、`dist/native/release/screen-editor`（Windows は .exe）を JS と一緒に配置します。
+- 旧画面 YAML は移行中の既存例のために残しています。DSL との自動変換や二重保存は行いません。
+
+## 旧画面 YAML の確認
+
 
 開発用ウィンドウで、信頼できるフォルダー内の `*.screen.yaml` または `*.screen.yml` を開きます。Marketplace への公開や常駐サーバーの起動は不要です。
 
@@ -42,17 +69,19 @@ VS Code の起動、表示、150 ms の入力待ち、外部参照の読み込�
 
 ```sh
 export SCREEN_SPEC_LSP="$PWD/packages/vscode/dist/screen-spec-lsp.cjs"
+nvim --headless -u NONE -l packages/vscode/test/screen.lua
 nvim --headless -u NONE -l packages/vscode/test/neovim.lua
 ```
 
 ### Neovim 0.11 以降
 
-LazyVim では `lua/config/autocmds.lua`、素の Neovim では `init.lua` に追加します。信頼できるプロジェクトのルートに空の `.screen-spec-root` ファイルを置いて有効にします。参照先の未保存編集も同期するため、対象ルート内の共通 YAML・JSON にも接続します。画面固有の補完、診断、定義ジャンプは `*.screen.yaml` と `*.screen.yml` に限定します。
+LazyVim では `lua/config/autocmds.lua`、素の Neovim では `init.lua` に追加します。信頼できるプロジェクトのルートに空の `.screen-spec-root` ファイルを置いて有効にします。参照先の未保存編集も同期するため、対象ルート内の共通 YAML・JSON にも接続します。DSL だけを使う場合は filetypes から yaml と json を外せます。
 
 ```lua
+vim.filetype.add({ extension = { screen = "screen_spec" } })
 vim.lsp.config("screen_spec", {
   cmd = { "node", assert(vim.env.SCREEN_SPEC_LSP), "--stdio" },
-  filetypes = { "yaml", "json" },
+  filetypes = { "screen_spec", "yaml", "json" },
   root_dir = function(buf, start)
     local root = vim.fs.root(buf, ".screen-spec-root")
     if root then start(root) end
@@ -72,14 +101,17 @@ if executable('node') && filereadable($SCREEN_SPEC_LSP) && filereadable('.screen
   let g:screen_spec_root = getcwd()
   augroup screen_spec
     autocmd!
+    autocmd BufRead,BufNewFile *.screen setlocal filetype=screen_spec
     autocmd User lsp_setup call lsp#register_server({
         \ 'name': 'screen_spec',
         \ 'cmd': {server_info -> ['node', $SCREEN_SPEC_LSP, '--stdio']},
         \ 'root_uri': {server_info -> lsp#utils#path_to_uri(g:screen_spec_root)},
-        \ 'allowlist': ['yaml', 'json'],
+        \ 'allowlist': ['screen_spec', 'yaml', 'json'],
         \ })
   augroup END
 endif
 ```
 
 `:LspStatus` で接続、`:LspDefinition` で定義ジャンプを確認します。サーバーは単一ルートで動きます。外部ツールによる更新がクライアントから通知されない場合は参照元を開き直してください。
+
+文字位置のエンコーディングを通知しない vim-lsp では、絵文字の後ろでも位置が合うように全文同期と Unicode コードポイント単位の列を使います。

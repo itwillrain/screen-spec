@@ -1,14 +1,18 @@
+import { join } from "node:path";
+import { DslService } from "./dsl.js";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import * as vscode from "vscode";
 import { ScreenSource, diagnose, reference } from "./language.js";
 import { workspaceFile } from "./workspace.js";
 
+const dslSelector = { scheme: "file", pattern: "**/*.screen" };
 const selector = { scheme: "file", pattern: "**/*.screen.{yaml,yml}" };
 type Doc = vscode.TextDocument;
 const uriOf = (doc: Doc) => pathToFileURL(doc.uri.fsPath).href;
 
 export function activate(context: vscode.ExtensionContext) {
+  const dsl = new DslService(join(context.extensionPath, "dist"));
   const diagnostics = vscode.languages.createDiagnosticCollection("screen-spec");
   const sources = new WeakMap<Doc, { version: number; source: ScreenSource }>();
   const pending = new Map<Doc, NodeJS.Timeout>();
@@ -26,16 +30,20 @@ export function activate(context: vscode.ExtensionContext) {
     return workspaceFile(folder.uri.fsPath, uri);
   }
   function schedule(doc: Doc) {
-    if (doc.isClosed || !vscode.languages.match(selector, doc)) return;
+    if (doc.isClosed || !(vscode.languages.match(selector, doc) || vscode.languages.match(dslSelector, doc)))
+      return;
     clearTimeout(pending.get(doc));
     const deps = new Set<string>();
     dependencies.set(doc, deps);
     pending.set(
       doc,
-      setTimeout(() => {
-        pending.delete(doc);
-        void publish(doc, deps);
-      }, 150),
+      setTimeout(
+        () => {
+          pending.delete(doc);
+          void publish(doc, deps);
+        },
+        doc.uri.fsPath.endsWith(".screen") ? 10 : 150,
+      ),
     );
   }
   async function publish(doc: Doc, deps: Set<string>) {
@@ -43,24 +51,39 @@ export function activate(context: vscode.ExtensionContext) {
       new vscode.Range(doc.positionAt(start), doc.positionAt(end));
     let items: vscode.Diagnostic[];
     try {
-      const findings = await diagnose(sourceOf(doc), uriOf(doc), async (uri) => {
-        deps.add(uri);
-        const path = await local(doc, uri);
-        deps.add(pathToFileURL(path).href);
-        const open = vscode.workspace.textDocuments.find(
-          (d) => d.uri.scheme === "file" && (d.uri.fsPath === path || uriOf(d) === uri),
-        );
-        return open ? open.getText() : readFile(path, "utf8");
-      });
-      items = findings.map((f) => {
-        const item = new vscode.Diagnostic(
-          range(f.start, f.end),
-          f.message,
-          f.warning ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error,
-        );
-        item.source = "screen-spec";
-        return item;
-      });
+      if (doc.uri.fsPath.endsWith(".screen")) {
+        const { issue } = await dsl.source(doc);
+        items = [];
+        if (issue) {
+          const d = new vscode.Diagnostic(
+            range(issue.start, issue.end),
+            issue.message,
+            vscode.DiagnosticSeverity.Error,
+          );
+          d.source = "screen-spec";
+          d.code = issue.code;
+          items.push(d);
+        }
+      } else {
+        const findings = await diagnose(sourceOf(doc), uriOf(doc), async (uri) => {
+          deps.add(uri);
+          const path = await local(doc, uri);
+          deps.add(pathToFileURL(path).href);
+          const open = vscode.workspace.textDocuments.find(
+            (d) => d.uri.scheme === "file" && (d.uri.fsPath === path || uriOf(d) === uri),
+          );
+          return open ? open.getText() : readFile(path, "utf8");
+        });
+        items = findings.map((f) => {
+          const item = new vscode.Diagnostic(
+            range(f.start, f.end),
+            f.message,
+            f.warning ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error,
+          );
+          item.source = "screen-spec";
+          return item;
+        });
+      }
     } catch (error) {
       items = [new vscode.Diagnostic(range(0, 1), String(error))];
     }
@@ -136,6 +159,30 @@ export function activate(context: vscode.ExtensionContext) {
         } catch {
           return;
         }
+      },
+    }),
+    dsl,
+    vscode.languages.registerCompletionItemProvider(
+      dslSelector,
+      {
+        async provideCompletionItems(doc, position) {
+          const version = doc.version;
+          const model = await dsl.source(doc);
+          if (doc.isClosed || doc.version !== version) return [];
+          return model
+            .completions(doc.offsetAt(position))
+            .map((name) => new vscode.CompletionItem(name, vscode.CompletionItemKind.Function));
+        },
+      },
+      " ",
+    ),
+    vscode.languages.registerDefinitionProvider(dslSelector, {
+      async provideDefinition(doc, position) {
+        const version = doc.version;
+        const model = await dsl.source(doc);
+        if (doc.isClosed || doc.version !== version) return;
+        const span = model.definition(doc.offsetAt(position));
+        if (span) return new vscode.Location(doc.uri, doc.positionAt(span.start));
       },
     }),
   );
