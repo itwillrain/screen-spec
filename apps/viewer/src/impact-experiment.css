@@ -1,0 +1,87 @@
+.impact {
+  width: min(48rem, 100% - 2rem);
+  margin: 2rem auto;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.impact header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.impact h1 {
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  margin-bottom: 0;
+}
+.impact h2 {
+  font-size: 1.1rem;
+  margin: 1.6rem 0 0.6rem;
+}
+.impact p {
+  margin: 0.55rem 0 1rem;
+}
+.impact small,
+.impact span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.impact a,
+.impact summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.impact select,
+.impact button {
+  max-width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0.65rem;
+  cursor: pointer;
+  border-radius: 0.4rem;
+}
+.impact button + button {
+  margin-left: 0.4rem;
+}
+.impact button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--canvas);
+}
+.impact section {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.impact section > header {
+  margin-bottom: 0.65rem;
+}
+.impact section > code {
+  display: block;
+  padding: 0.45rem 0.8rem;
+  white-space: pre-wrap;
+}
+.impact .removed {
+  color: var(--error);
+  background: var(--error-wash);
+}
+.impact .added {
+  color: var(--success);
+  background: var(--success-wash);
+}
+.impact article {
+  background: var(--panel);
+  padding: 1rem;
+  border-radius: 0.6rem;
+  margin-bottom: 0.65rem;
+}
+.impact article small {
+  display: block;
+  margin-top: 0.5rem;
+}
+.impact details {
+  font-size: 0.9rem;
+}
