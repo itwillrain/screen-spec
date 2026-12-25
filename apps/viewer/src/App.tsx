@@ -209,8 +209,8 @@ export function App() {
           {sidebarCollapsed ? (
             <span
               className="sidebar-current"
-              title={current?.name ?? "概要"}
-              aria-label={`現在の画面: ${current?.name ?? "概要"}`}
+              title={current?.name ?? "画面一覧"}
+              aria-label={`現在の画面: ${current?.name ?? "画面一覧"}`}
             >
               {current?.name?.slice(0, 1) ?? "⌂"}
             </span>
@@ -286,7 +286,7 @@ export function App() {
                   aria-current={selected === "overview" ? "page" : undefined}
                   onClick={() => selectScreen("overview")}
                 >
-                  概要
+                  画面一覧
                 </button>
               </li>
               {navGroups.map(([group, groupScreens]) => (

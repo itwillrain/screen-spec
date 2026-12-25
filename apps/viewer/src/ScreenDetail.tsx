@@ -1,3 +1,4 @@
+import { ScreenOverview } from "./ScreenOverview";
 import { isRestoring, pushLocation } from "./navigation";
 import { type ComponentProps, Fragment, useEffect, useState, type KeyboardEvent } from "react";
 import { FieldReviewWorkspace } from "./FieldReviewWorkspace";
@@ -41,8 +42,18 @@ interface Props {
   onEdit: () => void;
 }
 
+function currentTab() {
+  const query = new URLSearchParams(location.search);
+  if (query.has("tab")) return query.get("tab")!;
+  if (["field", "component", "instance", "design"].some((k) => query.has(k))) return "fields";
+  if (query.has("event")) return "states";
+  if (query.has("api")) return "api";
+  return "overview";
+}
+
 export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, onEdit }: Props) {
   const tabs = [
+    { id: "overview", label: "概要", show: true },
     { id: "fields", label: "項目", show: true },
     { id: "params", label: "パラメータ", show: !!screen.params },
     { id: "access", label: "権限", show: !!screen.accessControl },
@@ -54,7 +65,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     { id: "raw", label: "Raw YAML", show: true },
   ].filter((t) => t.show);
 
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") ?? "fields");
+  const [tab, setTab] = useState(currentTab);
   const [selectedEvent, setSelectedEvent] = useState(
     () => new URLSearchParams(window.location.search).get("event") ?? undefined,
   );
@@ -67,9 +78,16 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     setSelectedApi(undefined);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
+    if (next === "overview")
+      for (const key of ["field", "component", "instance", "instanceField", "design"])
+        url.searchParams.delete(key);
     url.searchParams.delete("event");
     url.searchParams.delete("api");
     pushLocation(url);
+  };
+  const openPanel = (next: string) => {
+    selectTab(next);
+    requestAnimationFrame(() => document.getElementById("panel-" + next)?.focus());
   };
   const active = tabs.some((t) => t.id === tab) ? tab : "fields";
   const showEvent = (eventId: string, destination: "states" | "verify") => {
@@ -92,7 +110,11 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
       url.searchParams.delete(key);
     pushLocation(url);
     setSelectedEvent(undefined);
+    setSelectedApi(undefined);
     setTab("fields");
+    requestAnimationFrame(() =>
+      document.getElementById("field-detail-title")?.focus({ preventScroll: true }),
+    );
   };
   const openApi = (apiKey: string) => {
     setSelectedApi(apiKey);
@@ -107,7 +129,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
   useEffect(() => {
     const restoreFromHistory = () => {
       const query = new URLSearchParams(window.location.search);
-      setTab(query.get("tab") ?? "fields");
+      setTab(currentTab());
       setSelectedEvent(query.get("event") ?? undefined);
       setSelectedApi(query.get("api") ?? undefined);
     };
@@ -160,7 +182,16 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
             編集
           </button>
         </div>
-        {screen.description ? <p className="muted screen-description">{screen.description}</p> : null}
+        {screen.description ? (
+          <p className="muted screen-description">
+            {screen.description}{" "}
+            {active === "overview" && (
+              <button className="link" id="overview-source" onClick={() => openPanel("raw")}>
+                原文を見る
+              </button>
+            )}
+          </p>
+        ) : null}
         <dl className="screen-meta">
           <div>
             <dt>id</dt>
@@ -179,7 +210,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
         </dl>
       </header>
 
-      {screen.warnings.length > 0 ? (
+      {active !== "overview" && screen.warnings.length > 0 ? (
         <ul className="warnings">
           {screen.warnings.map((w, i) => (
             <li key={i}>⚠ {w}</li>
@@ -206,6 +237,15 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
       </nav>
 
       <div id={`panel-${active}`} role="tabpanel" aria-labelledby={`tab-${active}`} tabIndex={0}>
+        {active === "overview" && (
+          <ScreenOverview
+            screen={screen}
+            onField={openField}
+            onEvent={openEvent}
+            onApi={openApi}
+            onTab={openPanel}
+          />
+        )}
         {active === "fields" ? (
           <FieldReviewWorkspace
             screen={screen}

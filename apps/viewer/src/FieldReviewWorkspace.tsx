@@ -1,3 +1,4 @@
+import { activation, displayValueOf, expectationRows, INPUT_FIELD_TYPES } from "./overview-model";
 import { pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
   Fragment,
@@ -191,16 +192,11 @@ function DrawerIconButton({
   );
 }
 
-const INPUT_FIELD_TYPES = new Set([
-  "text",
-  "textarea",
-  "email",
-  "number",
-  "date",
-  "select",
-  "checkbox",
-  "radio",
-]);
+function requirement(field: FieldView) {
+  if (!INPUT_FIELD_TYPES.has(field.type)) return "対象外";
+  if (field.required) return "必須";
+  return field.validations.some((v) => v.rule === "required") ? "必須（入力制約）" : "任意";
+}
 const OPTION_FIELD_TYPES = new Set(["select", "radio"]);
 
 function fieldDiagnostics(screen: ScreenView, field: FieldView, events: EventView[]): DiagnosticView[] {
@@ -817,8 +813,8 @@ export function FieldReviewWorkspace({
                         </td>
                         <td>
                           {isField && INPUT_FIELD_TYPES.has(row.field.type) ? (
-                            row.field.required ? (
-                              "必須"
+                            requirement(row.field) !== "任意" ? (
+                              requirement(row.field)
                             ) : (
                               <span className="muted">任意</span>
                             )
@@ -967,6 +963,7 @@ export function FieldReviewWorkspace({
               />
             ) : (
               <FieldDetail
+                screen={screen}
                 item={selected}
                 section={sections.get(`field:${selected.field.key}`)}
                 headingRef={detailHeading}
@@ -1486,7 +1483,53 @@ function UIInstanceDetail({
   );
 }
 
+function FieldValues({ field, screen }: { field: FieldView; screen: ScreenView }) {
+  const expectations = expectationRows(screen.events).filter((r) => r.expected.field === field.key);
+  const examples = screen.testItems.filter(
+    (t) => t.category === "fixture" && t.expectedFields && Object.hasOwn(t.expectedFields, field.key),
+  );
+  const input = INPUT_FIELD_TYPES.has(field.type);
+  if (!input && !expectations.length && !examples.length) return null;
+  return (
+    <section className="field-values">
+      <h3>値と操作条件</h3>
+      {input && (
+        <p>
+          {field.default === undefined
+            ? "実効値は未確認です。"
+            : "上書きがない場合の実効値は " + displayValueOf(field.default) + " です。"}
+        </p>
+      )}
+      {expectations.map(({ path, expected }, i) => (
+        <div key={i}>
+          <code>{path}</code>
+          <span>
+            {expected.expression !== undefined
+              ? "式 " + expected.expression
+              : expected.value !== undefined
+                ? "期待値 " + displayValueOf(expected.value)
+                : "値未指定"}
+          </span>
+          {expected.enabled !== undefined && <strong>{activation(field.type, expected.enabled)}</strong>}
+          {expected.visible !== undefined && <strong>{expected.visible ? "表示" : "非表示"}</strong>}
+        </div>
+      ))}
+      {examples.length > 0 && (
+        <details>
+          <summary>初期値の期待例（{examples.length}件）</summary>
+          {examples.map((t) => (
+            <p key={t.id}>
+              {t.title}　<code>{displayValueOf(t.expectedFields?.[field.key])}</code>
+            </p>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
 function FieldDetail({
+  screen,
   item,
   section,
   headingRef,
@@ -1499,6 +1542,7 @@ function FieldDetail({
   onResizeStart,
   onResizeKeyDown,
 }: {
+  screen: ScreenView;
   item: { field: FieldView; events: EventView[]; diagnostics: DiagnosticView[] };
   section?: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -1547,9 +1591,7 @@ function FieldDetail({
         {field.text !== undefined || field.type === "button" || field.type === "label" ? (
           <Detail label="文言" value={field.text} copy />
         ) : null}
-        {INPUT_FIELD_TYPES.has(field.type) ? (
-          <Detail label="必須" value={field.required ? "必須" : "任意"} />
-        ) : null}
+        <Detail label="必須" value={requirement(field)} />
         {INPUT_FIELD_TYPES.has(field.type) && field.default !== undefined ? (
           <DefaultValueDetail value={field.default} />
         ) : null}
@@ -1561,9 +1603,10 @@ function FieldDetail({
         {section ? <Detail label="セクション" value={section} /> : null}
         {field.width ? <Detail label="幅" value={field.width} code /> : null}
       </dl>
+      <FieldValues field={field} screen={screen} />
       {componentUsages.some((usage) => usage.location === "field-origin") ? (
         <section>
-          <h3>Origin</h3>
+          <h3>定義元</h3>
           <div className="component-links">
             {componentUsages
               .filter((usage) => usage.location === "field-origin")
@@ -1581,12 +1624,12 @@ function FieldDetail({
           </div>
         </section>
       ) : (
-        <p className="muted">Origin: Inline</p>
+        <p className="muted">定義元　この画面</p>
       )}
       {INPUT_FIELD_TYPES.has(field.type) &&
       (field.validations.length || componentUsages.some((usage) => usage.location === "validation")) ? (
         <section>
-          <h3>Validation</h3>
+          <h3>入力制約</h3>
           <div className="component-links">
             {componentUsages
               .filter((usage) => usage.location === "validation")
@@ -1606,7 +1649,10 @@ function FieldDetail({
             <ul className="rules">
               {field.validations.map((validation, index) => (
                 <li key={validation.rule + index}>
-                  <code>{validation.rule}</code>
+                  <code>
+                    {validation.rule}
+                    {validation.value !== undefined ? " " + displayValueOf(validation.value) : ""}
+                  </code>
                   {validation.message ? " — " + validation.message : ""}
                 </li>
               ))}

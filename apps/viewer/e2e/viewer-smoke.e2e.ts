@@ -9,7 +9,7 @@ test("Viewerで画面要素とComponent内部Fieldを確認できる", async ({ 
     if (message.type() === "error") consoleErrors.push(message.text());
   });
 
-  await page.goto("/?screen=user-list");
+  await page.goto("/?screen=user-list&tab=fields");
 
   await expect(page.getByRole("heading", { level: 1, name: "ユーザー一覧画面" })).toBeVisible();
   await page.getByRole("button", { name: "編集", exact: true }).click();
