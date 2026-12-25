@@ -887,7 +887,16 @@ export async function buildScreenView(
  * マニフェスト（spec ファイル名の配列）を読み、全画面のビューモデルを構築する。
  * @param specsBaseUri specs ディレクトリの絶対 URL（末尾スラッシュ）
  */
-export async function loadAllScreens(specsBaseUri: string, load: DocumentLoader): Promise<ScreenView[]> {
+export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader): Promise<ScreenView[]> {
+  // 参照解決、検証、一覧構築で同じスナップショットを使う。再読込時には共有しない。
+  const documents = new Map<string, Promise<string>>();
+  const load: DocumentLoader = (uri) => {
+    const cached = documents.get(uri);
+    if (cached) return cached;
+    const pending = Promise.resolve(read(uri));
+    documents.set(uri, pending);
+    return pending;
+  };
   const manifestText = await load(new URL("manifest.json", specsBaseUri).href);
   const files = JSON.parse(manifestText) as string[];
   let testDataDocuments: Array<{ document: SpecDoc; source?: string }> = [];
