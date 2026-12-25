@@ -1,0 +1,32 @@
+specVersion: "0.1"
+screen:
+  id: schedule-sharing
+  name: 日程案の共有
+  layout:
+    sections:
+      - id: sharing
+        fields: [approval, external, shareButton]
+  fields:
+    approval:
+      label: 承認状態
+      type: label
+    external:
+      label: 社外向け
+      type: checkbox
+    shareButton:
+      label: 共有
+      type: button
+      eventId: share
+      enabledWhen: 'fields.approval == "approved"'
+  states:
+    review: { initial: true }
+    confirmInternal: {}
+    confirmExternal: {}
+  events:
+    share:
+      trigger: click
+      target: shareButton
+      from: review
+      branches:
+        - { id: internal, when: fields.external == false, to: confirmInternal }
+        - { id: external, when: fields.external == true, to: confirmExternal }
