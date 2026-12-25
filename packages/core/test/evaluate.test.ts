@@ -167,6 +167,37 @@ describe("Operation Availability と Branch 選択", () => {
 });
 
 describe("評価対象の境界", () => {
+  it("対象を指定した操作は他の項目を列挙せず、指定の整合性と活性条件を検査する", () => {
+    let scans = 0;
+    const fields = new Proxy(
+      {
+        save: { type: "button", eventId: "shared", enabledWhen: "fields.valid == true" },
+        other: { type: "button", eventId: "shared" },
+        unrelated: { type: "button" },
+      },
+      {
+        ownKeys(target) {
+          scans++;
+          return Reflect.ownKeys(target);
+        },
+      },
+    );
+    const screen = {
+      fields,
+      events: {
+        direct: { from: "editing", to: "done", target: "save" },
+        shared: { from: "editing", to: "done" },
+      },
+    };
+    const input = { state: "editing", fields: { valid: false } };
+    for (const op of [prepareOperation(screen, "direct"), prepareOperation(screen, "shared", "save")]) {
+      expect(op.evaluate(input)).toEqual({ kind: "denied", reason: "enabled" });
+    }
+    expect(prepareOperation(screen, "direct", "other").evaluate(input).kind).toBe("inconclusive");
+    expect(prepareOperation(screen, "shared", "unrelated").evaluate(input).kind).toBe("inconclusive");
+    expect(scans).toBe(0);
+  });
+
   it("共通 Event の操作対象が曖昧な場合は判定不能", async () => {
     const screen = await example("yabane/matrix.screen.yaml");
     expect(prepareOperation(screen, "changeWeek").evaluate({ state: "ready", fields: {} })).toMatchObject({
