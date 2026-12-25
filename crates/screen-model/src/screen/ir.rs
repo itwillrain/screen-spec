@@ -217,9 +217,9 @@ fn view(n: &Node) -> String {
     ])
 }
 /// Versioned JSON for the Runtime. No file access, network calls or source evaluation.
-pub fn compile_screen_ir(
+pub fn compile_screen_ir<'a>(
     source: &str,
-    contract: impl Fn(&str) -> Option<Signature>,
+    contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> Result<String, Finding> {
     let (screen, root) = checked(source, contract).map_err(|e| finding(source, e))?;
     for token in root.all("NUM") {

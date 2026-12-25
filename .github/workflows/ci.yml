@@ -48,6 +48,12 @@ jobs:
         if: steps.changes.outputs.markdown != 'true'
         run: pnpm run check:ci
 
+      - name: Check the built CLI against the offline compiler
+        if: steps.changes.outputs.markdown != 'true'
+        run: |
+          cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline
+          node --test packages/cli/test/screen.e2e.mjs
+
       - name: Validate example screens and fixtures
         if: steps.changes.outputs.markdown != 'true'
         run: |

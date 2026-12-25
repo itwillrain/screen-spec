@@ -99,3 +99,37 @@ node crates/screen-model/examples/measure-array.mjs
 日付から期間内かを判定し、入力を0〜100の整数に補正するのはTypeScript側の呼び出し元の責務。週指定なしは項目の省略、編集時の解除は空文字で表す。標準101通り、週指定102通り（指定なしを含む）、期間内外2通りの計20,604通りで表示値と実効値を検査する。日付計算や任意の操作列はこの全数検査の範囲外。
 
 計測は上のRustの編集速度と同様に、4・800・8,000セルの末尾で0と空欄を交互に入力し、実効値を読む。TypeScriptでは正規化後の数値を渡す。どちらも初期化、全体反映、描画を含まない。
+
+## M34.2　画面の検査と操作の再生
+
+リポジトリ直下で実行する。CLIにはRustバイナリを同梱していない。同じリビジョンでビルドした実行ファイルを絶対パスで指定する。
+
+```sh
+cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline
+export SCREEN_SPEC_COMPILER="$PWD/crates/screen-model/target/debug/screen-check"
+pnpm run build:cli
+node packages/cli/dist/index.js validate examples/yabane/weekly.screen examples/yabane/exchange.screen
+node packages/cli/dist/index.js compile examples/yabane/weekly.screen
+node packages/cli/dist/index.js trace examples/yabane/exchange.screen crates/screen-model/examples/exchange.trace.json
+```
+
+`compile` は成功時に1画面のIRだけを標準出力に書く。`validate` は複数の .screen を個別に検査する。画面の診断は終了値1、引数やファイルの不備は2。YAMLは別の呼び出しで検査する。
+
+[3画面の例](../../docs/domain/action-grammar.md)の最初の画面を Cart.screen に保存すると、次のコマンドで検査できる。
+
+```sh
+node packages/cli/dist/index.js validate Cart.screen --contracts crates/screen-model/examples/contracts.tsv
+```
+
+[外部契約の例](examples/contracts.tsv)は試験用。各行に操作名、read または change、戻り値の型、引数の型を順番にタブで区切って記す。引数は0個以上。型名には配列の [] と省略可能な値の ? をこの順で付けられる。重複定義や未登録の呼出先はエラー。型名は外部の不透明な型も許す。実際のAPI応答の構造を保証するものではない。
+
+[再生例](examples/exchange.trace.json)は flow-v1 のイベント列。外部処理は行わず、reply と cancel の to で要求を出したステップ番号（1始まり）を指定する。各操作後に observe の受信値と probe の操作可否を返す。入力や要求の引数は出力しない。指定した受信値は出力するため、例には架空の値を使う。
+
+| ステップ | 状態 | received.count | available.apply |
+| --- | --- | --- | --- |
+| 1・3・5 | reading | キーなし（未観測） | false |
+| 2 | preview | 0 | false |
+| 4 | preview | 2 | true |
+| 6 | failed | キーなし（候補破棄） | false |
+
+取消後の応答など、定義済みの操作が拒否された場合は accepted が false になり、状態を保持して次のステップを処理する。不明な操作名や存在しない要求への参照は再生例の誤りとして終了値2を返す。

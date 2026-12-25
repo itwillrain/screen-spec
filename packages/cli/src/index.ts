@@ -1,23 +1,14 @@
 #!/usr/bin/env node
 import { resolve as resolvePath } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
-import {
-  analyzeProject,
-  diagnoseBranches,
-  calculateBranchCoverage,
-  parseYaml,
-  verifyOperationUnavailable,
-  type EvaluationScreen,
-  generateTestItems,
-  testItemsToCsv,
-  testItemsToMarkdown,
-  type ProjectScreen,
-  type ProjectTestData,
-} from "@screen-spec/core";
-import { validateDocument, resolveDocument } from "@screen-spec/core/node";
+import type { EvaluationScreen, ProjectScreen, ProjectTestData } from "@screen-spec/core";
+import { runScreen } from "./compile.js";
 
 function printUsage(): void {
   console.error(`Usage:
+  screen-spec compile <file.screen> [--contracts <api.tsv>]
+  screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
+  screen-spec trace <file.screen> <events.json>
   screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
   screen-spec diagnose <screen.yaml> <eventId> <domain.json>
@@ -58,6 +49,8 @@ function parseTestgenOptions(args: string[]): TestgenOptions | undefined {
 }
 
 async function runTestgen(args: string[]): Promise<number> {
+  const { generateTestItems, testItemsToCsv, testItemsToMarkdown } = await import("@screen-spec/core");
+  const { resolveDocument } = await import("@screen-spec/core/node");
   const options = parseTestgenOptions(args);
   if (!options?.screen) {
     printUsage();
@@ -96,6 +89,9 @@ async function runTestgen(args: string[]): Promise<number> {
 }
 
 async function runEvaluation(args: string[], command: "diagnose" | "verify" | "coverage"): Promise<number> {
+  const { diagnoseBranches, calculateBranchCoverage, parseYaml, verifyOperationUnavailable } =
+    await import("@screen-spec/core");
+  const { validateDocument, resolveDocument } = await import("@screen-spec/core/node");
   const [path, eventId, domainPath, ...fixturePaths] = args;
   if (
     (command === "coverage" ? args.length < 4 : args.length !== 3) ||
@@ -138,6 +134,8 @@ async function runEvaluation(args: string[], command: "diagnose" | "verify" | "c
 }
 
 async function runValidate(files: string[]): Promise<number> {
+  const { analyzeProject } = await import("@screen-spec/core");
+  const { validateDocument, resolveDocument } = await import("@screen-spec/core/node");
   if (files.length === 0) {
     printUsage();
     return 2;
@@ -193,7 +191,12 @@ async function runValidate(files: string[]): Promise<number> {
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
+    case "compile":
+    case "trace":
+      return runScreen(command, rest);
     case "validate":
+      if (rest.some((arg) => arg.endsWith(".screen") || arg === "--contracts"))
+        return runScreen(command, rest);
       return runValidate(rest);
     case "testgen":
       return runTestgen(rest);
@@ -213,4 +216,6 @@ async function main(): Promise<number> {
   }
 }
 
-main().then((code) => process.exit(code));
+main().then((code) => {
+  process.exitCode = code;
+});

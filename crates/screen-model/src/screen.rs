@@ -1,5 +1,7 @@
 //! Structural analysis and lowering for the screen handoff.
 mod check;
+mod contracts;
+pub use contracts::Contracts;
 mod ir;
 pub use check::Signature;
 pub use ir::compile_screen_ir;
@@ -240,18 +242,18 @@ pub fn analyze_with_contract(
         .map(|(screen, _)| screen)
         .map_err(|err| finding(s, err))
 }
-pub fn analyze_typed(
-    s: &str,
-    contract: impl Fn(&str) -> Option<Signature>,
-) -> std::result::Result<Screen<'_>, Finding> {
+pub fn analyze_typed<'s, 'a>(
+    s: &'s str,
+    contract: impl Fn(&str) -> Option<Signature<'a>>,
+) -> std::result::Result<Screen<'s>, Finding> {
     checked(s, contract)
         .map(|(screen, _)| screen)
         .map_err(|err| finding(s, err))
 }
-fn checked(
-    s: &str,
-    contract: impl Fn(&str) -> Option<Signature>,
-) -> Result<(Screen<'_>, Node<'_>)> {
+fn checked<'s, 'a>(
+    s: &'s str,
+    contract: impl Fn(&str) -> Option<Signature<'a>>,
+) -> Result<(Screen<'s>, Node<'s>)> {
     let mut signatures = HashMap::new();
     let (screen, root) = compile(s, |offset, path| {
         let sig = contract(path)?;

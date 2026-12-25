@@ -1,25 +1,11 @@
 //! Line-oriented result for comparing a single UTF-8 source on stdin.
-use screen_model::screen::{analyze_typed, Effect, Signature};
+use screen_model::screen::{analyze_typed, Contracts};
 use std::io::{self, Read};
 fn main() -> io::Result<()> {
     let mut source = String::new();
     io::stdin().read_to_string(&mut source)?;
-    let contract = |path: &str| {
-        let (effect, arguments, result): (Effect, &'static [&'static str], _) = match path {
-            "Store.createOrder" => (Effect::Change, &["string"], "Receipt"),
-            "Store.quote" => (Effect::Read, &["CartItem[]", "Coupon?"], "Quote"),
-            "Store.validateCoupon" => (Effect::Read, &["string"], "Coupon"),
-            "Store.stock" => (Effect::Read, &["string"], "int"),
-            "Lab.setPower" => (Effect::Change, &["bool"], "bool"),
-            "Lab.read" => (Effect::Read, &[], "Reading"),
-            _ => return None,
-        };
-        Some(Signature {
-            effect,
-            arguments,
-            result,
-        })
-    };
+    let contracts = Contracts::parse(include_str!("contracts.tsv")).unwrap();
+    let contract = |path: &str| contracts.get(path);
     if std::env::args().nth(1).as_deref() == Some("--ir") {
         let ir = screen_model::compile_ir(&source, contract).map_err(|e| {
             io::Error::new(

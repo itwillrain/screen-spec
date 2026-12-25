@@ -1,0 +1,12 @@
+{
+  "observe": ["count"],
+  "probe": { "apply": { "replace": false } },
+  "steps": [
+    { "input": "read", "data": { "csv": "empty" } },
+    { "reply": "success", "to": 1, "data": { "candidate": "a", "count": 0 } },
+    { "input": "read", "data": { "csv": "two" } },
+    { "reply": "success", "to": 3, "data": { "candidate": "b", "count": 2 } },
+    { "input": "read", "data": { "csv": "broken" } },
+    { "reply": "failure", "to": 5, "data": { "error": "invalid" } }
+  ]
+}

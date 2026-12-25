@@ -14,12 +14,32 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
-    if args[1..] == ["--array-ir"] || args[1..] == ["--ir"] {
+    if args[1..] == ["--array-ir"] || args.get(1).is_some_and(|arg| arg == "--ir") {
         let result = if args[1] == "--array-ir" {
             screen_model::compile_array_ir(&source)
         } else {
-            // No implicit external signatures in the standalone checker.
-            screen_model::compile_ir(&source, |_| None)
+            let input;
+            let contracts = match &args[2..] {
+                [] => screen_model::screen::Contracts::default(),
+                [flag, file] if flag == "--contracts" => {
+                    input = match std::fs::read_to_string(file) {
+                        Ok(text) => text,
+                        Err(err) => {
+                            eprintln!("{file}: {err}");
+                            return ExitCode::from(64);
+                        }
+                    };
+                    match screen_model::screen::Contracts::parse(&input) {
+                        Ok(table) => table,
+                        Err((line, reason)) => {
+                            eprintln!("{file}:{line}: {reason}");
+                            return ExitCode::from(64);
+                        }
+                    }
+                }
+                _ => return usage(),
+            };
+            screen_model::compile_ir(&source, |api| contracts.get(api))
         };
         return match result {
             Ok(ir) => {
@@ -139,6 +159,6 @@ fn query(source: &str, args: &[String]) -> ExitCode {
     })
 }
 fn usage() -> ExitCode {
-    eprintln!("usage: screen-check FILE [--ir | --array-ir | reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
+    eprintln!("usage: screen-check FILE [--ir [--contracts FILE] | --array-ir | reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
     ExitCode::from(64)
 }
