@@ -34,13 +34,11 @@ it("日程案の共有は承認済みだけを許可し、社内と社外の確�
     expect.soft(operation.evaluate(input), JSON.stringify(input)).toEqual(expected);
   }
   const report = diagnoseBranches(screen, "share", domain("all.json"));
-  expect
-    .soft(report)
-    .toMatchObject({
-      exhaustive: true,
-      evaluatedInputs: 6,
-      counts: { selected: 2, denied: 4, noMatch: 0, inconclusive: 0 },
-    });
+  expect.soft(report).toMatchObject({
+    exhaustive: true,
+    evaluatedInputs: 6,
+    counts: { selected: 2, denied: 4, noMatch: 0, inconclusive: 0 },
+  });
   expect.soft(verifyOperationUnavailable(screen, "share", domain("forbidden.json"))).toMatchObject({
     status: "verified",
     exhaustive: true,
