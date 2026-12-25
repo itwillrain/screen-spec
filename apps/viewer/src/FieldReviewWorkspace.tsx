@@ -1,7 +1,9 @@
+import { pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
   Fragment,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -35,7 +37,8 @@ function setQuery(values: Record<string, string | undefined>) {
   Object.entries(values).forEach(([key, value]) =>
     value ? url.searchParams.set(key, value) : url.searchParams.delete(key),
   );
-  window.history.replaceState(null, "", url);
+  if ("design" in values) window.history.replaceState(history.state, "", url);
+  else pushLocation(url);
 }
 
 function displayValue(value: unknown): string {
@@ -283,17 +286,30 @@ export function FieldReviewWorkspace({
   onOpenApi: (apiKey: string) => void;
   onNavigateField: (screenId: string, fieldId: string) => void;
 }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => restoredFilters()?.filter ?? "");
   const [hoveredDesignTarget, setHoveredDesignTarget] = useState<string>();
   const [tourFocusedTarget, setTourFocusedTarget] = useState<string>();
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [eventFilter, setEventFilter] = useState("all");
-  const [conditionFilter, setConditionFilter] = useState(false);
-  const [diagnosticFilter, setDiagnosticFilter] = useState(false);
+  const [typeFilter, setTypeFilter] = useState(() => restoredFilters()?.typeFilter ?? "all");
+  const [eventFilter, setEventFilter] = useState(() => restoredFilters()?.eventFilter ?? "all");
+  const [conditionFilter, setConditionFilter] = useState(() => restoredFilters()?.conditionFilter ?? false);
+  const [diagnosticFilter, setDiagnosticFilter] = useState(
+    () => restoredFilters()?.diagnosticFilter ?? false,
+  );
+  useLayoutEffect(
+    () => trackFilters({ filter, typeFilter, eventFilter, conditionFilter, diagnosticFilter }),
+    [filter, typeFilter, eventFilter, conditionFilter, diagnosticFilter],
+  );
   const [drawerWidth, setDrawerWidth] = useState(() => {
-    const saved = Number(localStorage.getItem(DRAWER_KEY)) || 512;
+    const saved = Number(localStorage.getItem(DRAWER_KEY)) || 360;
     return Math.min(Math.max(360, window.innerWidth - 64), Math.max(320, saved));
   });
+  useLayoutEffect(() => {
+    const page = document.getElementById("main-content");
+    page?.style.setProperty("--inspector-width", drawerWidth + "px");
+    return () => {
+      page?.style.removeProperty("--inspector-width");
+    };
+  }, [drawerWidth]);
   const initialField = queryValue("field");
   const [expandedInstances, setExpandedInstances] = useState<Set<string>>(
     () => new Set(screen.uiInstances.map((instance) => instance.key)),
@@ -311,7 +327,38 @@ export function FieldReviewWorkspace({
         ? [target]
         : [];
   });
+  useEffect(() => {
+    const restore = () => {
+      const previous = restoredFilters();
+      if (previous) {
+        setFilter(previous.filter);
+        setTypeFilter(previous.typeFilter);
+        setEventFilter(previous.eventFilter);
+        setConditionFilter(previous.conditionFilter);
+        setDiagnosticFilter(previous.diagnosticFilter);
+      }
+      const field = queryValue("field");
+      const instance = queryValue("instance");
+      const component = queryValue("component");
+      setSelectedKey(screen.fields.some((item) => item.key === field) ? field : undefined);
+      setSelectedInstanceKey(instance);
+      setSelectedInstanceFieldKey(queryValue("instanceField"));
+      setComponentTrail(
+        component && field
+          ? shortestComponentPath(screen, field, component)
+          : component && instance
+            ? [component]
+            : [],
+      );
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [screen]);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (detailHeading.current && window.matchMedia("(max-width: 1024px)").matches)
+      detailHeading.current.focus({ preventScroll: true });
+  }, []);
   const [panePercent, setPanePercent] = useState(() => Number(localStorage.getItem(PANE_KEY)) || 40);
   const [designCollapsed, setDesignCollapsed] = useState(() => {
     const saved = localStorage.getItem(COLLAPSED_KEY);
@@ -436,7 +483,7 @@ export function FieldReviewWorkspace({
     setSelectedInstanceKey(undefined);
     setSelectedKey(key);
     setComponentTrail([]);
-    setQuery({ field: key, instance: undefined, component: undefined });
+    setQuery({ field: key, instance: undefined, instanceField: undefined, component: undefined });
     if (focusDetail) requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const selectInstance = (key: string, fieldKey?: string, focusDetail = true) => {
@@ -475,6 +522,14 @@ export function FieldReviewWorkspace({
     );
   };
   const closeDetail = () => {
+    if (selectedDesignTarget) {
+      const row = document.querySelector<HTMLElement>(
+        `[data-screen-element="${CSS.escape(selectedDesignTarget)}"]`,
+      );
+      requestAnimationFrame(() =>
+        (row ?? document.getElementById("main-content"))?.focus({ preventScroll: true }),
+      );
+    }
     setSelectedInstanceKey(undefined);
     setSelectedInstanceFieldKey(undefined);
     setSelectedKey(undefined);
@@ -487,11 +542,9 @@ export function FieldReviewWorkspace({
     requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const backDetail = () => {
-    setComponentTrail((trail) => {
-      const next = trail.slice(0, -1);
-      setQuery({ component: next.at(-1) });
-      return next;
-    });
+    const next = componentTrail.slice(0, -1);
+    setComponentTrail(next);
+    setQuery({ component: next.at(-1) });
     requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const navigateDetail = (offset: number) => {
@@ -514,6 +567,7 @@ export function FieldReviewWorkspace({
     key: string,
     fieldKey?: string,
   ) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       kind === "field" ? selectField(key) : selectInstance(key, fieldKey);
@@ -521,12 +575,13 @@ export function FieldReviewWorkspace({
   };
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && componentTrail.length) backDetail();
       else if (event.key === "Escape" && (selectedKey || selectedInstanceKey)) closeDetail();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedKey, selectedInstanceKey, componentTrail]);
+  });
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
