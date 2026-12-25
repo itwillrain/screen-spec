@@ -69,9 +69,9 @@ screen:
       trigger: readSucceeded
       from: reading
       to: preview
+      # 0件でも読込成功。反映可否は候補件数によって異なる。
       expects:
-        fields:
-          applyButton: { enabled: true }
+        state: preview
     readFailed:
       trigger: readFailed
       from: reading
