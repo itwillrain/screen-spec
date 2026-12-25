@@ -7,7 +7,7 @@
     },
     "apps/docs": { "entry": ["blume.config.ts"] },
     "apps/viewer": {
-      "entry": ["src/main.tsx", "examples/measure-exchange.ts", "examples/browser.mjs", "scripts/*.node-test.mjs", "e2e/*.e2e.ts"]
+      "entry": ["src/main.tsx", "examples/measure-exchange.ts", "examples/browser.mjs", "examples/dsl-review/review.tsx", "scripts/*.node-test.mjs", "e2e/*.e2e.ts"]
     },
     "packages/core": { "entry": ["src/index.ts", "src/node.ts", "src/runtime.ts"] },
     "packages/vscode": {},

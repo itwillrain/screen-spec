@@ -6,6 +6,7 @@
   "description": "screen-spec 画面詳細設計書ビューア（クライアントサイド・Swagger UI 型）",
   "scripts": {
     "copy-specs": "node scripts/copy-specs.mjs",
+    "review:dsl": "tsc -p examples/dsl-review/tsconfig.json && node examples/dsl-review/run.mjs",
     "dev": "pnpm run copy-specs && vite",
     "build": "pnpm run copy-specs && vite build",
     "preview": "vite preview",
