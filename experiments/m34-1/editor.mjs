@@ -236,6 +236,7 @@ function edit(doc, op) {
       throw Error("readonly");
     if (
       typeof op.value !== "string" ||
+      !op.value.isWellFormed() ||
       [...op.value].some((c) => c.charCodeAt(0) < 32 && !["\n", "\t"].includes(c))
     )
       throw Error("invalid label");
@@ -262,6 +263,21 @@ function edit(doc, op) {
     return { start, end, insert: source.slice(b, end) + "\n" + source.slice(start, a) };
   }
   throw Error("readonly");
+}
+// Only a validated STR token changes. Rebuild offsets without mutating the
+// current tree: a preview may be cancelled, or compete with another preview.
+function relabel(root, { start, end, insert }) {
+  const delta = insert.length - (end - start);
+  function copy(n) {
+    if (n.end <= start) return n;
+    return {
+      kind: n.kind,
+      text: n.offset === start ? insert : n.text,
+      offset: n.offset >= end ? n.offset + delta : n.offset,
+      children: n.children.map(copy),
+    };
+  }
+  return copy(root);
 }
 export function editor(source, parse, check) {
   const analyze = (s) => inspect(s, parse, check);
@@ -295,7 +311,12 @@ export function editor(source, parse, check) {
     preview(op) {
       const patch = edit(doc, op);
       const { start, end, insert } = patch;
-      const after = analyze(doc.source.slice(0, start) + insert + doc.source.slice(end));
+      const updated = doc.source.slice(0, start) + insert + doc.source.slice(end);
+
+      const after =
+        op.kind === "label" && !doc.diagnostics.length
+          ? inspect(updated, () => relabel(doc.root, patch), check)
+          : analyze(updated);
       const broken = (d) => d.diagnostics.map((x) => [x.code, d.source.slice(x.start, x.end), x.line]);
       if (!after.root || JSON.stringify(broken(doc)) !== JSON.stringify(broken(after)))
         throw Error("unsafe change");
