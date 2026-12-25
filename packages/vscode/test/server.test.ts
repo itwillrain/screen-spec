@@ -52,7 +52,8 @@ it.each(["vim-lsp", "standard"])(
       expect(init.capabilities.definitionProvider).toBe(true);
       const uri = new URL("Shop.screen", root).href;
       const prefix = 'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> ';
-      const text = prefix + "checkout action checkout: ready -> done }";
+      const text =
+        prefix + "checkout draft { agreed bool = false } action checkout: ready -> done require agreed }";
       const column = (value: string) => (name === "vim-lsp" ? Array.from(value).length : value.length);
       const dslPos = { textDocument: { uri }, position: { line: 0, character: column(prefix) } };
       await client.sendNotification(DidOpenTextDocumentNotification.type, {
@@ -63,6 +64,19 @@ it.each(["vim-lsp", "standard"])(
         uri,
         range: { start: { line: 0, character: column(text.slice(0, text.lastIndexOf("checkout"))) } },
       });
+      for (const key of ["done", "ready", "agreed"]) {
+        const at = {
+          textDocument: { uri },
+          position: { line: 0, character: column(text.slice(0, text.lastIndexOf(key))) },
+        };
+        const result = await client.sendRequest(CompletionRequest.type, at);
+        if (key !== "agreed") expect(result).toMatchObject([{ label: "ready" }, { label: "done" }]);
+        else expect(result).toContainEqual(expect.objectContaining({ label: key }));
+        expect(await client.sendRequest(DefinitionRequest.type, at)).toMatchObject({
+          uri,
+          range: { start: { line: 0, character: column(text.slice(0, text.indexOf(key))) } },
+        });
+      }
       await client.sendNotification(DidChangeTextDocumentNotification.type, {
         textDocument: { uri, version: 2 },
         contentChanges: [{ text: text.replace("checkout", "checout") }],

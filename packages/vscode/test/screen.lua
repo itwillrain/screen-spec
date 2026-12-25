@@ -6,7 +6,9 @@ local function smoke()
     'screen Shop "店" {',
     '  state { initial ready, done }',
     '  button next "🛒購入" -> checout',
-    '  action checkout: ready -> done',
+    '  action checkout: ready -> done require canBuy',
+    '  draft { agreed bool = false }',
+    '  rules { canBuy = agreed }',
     '}',
   })
   local id = assert(vim.lsp.start({
@@ -33,6 +35,12 @@ local function smoke()
   vim.fn.search("checkout", "wc")
   local loc = request("definition")
   assert(loc.uri == vim.uri_from_bufnr(0) and loc.range.start.line == 3 and loc.range.start.character == 9)
+  for _, ref in ipairs({{"done", 1}, {"canBuy", 5}, {"agreed", 4}}) do
+    vim.fn.cursor(4, 1)
+    assert(vim.fn.search(ref[1] == "agreed" and [[= \zsagreed]] or ref[1], "W") > 0)
+    assert(vim.tbl_contains(vim.tbl_map(function(item) return item.label end, request("completion")), ref[1]))
+    assert(request("definition").range.start.line == ref[2], ref[1])
+  end
   client:stop()
   print("Screen Spec DSL OK")
 end

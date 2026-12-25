@@ -77,9 +77,15 @@ connection.onCompletion(async ({ textDocument: { uri }, position }) => {
     const version = doc.version;
     const model = await dsl.source(doc);
     if (doc.version !== version || documents.get(uri) !== doc) return [];
-    return model
-      .completions(offsetAt(doc, position))
-      .map((label) => ({ label, kind: CompletionItemKind.Function }));
+    return model.suggestions(offsetAt(doc, position)).map(({ name, kind }) => ({
+      label: name,
+      kind:
+        kind === "action"
+          ? CompletionItemKind.Function
+          : kind === "state"
+            ? CompletionItemKind.EnumMember
+            : CompletionItemKind.Variable,
+    }));
   }
   if (!doc || !screen(uri)) return [];
   return parse(doc)

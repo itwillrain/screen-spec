@@ -120,7 +120,7 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
   const doc = document("yabane/weekly.screen.yaml");
   doc.uri.fsPath += ".screen";
   doc.text =
-    'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> checout action checkout: ready -> done }';
+    'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> checout draft { agreed bool = false } action checkout: ready -> done require agreed }';
   host.documents.splice(0, host.documents.length, doc);
   const subscriptions: ExtensionContext["subscriptions"] = [];
   activate({ subscriptions, extensionPath: dir } as ExtensionContext);
@@ -146,6 +146,13 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
     expect(await go.provideDefinition(doc, offset)).toMatchObject({
       position: doc.text.lastIndexOf("checkout"),
     });
+    for (const name of ["done", "agreed"]) {
+      const pos = doc.text.lastIndexOf(name);
+      expect(await complete.provideCompletionItems(doc, pos)).toContainEqual(
+        expect.objectContaining({ label: name }),
+      );
+      expect(await go.provideDefinition(doc, pos)).toMatchObject({ position: doc.text.indexOf(name) });
+    }
     await vi.waitFor(() => expect(host.report).toHaveBeenLastCalledWith(doc.uri, []));
   } finally {
     for (const item of subscriptions) item?.dispose?.();
