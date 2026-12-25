@@ -10,8 +10,9 @@ function keys(data: Data, allowed: string[]) {
 }
 
 /** Replay explicit host events without I/O. Request references are one-based step numbers. */
-export function trace(ir: FlowIr, input: unknown) {
-  if (ir.format !== "flow-v1") throw new Error("trace requires flow-v1");
+export function trace(ir: FlowIr | { format: "array-v1" }, input: unknown) {
+  if (ir.format === "array-v1") return traceArray(ir, record(input));
+  if (ir.format !== "flow-v1") throw new Error("trace requires flow-v1 or array-v1");
   const rt = createCompiledRuntime(ir);
   const plan = record(input);
   keys(plan, ["steps", "observe", "probe"]);
@@ -58,6 +59,49 @@ export function trace(ir: FlowIr, input: unknown) {
       request: outcome ? outcome.name : null,
       received: Object.fromEntries(names.map((key) => [key, rt.received(key)])),
       available: Object.fromEntries(probes.map(([key, payload]) => [key, rt.available(key, payload)])),
+    };
+  });
+}
+
+// Keys select the observed row. Application commits all drafts together.
+function traceArray(ir: { format: "array-v1" }, plan: Data) {
+  keys(plan, ["initial", "observe", "steps"]);
+  const { initial, observe, steps } = plan;
+  if (!Array.isArray(initial) || !Array.isArray(observe) || !Array.isArray(steps) || !steps.length)
+    throw new Error("Expected initial rows, observed fields and a nonempty step list");
+  const rt = createCompiledRuntime(ir, initial.map(record));
+  const names = observe.map((name: unknown) => {
+    if (typeof name !== "string") throw new Error("Expected a field name");
+    return name;
+  });
+  return steps.map((raw: unknown, i) => {
+    const step = record(raw);
+    const k = step.key;
+    if (!Array.isArray(k) || k.length !== 2 || !k.every((x) => typeof x === "string"))
+      throw new Error("Invalid key at step " + (i + 1));
+    const key: [string, string] = [k[0], k[1]];
+    let accepted = true;
+    if (Object.hasOwn(step, "edit")) {
+      keys(step, ["key", "edit"]);
+      if (step.edit !== "" && typeof step.edit !== "number")
+        throw new Error("Expected a number or empty edit");
+      accepted = rt.edit(key, step.edit);
+    } else if (Object.hasOwn(step, "set")) {
+      keys(step, ["key", "set", "value"]);
+      if (typeof step.set !== "string" || (typeof step.value !== "boolean" && typeof step.value !== "number"))
+        throw new Error("Expected an input field and value");
+      rt.setField(key, step.set, step.value);
+    } else if (Object.hasOwn(step, "apply")) {
+      keys(step, ["key", "apply"]);
+      if (typeof step.apply !== "boolean") throw new Error("Expected an application result");
+      rt.apply(step.apply);
+    } else keys(step, ["key"]);
+    return {
+      step: i + 1,
+      accepted,
+      editable: rt.editable(key),
+      applied: rt.applied(key) ?? null,
+      values: Object.fromEntries(names.map((name) => [name, rt.get(key, name)])),
     };
   });
 }

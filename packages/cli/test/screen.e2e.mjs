@@ -159,3 +159,127 @@ test("stale CSV failures cannot interrupt a refresh or discard its preview", (t)
     ],
   );
 });
+
+async function casesFor(name) {
+  const { parseYaml } = await import("@screen-spec/core");
+  return parseYaml(readFileSync("examples/yabane/" + name + ".fixtures.yaml", "utf8")).testData.fixtures;
+}
+
+test("weekly DSL replays all fixture cells, keyed edits and application results", async (t) => {
+  const save = fixture(t);
+  const cases = await casesFor("weekly");
+  const week = "2026-12-14";
+  const initial = cases
+    .map(({ id, given: { member: m } }) => ({
+      member: id,
+      week,
+      standard: m.rate,
+      inPeriod: (!m.from || m.from <= week) && (!m.through || week <= m.through),
+      override: m.weeks[week],
+    }))
+    .reverse();
+  const cell = (id, change = {}) => ({ key: [id, week], ...change });
+  const steps = [
+    ...cases.map(({ id }) => cell(id)),
+    cell("beforeStart", { edit: 25 }),
+    cell("beforeStart", { set: "inPeriod", value: true }),
+    cell("inherited", { edit: 0 }),
+    cell("inherited", { apply: false }),
+    cell("inherited", { apply: true }),
+    cell("inherited", { edit: "" }),
+    cell("overridden"),
+  ];
+  const plan = { initial, observe: ["display", "effective"], steps };
+  const rows = JSON.parse(cli(["trace", weekly, save("cells.json", JSON.stringify(plan))]).stdout);
+  assert.deepEqual(
+    rows.slice(0, 5).map((r) => r.values.display ?? ""),
+    cases.map((c) => c.expected.fields.weeklyRate),
+  );
+  assert.deepEqual(
+    rows.slice(0, 5).map((r) => [r.editable, r.values.effective]),
+    [
+      [true, 80],
+      [true, 0],
+      [true, 50],
+      [false, 0],
+      [false, 0],
+    ],
+  );
+  assert.deepEqual(
+    rows.slice(5).map((r) => [r.accepted, r.values.display, r.values.effective, r.applied]),
+    [
+      [false, 0, 0, 50],
+      [true, 50, 50, 50],
+      [true, 0, 0, null],
+      [true, 0, 0, null],
+      [true, 0, 0, 0],
+      [true, undefined, 80, 0],
+      [true, 50, 50, 50],
+    ],
+  );
+  for (const step of [
+    cell("missing"),
+    cell("inherited", { edit: 0, apply: true }),
+    cell("inherited", { apply: "true" }),
+    cell("inherited", { edit: 101 }),
+  ]) {
+    cli(["trace", weekly, save("bad.json", JSON.stringify({ ...plan, steps: [steps[0], step] }))], 2);
+  }
+});
+
+test("CSV DSL forwards the selected append or replace mode and the current candidate", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = JSON.parse(cli(["compile", exchange]).stdout);
+  const cases = await casesFor("exchange");
+  assert.deepEqual(
+    cases.map((c) => c.expected.fields.replace),
+    [false, true],
+  );
+  for (const { id, given, expected } of cases) {
+    const rt = createCompiledRuntime(ir);
+    const read = rt.input("read", { csv: given.csv });
+    assert.equal(rt.received("count"), undefined);
+    assert.equal(rt.reply(read.id, "success", { candidate: id, count: given.candidateTasks.length }), null);
+    assert.equal(rt.received("count"), expected.fields.candidateTaskCount);
+    const args = { replace: given.observed.replace };
+    assert.equal(rt.available("apply", args), true);
+    assert.deepEqual(rt.input("apply", args), {
+      name: "updatePlan",
+      id: null,
+      args: { candidate: id, replace: expected.fields.replace },
+    });
+    assert.equal(rt.snapshot().state, "applied");
+    assert.equal(rt.input("apply", args), false);
+  }
+});
+
+test("CSV DSL discards the old candidate and never treats missing count as zero", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const rt = createCompiledRuntime(JSON.parse(cli(["compile", exchange]).stdout));
+  const read = () => rt.input("read", { csv: "x" }).id;
+  const check = (count, candidate, enabled) => {
+    assert.equal(rt.received("count"), count);
+    assert.equal(rt.received("candidate"), candidate);
+    assert.equal(rt.snapshot().data.candidate, candidate ?? null);
+    for (const replace of [false, true]) {
+      assert.equal(rt.available("apply", { replace }), enabled);
+      if (!enabled) assert.equal(rt.input("apply", { replace }), false);
+    }
+  };
+  check(undefined, undefined, false);
+  rt.reply(read(), "success", { candidate: "old", count: 2 });
+  check(2, "old", true);
+  const retry = read();
+  check(undefined, undefined, false);
+  assert.equal(rt.reply(retry, "success", { candidate: "incomplete" }), false);
+  check(undefined, undefined, false);
+  assert.equal(rt.reply(retry, "failure", { error: "invalid" }), null);
+  assert.equal(rt.snapshot().state, "failed");
+  check(undefined, undefined, false);
+  rt.reply(read(), "success", { candidate: "empty", count: 0 });
+  check(0, "empty", false);
+  const pending = read();
+  assert.equal(rt.cancel(pending, "cancelRead"), null);
+  assert.equal(rt.reply(pending, "success", { candidate: "late", count: 3 }), false);
+  check(undefined, undefined, false);
+});
