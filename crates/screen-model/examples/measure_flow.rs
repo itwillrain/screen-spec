@@ -12,25 +12,51 @@ fn main() {
         Message::input("read", [("csv", Text("next".into()))]),
         Message::outcome("failure", 2, [("error", Text("invalid".into()))]),
     ];
+    let csv = median_ns(|| {
+        let mut session = machine.start();
+        let mut requests = 0;
+        for message in &sequence {
+            if black_box(session.dispatch(message)).unwrap().is_some() {
+                requests += 1;
+            }
+        }
+        assert_eq!(requests, 2);
+        assert_eq!(session.snapshot().state, "failed");
+        assert_eq!(session.snapshot().values["candidate"], Null);
+    });
+    println!("csv_four_steps_ns={csv}");
+
+    let users = Machine::compile(include_str!("users.screen")).unwrap();
+    let actions = [
+        Message::input("search", [("filter", Text("active".into()))]),
+        Message::input("open", [("userId", Text("42".into())), ("draft", Text("Ada".into()))]),
+        Message::input("review", []),
+        Message::input("save", []),
+        Message::outcome("saved", 1, []),
+    ];
+    let navigation = median_ns(|| {
+        let mut session = users.start();
+        for message in &actions {
+            let _ = black_box(session.dispatch(message)).unwrap();
+            black_box(session.destination().unwrap());
+        }
+        assert_eq!(session.snapshot().state, "list");
+        assert_eq!(session.snapshot().values["draft"], Null);
+    });
+    println!("navigation_five_steps_ns={navigation}");
+}
+
+fn median_ns(mut run: impl FnMut()) -> u128 {
     let mut samples = Vec::new();
     for batch in 0..10 {
         let start = Instant::now();
         for _ in 0..10000 {
-            let mut session = machine.start();
-            let mut requests = 0;
-            for message in &sequence {
-                if black_box(session.dispatch(message)).unwrap().is_some() {
-                    requests += 1;
-                }
-            }
-            assert_eq!(requests, 2);
-            assert_eq!(session.snapshot().state, "failed");
-            assert_eq!(session.snapshot().values["candidate"], Null);
+            run();
         }
         if batch > 0 {
             samples.push(start.elapsed().as_nanos() / 10000);
         }
     }
     samples.sort_unstable();
-    println!("csv_four_steps_ns={}", samples[4]);
+    samples[4]
 }

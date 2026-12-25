@@ -60,3 +60,5 @@ cargo build --release --locked --offline
 - 保存要求を出した時点では確認画面に留まる。M22の要求IDが一致する saved を受けて一覧に戻る。モーダルは明示的な状態として扱い、履歴スタックやURL、描画、実際の保存処理はホストが担う。
 
 再現コマンドは `cargo test --locked --offline --test navigation`。例の更新時にも専用CIで検査する。
+
+計測は `cargo run --release --locked --offline --example measure_flow`。navigation_five_steps_ns は初期化、検索、編集開始、確認、保存要求、成功と各操作後の表示先取得を含む。1万組の準備後、1万組ずつ9回の1組あたりの中央値を表示する。I/Oや描画は含まない。

@@ -1,4 +1,6 @@
-use screen_model::flow::Machine;
+use screen_model::flow::{
+    Expected, Machine, Message, Rejection, Request, Scalar, Scalar::*, Snapshot, Surface,
+};
 
 #[test]
 fn missing_edit_parameter_points_to_the_transition() {
@@ -11,8 +13,6 @@ input open from list -> edit
     let err = Machine::compile(source).err().expect("missing userId");
     assert_eq!((err.code, err.line, err.detail.as_str()), ("missing-parameter", 5, "userId"));
 }
-
-use screen_model::flow::{Expected, Message, Rejection, Request, Scalar, Scalar::*, Snapshot, Surface};
 
 const USERS: &str = include_str!("../examples/users.screen");
 
@@ -54,15 +54,17 @@ fn only_saved_clears_the_draft_and_returns_to_filtered_list() {
     session.dispatch(&Message::input("search", [("filter", text("active"))])).unwrap();
     session.dispatch(&open()).unwrap();
     let edit = session.destination().unwrap();
+    assert_eq!(edit.name, "edit");
     assert_eq!(edit.surface, Surface::Page);
     assert_eq!(edit.parameters, [("userId".into(), text("42"))].into());
     for (id, outcome) in [(1, "failed"), (2, "saved")] {
         session.dispatch(&input("review")).unwrap();
         let modal = session.destination().unwrap();
+        assert_eq!(modal.name, "confirm");
         assert_eq!(modal.surface, Surface::Modal);
         assert_eq!(modal.parameters, [("userId".into(), text("42")), ("draft".into(), text("Ada"))].into());
         let request = session.dispatch(&input("save")).unwrap().unwrap();
-        assert_eq!(request, Request { id: Some(id), name: "saveUser".into(), arguments: modal.parameters });
+        assert_eq!(request, Request { id: Some(id), name: "saveUser".into(), arguments: [("userId".into(), text("42")), ("draft".into(), text("Ada"))].into() });
         assert_eq!(session.dispatch(&input("dismiss")), Err(Rejection::Denied));
         session.dispatch(&Message::outcome(outcome, id, [])).unwrap();
         if id == 1 {
