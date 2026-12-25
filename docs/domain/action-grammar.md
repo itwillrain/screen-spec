@@ -1,14 +1,20 @@
 # 操作と応答をひとまとまりで読む
 
-[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の第3案。[前案](cart-syntax.md)で残った `call reject` の読みづらさを解消し、ECと室内機器の例に共通する文法を定義する。ここでの文法は比較用。現行のRust・CLI・Viewerには未採用。
+[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の第4案。[前案](cart-syntax.md)で残った `call reject` の読みづらさを解消し、ECと室内機器の例に共通する文法を定義する。ここでの文法は比較用。現行のRust・CLI・Viewerには未採用。
 
-## 非同期処理で決めること
+## 採用した非同期処理の規則
+
+- [#129](https://github.com/itwillrain/screen-spec/issues/129)　call の先頭に concurrency latest または concurrency reject を1つ書く。
+- [#130](https://github.com/itwillrain/screen-spec/issues/130)　変更系の成否不明は unknown に分ける。再送前に外部の状態を照合する。
+- [#131](https://github.com/itwillrain/screen-spec/issues/131)　同時実行の範囲は画面インスタンスと操作IDで決まる。対象別に分ける場合だけ key を加える。以下の具体的な引数表記は試案。
+
+[設計検証の再現手順](action-experiments.md)では構文の受理と実行時の判定を分けて確認できる。
 
 | 書き方 | 読み取れること | 判断 |
 | --- | --- | --- |
 | `call reject Store.createOrder(quote.id)` | 冒頭に制御語が2つ並ぶ | 注文を拒否する命令に見える |
 | `call Store.createOrder(quote.id) once` | 一度だけ、という印象を与える | 処理中の再要求だけを拒否する意味とずれる |
-| `call Store.createOrder(quote.id) { … }` | 呼び出し先が先に分かり、競合規則と応答が同じ範囲に入る | この案で試す。1段深くなる代わりに応答の所属が明確になる |
+| `call Store.createOrder(quote.id) { … }` | 呼び出し先が先に分かり、競合規則と応答が同じ範囲に入る | 採用。1段深くなる代わりに応答の所属が明確になる |
 
 `concurrency` と `unknown` を文脈依存の語に加える。前者は同じ操作が重なったときの扱い、後者は外部で処理が成立したか確定できない結果を表す。全域で名前に使えない語は true、false、null の3つを維持する。
 
@@ -159,12 +165,51 @@ screen Room "室内の状態" {
 
 checking で再取得に失敗した場合、failure に遷移先がないので checking に留まる。読取成功時に表示するのは観測した状態であり、先の指示が成功したという履歴の証明には使わない。
 
+## 商品別の在庫照会
+
+同じ一覧にある数量変更と在庫照会で競合の範囲が異なる。数量を変えると送料を含むカート全体の見積が古くなる。一方、椅子の在庫を調べても机の在庫照会は有効なままにする。
+
+| 目的 | call の指定 | 椅子A → 机B → 椅子A と連続操作した場合 |
+| --- | --- | --- |
+| カートの再計算 | concurrency latest | 最後の要求だけが有効 |
+| 各商品の在庫照会 | concurrency latest key item.id | 最初のAだけ失効。Bと最後のAが有効 |
+| 商品ごとの重複防止 | concurrency reject key item.id | 最初のAが処理中なら最後のAを拒否。Bは受理 |
+
+いずれも途中で応答が返らない場合。GUIでは「画面内でこの操作を共有」「商品ごとに分ける」の選択と、後者のキーを表示する。repeat の key は描画時の行識別に使い、通信の競合規則に暗黙には引き継がない。
+
+```screen
+screen Stock "在庫照会" {
+  model Product { id string stock int? }
+  data { items Product[] }
+  state { initial ready }
+
+  repeat item in items key item.id {
+    label count "在庫" = item.stock
+    button refresh "在庫を更新" -> refreshStock(item)
+  }
+
+  action refreshStock(item: Product): ready {
+    call Store.stock(item.id) {
+      concurrency latest key item.id
+      success { item.stock = result }
+      failure { show "在庫を取得できませんでした" }
+    }
+  }
+}
+```
+
+### キーの寿命と書き戻し
+
+- 操作の引数は呼び出し時に束縛する。キーはその時点で取得する。今回の例では一意で空でない文字列の item.id を使う。未観測、重複、変更可能な在庫数、表示位置をキーに使わない。無効な要求は既存の要求を失効させない。
+- 行への更新は、開始時の配列位置を使わず、同じキーで生存している行を参照する。並べ替えでは保つ。削除時にその行に属する要求を失効させる。削除を観測した後で同じIDを再追加しても、以前の要求は復活しない。
+- 画面破棄時は全要求を失効させ、再生成された画面に古い応答を反映しない。変更系では画面の失効と外部処理の取消を区別する。複数のキーから同時に画面全体の状態を遷移させる規則は今回の例に含めない。
+
 ## 一つの記号に期待すること
 
 | 記号 | 位置と意味 |
 | --- | --- |
-| `:` | 操作名の直後に開始状態を列挙する。カンマは複数の開始状態のいずれかを表す |
-| `->` | 項目のイベントから操作へ、操作・応答から状態へ。右辺は常に名前1つ |
+| `:` | 引数名と型を区切る。操作名または引数リストの後に開始状態を列挙する。カンマは複数の開始状態のいずれかを表す |
+| `->` | 項目のイベントから操作へ、操作・応答から状態へ。操作には引数を渡せる。状態は名前1つ |
 | `=` | 宣言では初期値・導出値・表示値、効果ブロックでは値の更新。比較は `==` |
 | `{}` | 宣言の範囲と、同時に確定する効果の範囲。call の中では同じ要求に属する応答節 |
 | `?` / `[]` | 任意値と配列。T[]? は配列自体が null を取り得る |
@@ -176,7 +221,7 @@ checking で再取得に失敗した場合、failure に遷移先がないので
 
 ## 構文規則
 
-この2画面で使う範囲を記述したEBNFの簡略表記。1行1規則、引用符内は終端記号。後置の ? は省略可、* は0回以上、+ は1回以上。ID、STR、NUM は識別子、文字列、整数。外部APIの定義、画面間遷移、検証用の言語は別の契約として扱う。
+この3画面で使う範囲を記述したEBNFの簡略表記。1行1規則、引用符内は終端記号。後置の ? は省略可、* は0回以上、+ は1回以上。ID、STR、NUM は識別子、文字列、整数。外部APIの定義、画面間遷移、検証用の言語は別の契約として扱う。
 
 ```ebnf
 screen = "screen" ID STR "{" member* "}"
@@ -203,21 +248,29 @@ visible = "when" expr
 input = widget ID STR "bind" path visible? options?
 widget = "number" | "text" | "checkbox"
 options = "{" option+ "}"
-option = "range" interval | "change" "->" ID | "enter" "->" ID
-button = "button" ID STR "->" ID visible?
+option = "range" interval | "change" "->" invoke | "enter" "->" invoke
+button = "button" ID STR "->" invoke visible?
+invoke = ID actual?
+actual = "(" args ")"
 display = "money" ID STR "=" expr visible?
 label = "label" ID STR value? visible?
 value = "=" expr
-action = "action" ID ":" sources transition guard? | "action" ID ":" sources guard? body
+action = header transition guard? | header guard? body
+header = "action" ID parameters? ":" sources
+parameters = "(" param moreParam* ")"
+param = ID ":" type
+moreParam = "," param
 sources = ID moreSource*
 moreSource = "," ID
 transition = "->" ID
 guard = "require" expr
 body = effects | "{" effect* call "}"
 effects = "{" effect+ "}"
-effect = path "=" expr | "run" ID | "show" STR
+effect = path "=" expr | "run" invoke | "show" STR
 call = "call" path "(" args? ")" "{" policy pending? success special* fallback unknown? "}"
-policy = "concurrency" "latest" | "concurrency" "reject"
+policy = "concurrency" mode scope?
+mode = "latest" | "reject"
+scope = "key" path
 pending = "pending" transition
 success = "success" outcome
 special = "failure" ID outcome
@@ -249,12 +302,16 @@ literal = NUM | STR | "true" | "false" | "null"
 - 画面に状態の宣言と初期状態を各1件置く。状態・操作・項目・型の参照、同じ範囲の重複、導出値の循環を検査する。繰り返しのキーは空や重複を許さない。実データが必要な判定は読込時にも行う。
 - bind と代入の対象は書き込み可能な値だけ。型を照合し、nullable な値の参照には存在の根拠を求める。priced の定義や canBuy の条件から確認する。入力の range 違反時は値を変えず変更イベントも発行しない。
 - GUIは単純な条件だけを編集可能にしてよい。未対応の式は保持する。編集時はIDと版を照合し、無関係な空白やコメントは変更しない。整形を明示した場合だけ半角空白2個で字下げする。応答の並びは文法順。名前や宣言の並べ替えは行わない。
-- call は操作につき最大1件。外部契約で読取か変更かを指定する。変更には reject と unknown を必須にする。読取で結果を取得できない場合は failure とし、unknown 節は使用しない。同じエラーコードの重複を拒否する。run の即時呼び出しが循環する場合は経路を示す。
+- call は操作につき最大1件。外部契約で読取か変更かを指定する。未分類の呼び出しは診断して止める。HTTPメソッドや操作名から推測しない。変更には reject と unknown を必須にする。読取で結果を取得できない場合は failure とし、unknown 節は使用しない。同じエラーコードの重複を拒否する。run の即時呼び出しが循環する場合は経路を示す。
+
+### 結果の照合
+
+ホストは変更要求の送信前に、後から結果を照会できる識別子を確保する。画面内の要求IDとは用途が異なる。成否不明で元の要求を閉じた後の遅延成功は画面に直接適用せず、結果照会で確定する。再読込時も未確定の注文があればホストが先に照合する。識別子や照会手段がなければ再送を許可せず、履歴やサポートへの確認を案内する。注文の外部照合、保存先、画面の復元はホスト側の責務で、この試作では未実装。
 
 ## 実行時に守る順序
 
-1. 開始状態、実行中の競合、require、引数を確認する。reject は処理中の同じ操作を拒否する。失敗した操作は代入も要求の失効も残さない。
-2. latest は同じ画面インスタンス・同じ操作で受理した最新の要求だけを有効とする。現在の例はカート全体で1件。商品単位の並列要求には別の設計が必要。処理の中断は前提にしない。
+1. 開始状態、実行中の競合、require、引数を確認する。reject は同じ競合範囲で処理中の操作を拒否する。失敗した操作は代入も要求の失効も残さない。
+2. latest は同じ画面インスタンス・操作ID・指定したキーで受理した最新の要求だけを有効とする。キーを省略した場合は同じ画面インスタンス・操作IDで1件。処理の中断は前提にしない。
 3. 呼出し前の代入、処理中フラグ、pending の遷移をまとめて確定し、ホストへ要求を渡す。操作名.pending は処理中の真偽値、操作名.failed は直近の確定失敗を示し、次の受理時に解除する。
 4. 画面インスタンスと要求IDが一致する未完了の応答だけを受理する。成功、確定失敗、成否不明を外部契約で区別する。コード別の failure を先に選び、該当しない確定失敗だけ既定の failure に渡す。変更要求のタイムアウトを確定失敗と推定しない。
 5. 応答の遷移先で効果を記述順に適用し、run の開始処理を含めて一度に公開する。クーポン適用後、古い金額で確認に進める瞬間を作らない。遷移を省略した場合は応答直前の状態を保つ。
@@ -271,7 +328,7 @@ literal = NUM | STR | "true" | "false" | "null"
 | 電源操作の成否不明、再読取失敗、再読取成功 | checking を維持した後、最新の観測値で ready に復帰 |
 
 <details>
-<summary>2画面と誤記の構文チェックを再現する（Node.js、追加依存なし）</summary>
+<summary>3画面と誤記の構文チェックを再現する（Node.js、追加依存なし）</summary>
 
 リポジトリのルートから実行する。この文書に固定された文法と小さな例だけを対象に、終端まで読み取れるかを確認する。構文木の一意性、型、参照、非同期の動作や性能は検査しない。本番のパーサーには使用しない。
 
@@ -329,8 +386,16 @@ function accept(source) {
   return ends("screen", 0).has(input.length)
 }
 
-const [cart, room] = blocks("screen")
+const [cart, room, stock] = blocks("screen")
 const cases = [
+  [true, stock],
+  [true, stock.replace("latest key", "reject key")],
+  [true, stock.replace("latest key item.id", "latest")],
+  [false, stock.replace("latest key item.id", "latest key")],
+  [false, stock.replace("latest key item.id", "key item.id latest")],
+  [false, stock.replace("latest key item.id", "latest key item.id key item.id")],
+  [false, stock.replace("refreshStock(item)", "refreshStock(item,)")],
+  [false, stock.replace("item: Product", "item:")],
   [true, cart], [true, room],
   [true, cart.replace('button apply "適用"', 'button apply "適用🪑"').replaceAll("\n", "\r\n")],
   [true, room.replace("reading.temperature", "reading.pending")],
