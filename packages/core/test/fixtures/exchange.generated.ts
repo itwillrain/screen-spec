@@ -13,6 +13,7 @@ export type Input = Omit<EvaluationInput, "state" | "fields"> & {
 };
 
 export function createScreen(): {
+  visibleWhen(field: keyof Input["fields"], input: Input): ReturnType<ScreenRuntime["visibleWhen"]>;
   available(id: EventId, input: Input): ReturnType<ScreenRuntime["available"]>;
   evaluate(id: EventId, input: Input): ReturnType<ScreenRuntime["evaluate"]>;
 } {

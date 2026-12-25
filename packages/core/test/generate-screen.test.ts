@@ -61,3 +61,12 @@ it("生成した型は不明な状態、イベント、入力型を拒否する"
   assert.equal(runtime.evaluate(badEvent, badState).kind, "inconclusive");
   assert.equal(runtime.evaluate("apply", badCount).kind, "inconclusive");
 });
+
+it("visibleWhen を操作可否とは独立に評価し、値の欠落は判定不能にする", () => {
+  const runtime = createScreen();
+  const check = (fields: Input["fields"]) => runtime.visibleWhen("replace", { state: "preview", fields });
+  assert.deepEqual(check({ candidateTaskCount: 0 }), { kind: "known", value: false });
+  assert.deepEqual(check({ candidateTaskCount: 1 }), { kind: "known", value: true });
+  assert.equal(check({}).kind, "inconclusive");
+  assert.deepEqual(runtime.visibleWhen("applyButton", { state: "idle", fields: {} }), { kind: "known", value: true });
+});
