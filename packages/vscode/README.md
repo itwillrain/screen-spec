@@ -14,19 +14,25 @@ code --extensionDevelopmentPath="$PWD/packages/vscode" .
 
 ```screen
 screen Shop "店" {
+  draft { agreed bool = false }
   state { initial ready, done }
+  rules { canBuy = agreed && ready }
   button next "🛒購入" -> checout
-  action checkout: ready -> done
+  action checkout: ready -> done require canBuy
 }
 ```
 
 1. `checout` に未定義の操作という診断が出ます。名前を消して矢印の後ろで補完を呼ぶと `checkout` が候補に出ます。
 2. `checkout` に修正すると保存前に診断が消えます。ボタン側の `checkout` で F12、LazyVim の `gd`、Vim の `:LspDefinition` を使うと同じ画面の操作宣言に移動します。
 
+3. 操作側の `-> done` で補完すると、遷移先の `ready` と `done` が候補に出ます。`done` から `state` の宣言に移動できます。
+4. `require canBuy` から `rules` へ、さらに式の `agreed` から `draft` へ移動して、購入条件を追えます。
+
 ### 解析の範囲
 
 - [M34.2 の3画面](../../docs/domain/action-grammar.md)に対応する Rust 解析器が最初に返したエラーを表示します。以前の週別・CSV 用試作構文は対象外です。構文を受理しても実行できる保証はありません。
-- 操作の補完と移動は `button` の呼び出し先が対象です。未完成の文書では 256 Ki 文字（UTF-16 コード単位）まで宣言候補を拾い、定義移動は解析成功後に有効にします。状態・式・別ファイルへの移動は未対応です。
+- 状態は操作の遷移元・遷移先と応答後の遷移先、操作はボタン・change・enter・run が対象です。式の補完では画面内のデータ、下書き、規則、状態、操作と、その位置で使える引数や行変数を候補にします。`item.` では対応するモデルの項目を表示します。
+- 診断は Rust が担当します。状態・式の位置はエディタが必要なときに文書内の宣言から索引を作ります。型による候補の完全な絞り込み、外部 API・別ファイルへの移動は対象外です。未完成の入力でも補完できますが、定義への移動には解析の成功と一意な参照先が必要です。補助索引は 262,144 UTF-16 コード単位までの文書が対象です。
 - `call` の外部契約は、起動前に環境変数で渡します。未分類の操作には `api` 診断を出します。次は例の3画面用です。VS Code は環境を引き継ぐよう全ウィンドウを終了して起動してください。
 
 ```sh

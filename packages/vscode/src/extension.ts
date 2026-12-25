@@ -170,11 +170,22 @@ export function activate(context: vscode.ExtensionContext) {
           const model = await dsl.source(doc);
           if (doc.isClosed || doc.version !== version) return [];
           return model
-            .completions(doc.offsetAt(position))
-            .map((name) => new vscode.CompletionItem(name, vscode.CompletionItemKind.Function));
+            .suggestions(doc.offsetAt(position))
+            .map(
+              ({ name, kind }) =>
+                new vscode.CompletionItem(
+                  name,
+                  kind === "action"
+                    ? vscode.CompletionItemKind.Function
+                    : kind === "state"
+                      ? vscode.CompletionItemKind.EnumMember
+                      : vscode.CompletionItemKind.Variable,
+                ),
+            );
         },
       },
       " ",
+      ".",
     ),
     vscode.languages.registerDefinitionProvider(dslSelector, {
       async provideDefinition(doc, position) {

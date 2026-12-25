@@ -1,3 +1,4 @@
+import { Navigation } from "./navigation.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -24,7 +25,14 @@ class DslSource {
   issue?: Finding;
   private actions: Symbol[] = [];
   private buttons: Symbol[] = [];
-  constructor(text: string, reply: string) {
+  private index?: Navigation;
+  private get navigation() {
+    return (this.index ??= new Navigation(this.text, this.actions, !!this.issue));
+  }
+  constructor(
+    private readonly text: string,
+    reply: string,
+  ) {
     const [code, ...items] = reply.split(" ");
     const bytes = Buffer.from(text);
     if (code !== "ok") {
@@ -38,7 +46,7 @@ class DslSource {
         start,
         end: Math.min(text.length, start + token.length),
       };
-      if (text.length <= 256 * 1024) this.recover(text);
+
       return;
     }
     // Convert UTF-8 positions in source order, without rescanning each prefix.
@@ -51,38 +59,21 @@ class DslSource {
       (kind === "d" ? this.actions : this.buttons).push({ name, start: offset, end: offset + name.length });
     }
   }
-  // Incomplete input has no resolved model. Offer local button suggestions only.
-  // Never use recovered tokens to validate a document or navigate to a definition.
-  private recover(text: string) {
-    const tokens = Array.from(
-      text.matchAll(/\/\/[^\r\n]*|"(?:\\[^\r\n]|[^"\\\r\n])*"?|->|[A-Za-z_]\w*|\S/g),
-    ).filter((t) => !t[0].startsWith("//"));
-    for (let i = 0; i < tokens.length; i++) {
-      const [word, id, label, arrow, target] = tokens.slice(i, i + 5);
-      if (!id || !/^\w/.test(id[0])) continue;
-      if (word[0] === "action" && (label?.[0] === ":" || label?.[0] === "("))
-        this.actions.push({ name: id[0], start: id.index, end: id.index + id[0].length });
-      if (word[0] !== "button" || !label?.[0].startsWith('"') || arrow?.[0] !== "->") continue;
-      const start = arrow.index + 2;
-      const gap = text.slice(start, target?.index ?? text.length).match(/^[ \t]*/)?.[0].length ?? 0;
-      const end =
-        target && target.index === start + gap && /^\w/.test(target[0])
-          ? target.index + target[0].length
-          : start + gap;
-      this.buttons.push({ start, end, name: "" });
-    }
-  }
   private button(offset: number) {
     return this.buttons.find((b) => b.start <= offset && offset <= b.end);
   }
+  suggestions(offset: number) {
+    if (this.button(offset)) return this.actions.map((a) => ({ name: a.name, kind: "action" }));
+    return this.navigation.suggestions(offset);
+  }
   completions(offset: number) {
-    return this.button(offset) ? [...new Set(this.actions.map((a) => a.name))] : [];
+    return this.suggestions(offset).map((x) => x.name);
   }
   definition(offset: number) {
     if (this.issue) return;
     const b = this.button(offset);
     const a = b && this.actions.find((a) => a.name === b.name);
-    return a && { start: a.start, end: a.end };
+    return a ? { start: a.start, end: a.end } : this.navigation.definition(offset);
   }
 }
 
