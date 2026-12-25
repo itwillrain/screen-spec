@@ -3,11 +3,16 @@ field candidate text? null
 field count count 0
 field error text? null
 
-input read from idle preview failed -> reading
+input read from idle preview failed reading -> reading
   set candidate null
   set count 0
   set error null
-  request parseCsv csv:text
+  start parseCsv reject csv:text
+
+input refresh from reading -> reading
+  start parseCsv latest csv:text
+
+cancel cancelRead from reading -> idle
 
 outcome success from reading -> preview
   copy candidate

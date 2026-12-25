@@ -1,4 +1,4 @@
-use super::{Effect, Fields, Kind, Machine, Rule, Scalar, Snapshot, Type, Write};
+use super::{Effect, Fields, Kind, Machine, Policy, Rule, Scalar, Snapshot, Type, Write};
 use crate::compiler::{error, identifier, Diagnostic};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,7 +24,7 @@ fn literal(word: &str, (ty, nullable): (Type, bool)) -> Option<Scalar> {
     }
 }
 
-fn effect(name: &str, args: &[&str], schema: &Schema, line: usize) -> Result<Effect, Diagnostic> {
+fn effect(name: &str, policy: Policy, args: &[&str], schema: &Schema, line: usize) -> Result<Effect, Diagnostic> {
     let mut arguments = BTreeMap::new();
     for arg in args {
         let (key, source) = match arg.split_once(':') {
@@ -36,7 +36,7 @@ fn effect(name: &str, args: &[&str], schema: &Schema, line: usize) -> Result<Eff
             return Err(error("argument", line, key));
         }
     }
-    Ok(Effect { name: name.into(), arguments })
+    Ok(Effect { policy, name: name.into(), arguments })
 }
 
 impl Rule {
@@ -52,11 +52,17 @@ impl Rule {
                     return Err(error("duplicate-guard", line, key));
                 }
             }
-            ["request", name, args @ ..] if identifier(name) => {
+            [verb @ ("request" | "start"), name, args @ ..] if identifier(name) => {
+                let (policy, args) = match (*verb, args) {
+                    ("request", args) => (Policy::Notify, args),
+                    ("start", ["reject", rest @ ..]) => (Policy::Reject, rest),
+                    ("start", ["latest", rest @ ..]) => (Policy::Latest, rest),
+                    _ => return Err(error("policy", line, name)),
+                };
                 if self.effect.is_some() {
                     return Err(error("duplicate-request", line, name));
                 }
-                self.effect = Some(effect(name, args, schema, line)?);
+                self.effect = Some(effect(name, policy, args, schema, line)?);
             }
             ["set", key, _] | ["copy", key] => {
                 let ty = *schema.get(*key).ok_or_else(|| error("unknown-field", line, key))?;
@@ -96,6 +102,7 @@ impl Machine {
         let mut values = Fields::new();
         let mut schema = Schema::new();
         let mut rules = BTreeMap::new();
+        let mut tracked = None;
         let mut current: Option<&str> = None;
         for (i, text) in lines {
             let line = i + 1;
@@ -111,7 +118,7 @@ impl Machine {
                     }
                     values.insert((*key).into(), initial);
                 }
-                [tag @ ("input" | "outcome"), id, "from", sources @ .., "->", to]
+                [tag @ ("input" | "outcome" | "cancel"), id, "from", sources @ .., "->", to]
                     if identifier(id) && !sources.is_empty() =>
                 {
                     if !declared.contains(*to) {
@@ -127,7 +134,11 @@ impl Machine {
                         }
                     }
                     let rule = Rule {
-                        kind: if *tag == "input" { Kind::Input } else { Kind::Outcome },
+                        kind: match *tag {
+                            "input" => Kind::Input,
+                            "cancel" => Kind::Cancel,
+                            _ => Kind::Outcome,
+                        },
                         from: sources.iter().map(|s| (*s).into()).collect(),
                         to: (*to).into(),
                         positive: None,
@@ -139,9 +150,16 @@ impl Machine {
                     }
                     current = Some(*id);
                 }
-                _ => current.and_then(|id| rules.get_mut(id))
-                    .ok_or_else(|| error("syntax", line, text))?
-                    .clause(&words, &schema, line)?,
+                _ => {
+                    let rule = current.and_then(|id| rules.get_mut(id))
+                        .ok_or_else(|| error("syntax", line, text))?;
+                    rule.clause(&words, &schema, line)?;
+                    if let ["start", name, ..] = words.as_slice() {
+                        if tracked.replace(*name).is_some_and(|old| old != *name) {
+                            return Err(error("multiple-operations", line, name));
+                        }
+                    }
+                }
             }
         }
         Ok(Self {

@@ -25,7 +25,16 @@
 - input は操作、outcome は外部結果。from は複数の遷移元を列挙できる。条件は必須の count 項目と0の比較（>）に限定する。0件成功時も preview に進み、反映は拒否する。
 - set は定数、copy は同名の必須メッセージ値。重複代入は禁止。request は1操作につき最大1件。型付き引数はメッセージから、型なし引数は全代入後の同名項目から読む。未指定・null・型違いの引数を拒否し、途中の変更を残さない。
 - [Session::dispatch](../../crates/screen-model/src/flow/mod.rs) は状態を確定して要求を返す。ホストが解析や反映を実行し、結果を次のメッセージにする。applied は要求を発行した時点。外部での成功や永続化は保証しない。
-- Machine::verify は新規Sessionで指定された操作列を再生する。期待値は評価の入力に使わない。全経路の探索、実通信の重複防止、要求IDによる遅延応答の照合は含まない。単一読込と対応する応答1件を前提とし、競合はM22で扱う。
+- Machine::verify は新規Sessionで指定された操作列を再生する。期待値は評価の入力に使わない。全経路の探索、実通信の重複防止は含まない。
+
+## M22　応答が前後する場合
+
+[Issue #61](https://github.com/itwillrain/screen-spec/issues/61) では、1セッションにつき追跡する操作を1種類、処理中の要求を1件に限定する。
+
+- `start parseCsv reject csv:text` は処理中の二重読込を拒否する。`refresh` の `start parseCsv latest csv:text` は引数の検査が成功した時点で前の要求を失効させる。追跡中は通常の input を拒否し、latest のみ状態と条件に従って許可する。
+- ホストは発行元の Session と Request.id を対で保持し、結果を同じ Session へ `Message::outcome("success", id, values)` などで返す。ID は1から開始し、失敗後に同じ CSV で read を再試行しても新しい番号になる。自動再送はしない。画面を作り直した場合は古い Session の応答を破棄する。
+- `Message::cancel("cancelRead", id)` で idle に戻る。取消は論理的な失効であり、通信の中断はホストが担う。Aを取り消してBを開始すると、Bの処理中でも完了後でもAの成功・失敗・取消は StaleRequest となる。完了済みのBの重複応答も同様に状態を変えない。
+- 応答の値が不正なら要求は処理中のまま残る。追跡しない `request updatePlan` の ID は None。今回の Rust 試作では従来の ID なし outcome 呼び出しを廃止した。既存の TypeScript API に変更はない。
 
 ## 再現
 
