@@ -1,0 +1,115 @@
+[
+  {
+    "name": "cart",
+    "screen": "Cart",
+    "edits": [],
+    "expected": "accept"
+  },
+  {
+    "name": "room",
+    "screen": "Room",
+    "edits": [],
+    "expected": "accept"
+  },
+  {
+    "name": "stock",
+    "screen": "Stock",
+    "edits": [],
+    "expected": "accept"
+  },
+  {
+    "name": "explicit policy",
+    "screen": "Cart",
+    "edits": [["concurrency latest", ""]],
+    "expected": "syntax"
+  },
+  {
+    "name": "action target",
+    "screen": "Cart",
+    "edits": [["-> checkout", "-> checout"]],
+    "expected": "action",
+    "at": "checout"
+  },
+  {
+    "name": "state cannot narrow",
+    "screen": "Room",
+    "edits": [[" when reading != null\n  label current", " when ready\n  label current"]],
+    "expected": "nullable",
+    "at": "temperature"
+  },
+  {
+    "name": "argument shadow",
+    "screen": "Stock",
+    "edits": [["(item: Product)", "(items: Product)"]],
+    "expected": "shadow",
+    "at": "items"
+  },
+  {
+    "name": "no money conversion",
+    "screen": "Cart",
+    "edits": [["= quote.total when priced\n    checkbox", "= 0 when priced\n    checkbox"]],
+    "expected": "type",
+    "at": "money"
+  },
+  {
+    "name": "coupon consistency #150",
+    "screen": "Cart",
+    "edits": [
+      [
+        "    canBuy ",
+        "    sameCoupon \"入力と適用が一致\" = (coupon == null && code == \"\") || (coupon != null && coupon.code == code)\n    canBuy "
+      ],
+      ["&& priced && agreed", "&& priced && agreed && sameCoupon"],
+      [
+        "    money total",
+        "    label applied \"適用済みクーポン\" = coupon.code when coupon != null\n    button restore \"適用済みに戻す\" -> restoreCoupon when coupon != null\n    button remove \"割引を解除\" -> removeCoupon when coupon != null\n    money total"
+      ],
+      [
+        "    money amount",
+        "    label discount \"適用済みクーポン\" = coupon.code when coupon != null\n    money amount"
+      ],
+      [
+        "  action checkout",
+        "  action restoreCoupon: ready require coupon != null && !applyCoupon.pending { code = coupon.code }\n  action removeCoupon: ready require coupon != null && !applyCoupon.pending {\n    code = \"\"\n    coupon = null\n    run recalculate\n  }\n\n  action checkout"
+      ]
+    ],
+    "expected": "accept"
+  },
+  {
+    "name": "route requirement #151",
+    "screen": "Cart",
+    "edits": [
+      ["agreed bool = false", "agreed bool = false\n    routeChecked bool = false"],
+      ["    button next", "    checkbox route \"搬入経路を確認した\" bind routeChecked\n    button next"],
+      ["&& priced && agreed", "&& priced && agreed && routeChecked"]
+    ],
+    "expected": "accept"
+  },
+  {
+    "name": "combined purchase conditions",
+    "screen": "Cart",
+    "edits": [
+      ["agreed bool = false", "agreed bool = false\n    routeChecked bool = false"],
+      ["    button next", "    checkbox route \"搬入経路を確認した\" bind routeChecked\n    button next"],
+      ["&& priced && agreed", "&& priced && agreed && routeChecked"],
+      ["&& agreed && routeChecked", "&& agreed && routeChecked && sameCoupon"],
+      [
+        "    canBuy ",
+        "    sameCoupon \"入力と適用が一致\" = (coupon == null && code == \"\") || (coupon != null && coupon.code == code)\n    canBuy "
+      ],
+      [
+        "    money total",
+        "    label applied \"適用済みクーポン\" = coupon.code when coupon != null\n    button restore \"適用済みに戻す\" -> restoreCoupon when coupon != null\n    button remove \"割引を解除\" -> removeCoupon when coupon != null\n    money total"
+      ],
+      [
+        "    money amount",
+        "    label discount \"適用済みクーポン\" = coupon.code when coupon != null\n    money amount"
+      ],
+      [
+        "  action checkout",
+        "  action restoreCoupon: ready require coupon != null && !applyCoupon.pending { code = coupon.code }\n  action removeCoupon: ready require coupon != null && !applyCoupon.pending {\n    code = \"\"\n    coupon = null\n    run recalculate\n  }\n\n  action checkout"
+      ]
+    ],
+    "expected": "accept"
+  }
+]
