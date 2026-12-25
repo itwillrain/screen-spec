@@ -1,0 +1,8 @@
+array assignments key member week
+field standard percent
+field inPeriod boolean
+draft override percent?
+editable inPeriod
+derive effective = if inPeriod then chosen else 0
+derive display = if inPeriod then override else 0
+derive chosen = override ?? standard

@@ -1,0 +1,30 @@
+name: Screen model
+on:
+  pull_request:
+    paths:
+      - "crates/screen-model/**"
+      - "examples/yabane/weekly.screen"
+      - ".github/workflows/model.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/screen-model/**"
+      - "examples/yabane/weekly.screen"
+      - ".github/workflows/model.yml"
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: crates/screen-model
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: rustc --version
+      - run: cargo test --locked --offline
+      - run: cargo clippy --locked --offline --all-targets -- -D warnings
+      - run: cargo build --release --locked --offline
