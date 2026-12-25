@@ -1,4 +1,10 @@
-import { prepareOperation, type AvailabilityResult, type EvaluationInput, type EvaluationScreen, type OperationResult } from "./evaluate.js";
+import {
+  prepareOperation,
+  type AvailabilityResult,
+  type EvaluationInput,
+  type EvaluationScreen,
+  type OperationResult,
+} from "./evaluate.js";
 import { domainSize, enumerateInputs, readDomain } from "./input-domain.js";
 
 export interface OperationCounterexample {
@@ -19,14 +25,22 @@ export interface InvariantVerification {
   exhaustive: boolean;
   counts: { denied: number; allowed: number; inconclusive: number };
   counterexample?: OperationCounterexample;
-  inconclusiveExample?: { input: EvaluationInput; result: Extract<AvailabilityResult, { kind: "inconclusive" }> };
+  inconclusiveExample?: {
+    input: EvaluationInput;
+    result: Extract<AvailabilityResult, { kind: "inconclusive" }>;
+  };
 }
 
 /** 明示された観測状態で、指定した Event の操作を開始できないという不変条件を検証する。 */
-export function verifyOperationUnavailable(screen: EvaluationScreen, eventId: string, rawDomain: unknown): InvariantVerification {
+export function verifyOperationUnavailable(
+  screen: EvaluationScreen,
+  eventId: string,
+  rawDomain: unknown,
+): InvariantVerification {
   const domain = readDomain(rawDomain);
   if (!screen.events || !Object.hasOwn(screen.events, eventId)) throw new Error(`Unknown Event "${eventId}"`);
-  if (screen.states && !Object.hasOwn(screen.states, domain.state)) throw new Error(`Unknown state "${domain.state}"`);
+  if (screen.states && !Object.hasOwn(screen.states, domain.state))
+    throw new Error(`Unknown state "${domain.state}"`);
   const operation = prepareOperation(screen, eventId, domain.target);
   const size = domainSize(domain);
   const report: InvariantVerification = {

@@ -1,5 +1,10 @@
 import type { EvaluationInput, EvaluationScreen } from "./evaluate.js";
-import { prepareTransition, type TransitionMessage, type TransitionResult, type TransitionRule } from "./transition.js";
+import {
+  prepareTransition,
+  type TransitionMessage,
+  type TransitionResult,
+  type TransitionRule,
+} from "./transition.js";
 
 export interface TransitionCase {
   eventId: string;
@@ -42,13 +47,15 @@ interface Node {
 }
 
 function key(input: EvaluationInput): string {
-  const entries = Object.keys(input.fields).sort().map(name => {
-    const v = input.fields[name];
-    if (v !== null && typeof v !== "string" && typeof v !== "boolean" && !Number.isFinite(v)) {
-      throw new TypeError("Expected scalar field: " + name);
-    }
-    return [name, v, Object.is(v, -0)];
-  });
+  const entries = Object.keys(input.fields)
+    .sort()
+    .map((name) => {
+      const v = input.fields[name];
+      if (v !== null && typeof v !== "string" && typeof v !== "boolean" && !Number.isFinite(v)) {
+        throw new TypeError("Expected scalar field: " + name);
+      }
+      return [name, v, Object.is(v, -0)];
+    });
   return JSON.stringify([input.state, input.actor, input.externalAvailability, entries]);
 }
 
@@ -61,7 +68,11 @@ function limit(n: number) {
 export function prepareSequenceSearch(screen: EvaluationScreen, cases: readonly TransitionCase[]) {
   if (!cases.length) throw new RangeError("Expected at least one transition case");
   const actions = cases.map(({ eventId, targetId, message, rule }, caseIndex) => ({
-    eventId, targetId, caseIndex, message, run: prepareTransition(screen, eventId, rule, targetId),
+    eventId,
+    targetId,
+    caseIndex,
+    message,
+    run: prepareTransition(screen, eventId, rule, targetId),
   }));
 
   return (
@@ -74,8 +85,13 @@ export function prepareSequenceSearch(screen: EvaluationScreen, cases: readonly 
     const seen = new Set([key(initial)]);
     const queue: Node[] = [{ input: initial, depth: 0 }];
     const report: SequenceReport = {
-      status: "inconclusive", stop: "complete", exhaustive: false,
-      depth: 0, visited: 1, evaluated: 0, unknown: 0,
+      status: "inconclusive",
+      stop: "complete",
+      exhaustive: false,
+      depth: 0,
+      visited: 1,
+      evaluated: 0,
+      unknown: 0,
     };
     for (const node of queue) {
       if (node.depth >= maxDepth) return { ...report, stop: "depth-limit" };
@@ -100,7 +116,12 @@ export function prepareSequenceSearch(screen: EvaluationScreen, cases: readonly 
             path.push(cur.via);
             cur = cur.parent;
           }
-          return { ...report, status: "counterexample", stop: "counterexample", counterexample: path.reverse() };
+          return {
+            ...report,
+            status: "counterexample",
+            stop: "counterexample",
+            counterexample: path.reverse(),
+          };
         }
         const id = key(result.next);
         if (seen.has(id)) continue;

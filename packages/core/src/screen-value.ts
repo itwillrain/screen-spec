@@ -19,7 +19,8 @@ export interface ValueContract {
 }
 
 type Checked<C extends ValueContract> = ScreenValue<
-  C["role"], Scalars[C["type"]] | ("nullable" extends keyof C ? true extends C["nullable"] ? null : never : never)
+  C["role"],
+  Scalars[C["type"]] | ("nullable" extends keyof C ? (true extends C["nullable"] ? null : never) : never)
 >;
 
 type Failure = {
@@ -31,10 +32,14 @@ type Failure = {
 
 /** 受け渡しの境界で一度検査する。補正・既定値の解決は呼び出し側が明示する。 */
 export function checkValue<const C extends ValueContract>(
-  source: ValueSource, key: string, contract: C,
+  source: ValueSource,
+  key: string,
+  contract: C,
 ): { ok: true; value: Checked<C> } | Failure;
 export function checkValue(
-  source: ValueSource, key: string, contract: ValueContract,
+  source: ValueSource,
+  key: string,
+  contract: ValueContract,
 ): { ok: true; value: ScreenValue<Role, Scalar> } | Failure {
   const { role, fields } = source;
   const expected = contract.type;

@@ -96,7 +96,8 @@ function responseSchema(openapi: unknown, operationId: string): unknown {
     if (!isObject(item)) continue;
     for (const method of HTTP_METHODS) {
       const op = item[method];
-      if (isObject(op) && op.operationId === operationId) return jsonSchema(openapi, firstSuccessResponse(op.responses));
+      if (isObject(op) && op.operationId === operationId)
+        return jsonSchema(openapi, firstSuccessResponse(op.responses));
     }
   }
   return undefined;
@@ -158,17 +159,28 @@ export interface ApiContractScreen {
   fields?: Record<string, SourceField>;
   params?: { path?: Record<string, SourceField>; query?: Record<string, SourceField> };
   data?: Record<string, { schema?: SourceField }>;
-  apiBindings?: Record<string, {
-    openapi?: { operationId?: string };
-    request?: Partial<Record<"path" | "query" | "body", Record<string, unknown>>>;
-    response?: { mapping?: Record<string, string> };
-  }>;
+  apiBindings?: Record<
+    string,
+    {
+      openapi?: { operationId?: string };
+      request?: Partial<Record<"path" | "query" | "body", Record<string, unknown>>>;
+      response?: { mapping?: Record<string, string> };
+    }
+  >;
   events?: Record<string, ApiAction & { branches?: readonly ApiAction[] }>;
 }
 
 export interface ApiContractIssue {
-  code: "unknown-binding" | "unknown-operation" | "missing-required" | "missing-property"
-    | "optional-source" | "type-mismatch" | "unsupported" | "undeclared-status" | "unhandled-status";
+  code:
+    | "unknown-binding"
+    | "unknown-operation"
+    | "missing-required"
+    | "missing-property"
+    | "optional-source"
+    | "type-mismatch"
+    | "unsupported"
+    | "undeclared-status"
+    | "unhandled-status";
   at: string;
   detail: string;
 }
@@ -179,10 +191,19 @@ function segment(key: string) {
 
 function family(type?: string) {
   switch (type) {
-    case "string": case "text": case "email": case "select": return "string";
-    case "number": case "integer": return "number";
-    case "checkbox": case "boolean": return "boolean";
-    case "array": return "array";
+    case "string":
+    case "text":
+    case "email":
+    case "select":
+      return "string";
+    case "number":
+    case "integer":
+      return "number";
+    case "checkbox":
+    case "boolean":
+      return "boolean";
+    case "array":
+      return "array";
   }
 }
 
@@ -199,7 +220,8 @@ function responseType(root: unknown, schema: unknown, path: string) {
 /** 参照解決済み画面の1 Binding と呼び出し元が選んだ OpenAPI 文書を照合する。 */
 export function checkApiBinding(screen: ApiContractScreen, id: string, api: unknown): ApiContractIssue[] {
   const base = "/screen/apiBindings/" + segment(id);
-  const binding = screen.apiBindings && Object.hasOwn(screen.apiBindings, id) ? screen.apiBindings[id] : undefined;
+  const binding =
+    screen.apiBindings && Object.hasOwn(screen.apiBindings, id) ? screen.apiBindings[id] : undefined;
   if (!binding) return [{ code: "unknown-binding", at: base, detail: id }];
   const operationId = binding.openapi?.operationId;
   const op = operationId && findOperation(api, operationId);
@@ -223,7 +245,12 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
     }
   }
 
-  function request(part: "path" | "query" | "body", name: string, type: string | undefined, required: boolean) {
+  function request(
+    part: "path" | "query" | "body",
+    name: string,
+    type: string | undefined,
+    required: boolean,
+  ) {
     const at = base + "/request/" + part + "/" + segment(name);
     const values = binding?.request?.[part];
     if (!values || !Object.hasOwn(values, name)) {
@@ -231,13 +258,18 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
       return;
     }
     const expr = values[name];
-    const match = typeof expr === "string" && /^\{(fields|screen\.route|screen\.query)\.([^{}.]+)\}$/.exec(expr);
+    const match =
+      typeof expr === "string" && /^\{(fields|screen\.route|screen\.query)\.([^{}.]+)\}$/.exec(expr);
     if (!match) {
       issues.push({ code: "unsupported", at, detail: "request expression" });
       return;
     }
-    const source = match[1] === "fields" ? screen.fields
-      : match[1] === "screen.route" ? screen.params?.path : screen.params?.query;
+    const source =
+      match[1] === "fields"
+        ? screen.fields
+        : match[1] === "screen.route"
+          ? screen.params?.path
+          : screen.params?.query;
     compare(at, source && Object.hasOwn(source, match[2]) ? source[match[2]] : undefined, type, required);
   }
 
@@ -248,8 +280,12 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
   }
   for (const part of ["path", "query"] as const) {
     for (const name of Object.keys(binding.request?.[part] ?? {})) {
-      if (!op.parameters.some(param => param.in === part && param.name === name)) {
-        issues.push({ code: "missing-property", at: base + "/request/" + part + "/" + segment(name), detail: name });
+      if (!op.parameters.some((param) => param.in === part && param.name === name)) {
+        issues.push({
+          code: "missing-property",
+          at: base + "/request/" + part + "/" + segment(name),
+          detail: name,
+        });
       }
     }
   }
@@ -273,13 +309,16 @@ export function checkApiBinding(screen: ApiContractScreen, id: string, api: unkn
 
   const responses = isObject(raw.responses) ? raw.responses : {};
   const codes = Object.keys(responses);
-  const success = codes.find(code => /^2(\d\d|XX)$/.test(code));
+  const success = codes.find((code) => /^2(\d\d|XX)$/.test(code));
   const response = success && jsonSchema(api, responses[success]);
   for (const [target, path] of Object.entries(binding.response?.mapping ?? {})) {
     const at = base + "/response/mapping/" + segment(target);
     const type = responseType(api, response, path);
-    const field = target.startsWith("fields.") ? screen.fields?.[target.slice(7)]
-      : target.startsWith("data.") ? screen.data?.[target.slice(5)]?.schema : undefined;
+    const field = target.startsWith("fields.")
+      ? screen.fields?.[target.slice(7)]
+      : target.startsWith("data.")
+        ? screen.data?.[target.slice(5)]?.schema
+        : undefined;
     if (type === null) issues.push({ code: "missing-property", at, detail: path });
     else compare(at, field, type, false);
   }

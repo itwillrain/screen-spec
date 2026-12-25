@@ -14,9 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Detect Markdown-only pull requests
         id: changes
@@ -28,29 +29,24 @@ jobs:
             echo "markdown=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Setup pnpm
+        if: steps.changes.outputs.markdown != 'true'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
       - name: Setup Node
         if: steps.changes.outputs.markdown != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
 
       - name: Install dependencies
         if: steps.changes.outputs.markdown != 'true'
-        run: npm ci --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Lint
+      - name: Check formatting, lint, types, dependencies and tests
         if: steps.changes.outputs.markdown != 'true'
-        run: npm run lint
-
-      - name: Typecheck
-        if: steps.changes.outputs.markdown != 'true'
-        run: npm run typecheck
-
-      - name: Test
-        if: steps.changes.outputs.markdown != 'true'
-        # pretypecheck already built core and CLI, so skip the duplicate pretest build.
-        run: npm --ignore-scripts test
+        run: pnpm run check:ci
 
       - name: Validate example screens and fixtures
         if: steps.changes.outputs.markdown != 'true'
@@ -66,16 +62,16 @@ jobs:
 
       - name: Build docs
         if: github.event_name != 'pull_request'
-        run: npm run build --workspace @screen-spec/docs
+        run: pnpm --filter @screen-spec/docs run build
 
       - name: Build viewer
         if: github.event_name != 'pull_request'
-        run: npm run build --workspace @screen-spec/viewer
+        run: pnpm --filter @screen-spec/viewer run build
 
       - name: Install Playwright browser
         if: github.event_name == 'workflow_dispatch'
-        run: npx playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Viewer E2E smoke test
         if: github.event_name == 'workflow_dispatch'
-        run: npm run test:e2e
+        run: pnpm run test:e2e

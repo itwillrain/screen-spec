@@ -16,13 +16,13 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prebuild": "npm run build --workspace @screen-spec/core",
-    "prepack": "npm run build"
+    "prebuild": "pnpm --filter @screen-spec/core run build",
+    "prepack": "pnpm run build"
   },
   "publishConfig": {
     "access": "public"
   },
   "dependencies": {
-    "@screen-spec/core": "0.1.0"
+    "@screen-spec/core": "workspace:0.1.0"
   }
 }

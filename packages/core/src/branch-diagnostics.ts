@@ -1,4 +1,10 @@
-import { prepareOperation, type ConditionResult, type EvaluationInput, type EvaluationScreen, type OperationResult } from "./evaluate.js";
+import {
+  prepareOperation,
+  type ConditionResult,
+  type EvaluationInput,
+  type EvaluationScreen,
+  type OperationResult,
+} from "./evaluate.js";
 
 import { domainSize, enumerateInputs, readDomain } from "./input-domain.js";
 
@@ -8,7 +14,10 @@ export interface BranchDiagnostic {
   /** Fallback Branch には通常の条件がないため null。 */
   conditionTrueCount: number | null;
   unknownConditionCount: number;
-  unknownConditionExample?: { input: EvaluationInput; result: Extract<ConditionResult, { kind: "inconclusive" }> };
+  unknownConditionExample?: {
+    input: EvaluationInput;
+    result: Extract<ConditionResult, { kind: "inconclusive" }>;
+  };
   selectedCount: number;
   shadowedCount: number;
   selectedExample?: EvaluationInput;
@@ -23,12 +32,19 @@ export interface BranchDiagnostics {
   counts: { selected: number; denied: number; noMatch: number; inconclusive: number };
   noMatchExample?: EvaluationInput;
   deniedExample?: { input: EvaluationInput; result: Extract<OperationResult, { kind: "denied" }> };
-  inconclusiveExample?: { input: EvaluationInput; result: Extract<OperationResult, { kind: "inconclusive" }> };
+  inconclusiveExample?: {
+    input: EvaluationInput;
+    result: Extract<OperationResult, { kind: "inconclusive" }>;
+  };
   branches: BranchDiagnostic[];
 }
 
 /** 検証済みの単一 Branched Event を、明示された Input Domain の範囲で診断する。 */
-export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawDomain: unknown): BranchDiagnostics {
+export function diagnoseBranches(
+  screen: EvaluationScreen,
+  eventId: string,
+  rawDomain: unknown,
+): BranchDiagnostics {
   const domain = readDomain(rawDomain);
   const event = screen.events && Object.hasOwn(screen.events, eventId) ? screen.events[eventId] : undefined;
   if (!event?.branches?.length) throw new Error(`Event "${eventId}" is not a Branched Event`);
@@ -67,7 +83,8 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
         report.counts.selected += 1;
         break;
     }
-    const selected = result.kind === "selected" && result.branch !== undefined ? branchIndex.get(result.branch) : undefined;
+    const selected =
+      result.kind === "selected" && result.branch !== undefined ? branchIndex.get(result.branch) : undefined;
     if (conditions) {
       for (let j = 0; j < report.branches.length; j += 1) {
         const branch = report.branches[j];
@@ -93,10 +110,14 @@ export function diagnoseBranches(screen: EvaluationScreen, eventId: string, rawD
   const hasAvailableInput = report.counts.selected + report.counts.noMatch > 0;
   for (const branch of report.branches) {
     if (branch.selectedCount > 0) branch.status = "selectable";
-    else if (report.exhaustive && hasAvailableInput && report.counts.inconclusive === 0 && branch.unknownConditionCount === 0) {
+    else if (
+      report.exhaustive &&
+      hasAvailableInput &&
+      report.counts.inconclusive === 0 &&
+      branch.unknownConditionCount === 0
+    ) {
       branch.status = branch.shadowedCount > 0 ? "shadowed" : "unreachable";
     }
   }
   return report;
 }
-

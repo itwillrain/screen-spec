@@ -2,12 +2,7 @@
 // Node 専用の fs ローダー・validateDocument は "@screen-spec/core/node" を参照。
 export { parseYaml, stringifyYaml } from "./parse.js";
 export { resolveRefs, findResidualRefs, RefError, type DocumentLoader } from "./resolve.js";
-export {
-  validateSpec,
-  type ValidateResult,
-  type ValidationIssue,
-  type ValidationStage,
-} from "./validate.js";
+export { validateSpec, type ValidateResult, type ValidationIssue, type ValidationStage } from "./validate.js";
 export {
   analyzeScreen,
   analyzeProject,
@@ -63,11 +58,7 @@ export {
   type CompareOp,
   type CondOperand,
 } from "./expr.js";
-export {
-  diagnoseBranches,
-  type BranchDiagnostic,
-  type BranchDiagnostics,
-} from "./branch-diagnostics.js";
+export { diagnoseBranches, type BranchDiagnostic, type BranchDiagnostics } from "./branch-diagnostics.js";
 export type { EvaluationInput, EvaluationScreen } from "./evaluate.js";
 
 export {
@@ -93,6 +84,11 @@ export {
   type EffectRequest,
 } from "./transition.js";
 
-export { prepareSequenceSearch, type TransitionCase, type SequenceReport, type SequenceStep } from "./sequence.js";
+export {
+  prepareSequenceSearch,
+  type TransitionCase,
+  type SequenceReport,
+  type SequenceStep,
+} from "./sequence.js";
 
 export { generateScreenModule } from "./generate-screen.js";

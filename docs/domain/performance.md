@@ -10,22 +10,22 @@
 
 | 工程 | 小規模 3項目・6操作 | 大規模 303項目・306操作 |
 | --- | ---: | ---: |
-| YAML 読込・参照解決・検証と意味解析 | 0.58 ms / 60.7 MiB | 16.90 ms / 140.8 MiB |
-| 解決済み画面から TypeScript 生成・JS 変換 | 2.40 ms / 127.0 MiB | 16.76 ms / 228.0 MiB |
-| 初期化済み生成モジュールで反映を評価 | 0.144 µs / 47.6 MiB | 0.153 µs / 53.3 MiB |
+| YAML 読込・参照解決・検証と意味解析 | 0.59 ms / 61.1 MiB | 16.43 ms / 140.6 MiB |
+| 解決済み画面から TypeScript 生成・JS 変換 | 0.077 ms / 76.1 MiB | 1.51 ms / 94.4 MiB |
+| 初期化済み生成モジュールで反映を評価 | 0.160 µs / 48.2 MiB | 0.157 µs / 52.8 MiB |
 
-Linux x64、Node v24.24.0、同一実装3回の各指標の中央値。ビルドには TypeScript の transpileModule を使い、型検査、バンドル、ディスク書込は時間に含めない。操作では preview、候補1件、入替の真偽を交互に渡す。実際の戻り値を追加・入替の期待値と照合してから計測する。大規模化の影響はこの例では主に検証とビルドに出た。多数の条件を同時に再評価する画面、初期化時間、描画、通信への外挿はできない。
+Linux x64、Node v24.24.0、同一実装3回の各指標の中央値。ビルドには Vite の transformWithOxc（ES2022、ソースマップなし） を使い、型検査、バンドル、ディスク書込は時間に含めない。操作では preview、候補1件、入替の真偽を交互に渡す。実際の戻り値を追加・入替の期待値と照合してから計測する。大規模化の影響はこの例では主に検証とビルドに出た。多数の条件を同時に再評価する画面、初期化時間、描画、通信への外挿はできない。
 
 ## 比較の手順
 
-比較元と変更後で同じ計測スクリプト、入力、マシン、Node、依存バージョンを使う。リポジトリのルートで依存を導入後、各版で core をビルドし直す。結果ファイルは作業ツリーの外に保存する。
+旧 transpileModule で取得した基準値は使えないため、比較元でも Oxc 版のスクリプトで基準値を取り直す。比較元と変更後で同じ計測スクリプト、入力、マシン、Node、依存バージョンを使う。リポジトリのルートで依存を導入後、各版で core をビルドし直す。結果ファイルは作業ツリーの外に保存する。
 
 ```sh
 # 比較元
-npm run build:core
+pnpm run build:core
 node scripts/performance.mjs > ../baseline.json
 # 変更後
-npm run build:core
+pnpm run build:core
 node scripts/performance.mjs ../baseline.json > ../candidate.json
 ```
 
@@ -45,6 +45,6 @@ node scripts/performance.mjs ../baseline.json > ../candidate.json
 | --- | --- |
 | 固定した画面・Fixture の受理、未定義の遷移先の拒否、validate の成功・失敗 | 通常 CI の全サンプル検証と[入門手順](quickstart.md)の正常・異常例で終了コード 0 / 1 を確認 |
 | Yabane の操作可否、判定不能、選択分岐と遷移先 | [48組の照合と独立した期待値](../../packages/core/test/generate-screen.test.ts)、[React の失敗・再試行・反映](../../apps/viewer/examples/exchange.test.ts)を実行 |
-| 生成した State・EventId・Input と createScreen の既存利用例 | 再生成差分をレビューし、従来の利用例と型エラーの反例を npm run typecheck で確認 |
+| 生成した State・EventId・Input と createScreen の既存利用例 | 再生成差分をレビューし、従来の利用例と型エラーの反例を pnpm run typecheck で確認 |
 
 リリース候補では初回タグの対象例と利用コードも変更せずに候補版へ通す。保証対象が壊れる場合は同じ契約で出荷せず、仕様形式の変更は specVersion、公開 API の変更はパッケージのバージョンで区別し移行例を用意する。診断文の全文・順序、生成ソースの文字単位の一致、内部実装、Viewer の見た目、未採用の試作 API は保証外。

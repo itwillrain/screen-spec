@@ -8,7 +8,7 @@ import { generateScreenModule } from "../src/generate-screen.js";
 import { createScreen, type Input, type EventId } from "./fixtures/exchange.generated.js";
 
 const path = fileURLToPath(new URL("../../../examples/yabane/exchange.screen.yaml", import.meta.url));
-const { screen } = await resolveDocument(path) as { screen: EvaluationScreen };
+const { screen } = (await resolveDocument(path)) as { screen: EvaluationScreen };
 const types = { candidateTaskCount: "number", replace: "boolean" } as const;
 
 it("生成物は解決済みの画面と一致し、期待値や表示情報を含まない", () => {
@@ -21,7 +21,8 @@ it("生成物は解決済みの画面と一致し、期待値や表示情報を�
 it("全イベントで操作可否と遷移を core と照合し、代表例の期待値も独立に確認する", () => {
   const runtime = createScreen();
   const inputs: Input[] = [
-    { state: "idle", fields: {} }, { state: "reading", fields: {} },
+    { state: "idle", fields: {} },
+    { state: "reading", fields: {} },
     { state: "failed", fields: { candidateTaskCount: 1, replace: false } },
     { state: "preview", fields: {} },
     { state: "preview", fields: { candidateTaskCount: 0, replace: true } },
@@ -39,8 +40,16 @@ it("全イベントで操作可否と遷移を core と照合し、代表例の�
   assert.deepEqual(runtime.evaluate("apply", inputs[2]), { kind: "denied", reason: "state" });
   assert.equal(runtime.evaluate("apply", inputs[3]).kind, "inconclusive");
   assert.deepEqual(runtime.available("apply", inputs[4]), { kind: "denied", reason: "enabled" });
-  assert.deepEqual(runtime.evaluate("apply", inputs[5]), { kind: "selected", branch: "append", to: "applied" });
-  assert.deepEqual(runtime.evaluate("apply", inputs[6]), { kind: "selected", branch: "replace", to: "applied" });
+  assert.deepEqual(runtime.evaluate("apply", inputs[5]), {
+    kind: "selected",
+    branch: "append",
+    to: "applied",
+  });
+  assert.deepEqual(runtime.evaluate("apply", inputs[6]), {
+    kind: "selected",
+    branch: "replace",
+    to: "applied",
+  });
 });
 
 it("型の注入と未知の項目を拒否し、識別子は引用する", () => {
@@ -68,5 +77,8 @@ it("visibleWhen を操作可否とは独立に評価し、値の欠落は判定�
   assert.deepEqual(check({ candidateTaskCount: 0 }), { kind: "known", value: false });
   assert.deepEqual(check({ candidateTaskCount: 1 }), { kind: "known", value: true });
   assert.equal(check({}).kind, "inconclusive");
-  assert.deepEqual(runtime.visibleWhen("applyButton", { state: "idle", fields: {} }), { kind: "known", value: true });
+  assert.deepEqual(runtime.visibleWhen("applyButton", { state: "idle", fields: {} }), {
+    kind: "known",
+    value: true,
+  });
 });

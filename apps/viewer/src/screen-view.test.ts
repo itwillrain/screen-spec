@@ -1,33 +1,48 @@
-import { describe, expect, it, vi } from 'vitest'
-import { buildScreenView, type EventView, type FieldView, type ScreenView, type UIInstanceView } from './screen-view'
-import { COMPONENT_IDENTITY_COPY_DESCRIPTION, relatedEventsForField, relatedEventsForInstance, writeClipboardText } from './FieldReviewWorkspace'
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildScreenView,
+  type EventView,
+  type FieldView,
+  type ScreenView,
+  type UIInstanceView,
+} from "./screen-view";
+import {
+  COMPONENT_IDENTITY_COPY_DESCRIPTION,
+  relatedEventsForField,
+  relatedEventsForInstance,
+  writeClipboardText,
+} from "./FieldReviewWorkspace";
 
 describe("copy feedback", () => {
   it("Clipboardへの書き込みが完了した時だけ成功を返す", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
+    const writeText = vi.fn().mockResolvedValue(undefined);
 
-    await expect(writeClipboardText("placeholder", { writeText })).resolves.toBe(true)
-    expect(writeText).toHaveBeenCalledWith("placeholder")
-  })
+    await expect(writeClipboardText("placeholder", { writeText })).resolves.toBe(true);
+    expect(writeText).toHaveBeenCalledWith("placeholder");
+  });
 
   it("Clipboardが利用できないか書き込みに失敗した場合は成功扱いにしない", async () => {
-    await expect(writeClipboardText("placeholder", undefined)).resolves.toBe(false)
-    await expect(writeClipboardText("placeholder", { writeText: vi.fn().mockRejectedValue(new Error("denied")) })).resolves.toBe(false)
-  })
-})
+    await expect(writeClipboardText("placeholder", undefined)).resolves.toBe(false);
+    await expect(
+      writeClipboardText("placeholder", { writeText: vi.fn().mockRejectedValue(new Error("denied")) }),
+    ).resolves.toBe(false);
+  });
+});
 
 describe("Drawerの関連Event", () => {
-  const saveEvent = { key: "save" } as EventView
-  const cancelEvent = { key: "cancel", target: "cancelButton" } as EventView
+  const saveEvent = { key: "save" } as EventView;
+  const cancelEvent = { key: "cancel", target: "cancelButton" } as EventView;
   const screen = {
     events: [saveEvent, cancelEvent],
     componentGraph: {
-      components: [{
-        id: "Pagination",
-        contract: { fields: { saveButton: { eventId: "submit" }, label: { type: "label" } } },
-      }],
+      components: [
+        {
+          id: "Pagination",
+          contract: { fields: { saveButton: { eventId: "submit" }, label: { type: "label" } } },
+        },
+      ],
     },
-  } as unknown as ScreenView
+  } as unknown as ScreenView;
   const instance = {
     componentId: "Pagination",
     events: [
@@ -35,27 +50,33 @@ describe("Drawerの関連Event", () => {
       { fieldEvent: "cancel", screenEvent: "cancel" },
       { fieldEvent: "missing", screenEvent: "unknown" },
     ],
-  } as UIInstanceView
+  } as UIInstanceView;
 
   it("通常FieldはeventIdまたはtargetで紐づくScreen Eventを解決する", () => {
-    expect(relatedEventsForField(screen, { key: "cancelButton", eventId: "save" } as FieldView).map((event) => event.key)).toEqual(["save", "cancel"])
-  })
+    expect(
+      relatedEventsForField(screen, { key: "cancelButton", eventId: "save" } as FieldView).map(
+        (event) => event.key,
+      ),
+    ).toEqual(["save", "cancel"]);
+  });
 
   it("Component Instanceはマッピング済みのScreen Eventを定義順で解決する", () => {
-    expect(relatedEventsForInstance(screen, instance).map((event) => event.key)).toEqual(["save", "cancel"])
-  })
+    expect(relatedEventsForInstance(screen, instance).map((event) => event.key)).toEqual(["save", "cancel"]);
+  });
 
   it("Component Fieldは自身のEvent IDにマッピングされたScreen Eventだけを解決する", () => {
-    expect(relatedEventsForInstance(screen, instance, "saveButton").map((event) => event.key)).toEqual(["save"])
-    expect(relatedEventsForInstance(screen, instance, "label")).toEqual([])
-  })
-})
+    expect(relatedEventsForInstance(screen, instance, "saveButton").map((event) => event.key)).toEqual([
+      "save",
+    ]);
+    expect(relatedEventsForInstance(screen, instance, "label")).toEqual([]);
+  });
+});
 
 describe("Component Identityのコピー", () => {
   it("コピー対象が表示名ではなくURIとJSON Pointerだと説明する", () => {
-    expect(COMPONENT_IDENTITY_COPY_DESCRIPTION).toBe("Component Identity（URI + JSON Pointer）")
-  })
-})
+    expect(COMPONENT_IDENTITY_COPY_DESCRIPTION).toBe("Component Identity（URI + JSON Pointer）");
+  });
+});
 
 const spec = `specVersion: "0.1"
 screen:
@@ -69,15 +90,19 @@ screen:
       options:
         - { value: admin, label: Administrator }
       visibleWhen: fields.missing == true
-`
+`;
 
-describe('Field Review Workspace view model', () => {
-  it('Fieldのoptionsと構造化診断を保持する', async () => {
-    const view = await buildScreenView('https://example.test/review.yaml', async () => spec)
-    expect(view.group).toBe('Reviews')
-    expect(view.fields[0].options).toEqual([{ value: 'admin', label: 'Administrator' }])
-    expect(view.diagnostics.some((diagnostic) => diagnostic.severity === 'warning' && diagnostic.path.endsWith('/role'))).toBe(true)
-  })
+describe("Field Review Workspace view model", () => {
+  it("Fieldのoptionsと構造化診断を保持する", async () => {
+    const view = await buildScreenView("https://example.test/review.yaml", async () => spec);
+    expect(view.group).toBe("Reviews");
+    expect(view.fields[0].options).toEqual([{ value: "admin", label: "Administrator" }]);
+    expect(
+      view.diagnostics.some(
+        (diagnostic) => diagnostic.severity === "warning" && diagnostic.path.endsWith("/role"),
+      ),
+    ).toBe(true);
+  });
 
   it("動的Optionsの供給元とOpenAPI path照合状態を保持する", async () => {
     const dynamicSpec = `specVersion: "0.1"
@@ -131,17 +156,29 @@ paths:
                           properties:
                             id: { type: string }
                             name: { type: string }`;
-    const view = await buildScreenView("https://example.test/dynamic.yaml", async (uri) => uri.endsWith("/api.yaml") ? api : dynamicSpec)
-    expect(view.valid).toBe(true)
-    expect(view.apiBindings[0].responseMappings).toEqual([{ target: "data.roles", expr: "data.roles", pathStatus: "valid" }])
-    expect(view.screenData).toEqual([{ key: "roles", producers: [{ apiBinding: "getRoles", responsePath: "data.roles", pathStatus: "valid" }] }])
+    const view = await buildScreenView("https://example.test/dynamic.yaml", async (uri) =>
+      uri.endsWith("/api.yaml") ? api : dynamicSpec,
+    );
+    expect(view.valid).toBe(true);
+    expect(view.apiBindings[0].responseMappings).toEqual([
+      { target: "data.roles", expr: "data.roles", pathStatus: "valid" },
+    ]);
+    expect(view.screenData).toEqual([
+      {
+        key: "roles",
+        producers: [{ apiBinding: "getRoles", responsePath: "data.roles", pathStatus: "valid" }],
+      },
+    ]);
     expect(view.fields[0].binding?.options).toEqual({
-      source: "data.roles", valuePath: "id", labelPath: "name",
-      apiBinding: "getRoles", responsePath: "data.roles", pathStatus: "valid",
-    })
-  })
-})
-
+      source: "data.roles",
+      valuePath: "id",
+      labelPath: "name",
+      apiBinding: "getRoles",
+      responsePath: "data.roles",
+      pathStatus: "valid",
+    });
+  });
+});
 
 describe("UI Component Screen Elements view model", () => {
   it("Instance Bindingと定義順itemsを保持する", async () => {
@@ -186,13 +223,30 @@ components:
       fields:
         pageNumbers: { label: Page numbers, type: list, eventId: pageChange, eventContext: { page: { type: integer } } }
 `;
-    const view = await buildScreenView("https://example.test/users.yaml", async (uri) => uri.endsWith("/common.yaml") ? common : screen)
-    expect(view.valid).toBe(true)
-    expect(view.uiInstances[0]).toMatchObject({ key: "pagination", componentRef: "./common.yaml#/components/ui/Pagination", bindings: [{ target: "pageNumbers.value", value: 1 }], events: [{ fieldEvent: "pageChange", screenEvent: "changePage" }] })
-    expect(view.layout?.sections[0].items).toEqual([{ kind: "field", key: "keyword" }, { kind: "component", key: "pagination" }])
-    expect(view.design?.images[0].mappings).toEqual([{ target: "keyword", regions: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.1 }] }, { target: "pagination.pageNumbers", regions: [{ x: 0.5, y: 0.7, width: 0.4, height: 0.1 }] }])
-    expect(view.events[0].trigger).toBe("pagination.pageChange")
-    expect(view.events[0].context).toEqual([{ name: "page", type: "integer" }])
-    expect(view.stateMachine?.edges).toContainEqual({ from: "loaded", to: "loaded", label: "changePage (pagination.pageChange)" })
-  })
-})
+    const view = await buildScreenView("https://example.test/users.yaml", async (uri) =>
+      uri.endsWith("/common.yaml") ? common : screen,
+    );
+    expect(view.valid).toBe(true);
+    expect(view.uiInstances[0]).toMatchObject({
+      key: "pagination",
+      componentRef: "./common.yaml#/components/ui/Pagination",
+      bindings: [{ target: "pageNumbers.value", value: 1 }],
+      events: [{ fieldEvent: "pageChange", screenEvent: "changePage" }],
+    });
+    expect(view.layout?.sections[0].items).toEqual([
+      { kind: "field", key: "keyword" },
+      { kind: "component", key: "pagination" },
+    ]);
+    expect(view.design?.images[0].mappings).toEqual([
+      { target: "keyword", regions: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.1 }] },
+      { target: "pagination.pageNumbers", regions: [{ x: 0.5, y: 0.7, width: 0.4, height: 0.1 }] },
+    ]);
+    expect(view.events[0].trigger).toBe("pagination.pageChange");
+    expect(view.events[0].context).toEqual([{ name: "page", type: "integer" }]);
+    expect(view.stateMachine?.edges).toContainEqual({
+      from: "loaded",
+      to: "loaded",
+      label: "changePage (pagination.pageChange)",
+    });
+  });
+});

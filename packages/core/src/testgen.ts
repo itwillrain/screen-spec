@@ -25,18 +25,28 @@ export interface TestItem {
 }
 
 const TEST_ITEM_COLUMNS = [
-  "id", "category", "target", "title", "fixtureId", "params", "given", "expected", "expectedFields",
+  "id",
+  "category",
+  "target",
+  "title",
+  "fixtureId",
+  "params",
+  "given",
+  "expected",
+  "expectedFields",
 ] as const;
 
 function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);
   if (!isObject(value)) return value;
   return Object.fromEntries(
-    Object.keys(value).sort().map((key) => [key, stableValue(value[key])]),
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, stableValue(value[key])]),
   );
 }
 
-function cellValue(item: TestItem, column: typeof TEST_ITEM_COLUMNS[number]): string {
+function cellValue(item: TestItem, column: (typeof TEST_ITEM_COLUMNS)[number]): string {
   const value = item[column];
   if (value === undefined) return "";
   return typeof value === "object" ? JSON.stringify(stableValue(value)) : String(value);
@@ -54,8 +64,8 @@ function csvCell(value: string): string {
 export function testItemsToMarkdown(items: readonly TestItem[]): string {
   const header = `| ${TEST_ITEM_COLUMNS.join(" | ")} |`;
   const separator = `| ${TEST_ITEM_COLUMNS.map(() => "---").join(" | ")} |`;
-  const rows = items.map((item) =>
-    `| ${TEST_ITEM_COLUMNS.map((column) => markdownCell(cellValue(item, column))).join(" | ")} |`
+  const rows = items.map(
+    (item) => `| ${TEST_ITEM_COLUMNS.map((column) => markdownCell(cellValue(item, column))).join(" | ")} |`,
   );
   return [header, separator, ...rows].join("\n") + "\n";
 }
@@ -202,13 +212,37 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
     items.push(...fieldValidationItems(key, field));
     const vw = asString(field.visibleWhen);
     if (vw) {
-      items.push({ id: `field.${key}.visible.true`, category: "visibility", target: key, title: `${key}: 条件 [${vw}] が真`, expected: "表示される" });
-      items.push({ id: `field.${key}.visible.false`, category: "visibility", target: key, title: `${key}: 条件 [${vw}] が偽`, expected: "非表示になる" });
+      items.push({
+        id: `field.${key}.visible.true`,
+        category: "visibility",
+        target: key,
+        title: `${key}: 条件 [${vw}] が真`,
+        expected: "表示される",
+      });
+      items.push({
+        id: `field.${key}.visible.false`,
+        category: "visibility",
+        target: key,
+        title: `${key}: 条件 [${vw}] が偽`,
+        expected: "非表示になる",
+      });
     }
     const ew = asString(field.enabledWhen);
     if (ew) {
-      items.push({ id: `field.${key}.enabled.true`, category: "enablement", target: key, title: `${key}: 条件 [${ew}] が真`, expected: "編集可能" });
-      items.push({ id: `field.${key}.enabled.false`, category: "enablement", target: key, title: `${key}: 条件 [${ew}] が偽`, expected: "編集不可" });
+      items.push({
+        id: `field.${key}.enabled.true`,
+        category: "enablement",
+        target: key,
+        title: `${key}: 条件 [${ew}] が真`,
+        expected: "編集可能",
+      });
+      items.push({
+        id: `field.${key}.enabled.false`,
+        category: "enablement",
+        target: key,
+        title: `${key}: 条件 [${ew}] が偽`,
+        expected: "編集不可",
+      });
     }
   }
 
@@ -264,43 +298,56 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
         category: "transition",
         target: key,
         title: `${key}: 成功時`,
-        expected: expects.length > 0
-          ? expects.join(" / ")
-          : [st ? `state=${st}` : null, nav ? `画面 ${nav} へ遷移` : null].filter(Boolean).join(" / ") || "成功処理",
+        expected:
+          expects.length > 0
+            ? expects.join(" / ")
+            : [st ? `state=${st}` : null, nav ? `画面 ${nav} へ遷移` : null].filter(Boolean).join(" / ") ||
+              "成功処理",
       });
     }
     const onError = isObject(ev.onError) ? ev.onError : undefined;
     if (onError) {
       const st = asString(onError.to);
       const defaultExpects = expectationText(onError.expects);
-      if (st || defaultExpects.length > 0) items.push({
-        id: `event.${key}.error.default`,
-        category: "transition",
-        target: key,
-        title: `${key}: 既定エラー`,
-        expected: defaultExpects.length > 0 ? defaultExpects.join(" / ") : `state=${st}`,
-      });
+      if (st || defaultExpects.length > 0)
+        items.push({
+          id: `event.${key}.error.default`,
+          category: "transition",
+          target: key,
+          title: `${key}: 既定エラー`,
+          expected: defaultExpects.length > 0 ? defaultExpects.join(" / ") : `state=${st}`,
+        });
       const cases = Array.isArray(onError.cases) ? onError.cases : [];
       cases.forEach((c, i) => {
         if (!isObject(c)) return;
         const when = isObject(c.when) ? c.when : {};
         const status = asNumber(when.status);
         const code = asString(when.code);
-        const cond = [status !== undefined ? `HTTP ${status}` : null, code ? `code=${code}` : null].filter(Boolean).join(" / ");
+        const cond = [status !== undefined ? `HTTP ${status}` : null, code ? `code=${code}` : null]
+          .filter(Boolean)
+          .join(" / ");
         const expects = expectationText(c.expects);
         items.push({
           id: `event.${key}.error.case${i}`,
           category: "transition",
           target: key,
           title: `${key}: エラー条件 ${cond || "*"}`,
-          expected: expects.length > 0 ? expects.join(" / ") : asString(c.to) ? `state=${asString(c.to)}` : "エラー処理",
+          expected:
+            expects.length > 0
+              ? expects.join(" / ")
+              : asString(c.to)
+                ? `state=${asString(c.to)}`
+                : "エラー処理",
         });
       });
     }
   }
 
   // 権限（accessControl）：role × screen/field/event
-  const roles = isObject(screen.accessControl) && isObject(screen.accessControl.roles) ? screen.accessControl.roles : undefined;
+  const roles =
+    isObject(screen.accessControl) && isObject(screen.accessControl.roles)
+      ? screen.accessControl.roles
+      : undefined;
   if (roles) {
     const eff = (map: unknown, k: string, prop: string): boolean | undefined => {
       const m = isObject(map) ? map : {};
@@ -313,7 +360,13 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
       if (!isObject(ac)) continue;
       const sv = isObject(ac.screen) ? ac.screen.view : undefined;
       if (typeof sv === "boolean") {
-        items.push({ id: `access.${role}.screen`, category: "permission", target: role, title: `role=${role}: 画面アクセス`, expected: sv ? "閲覧できる" : "閲覧できない（拒否）" });
+        items.push({
+          id: `access.${role}.screen`,
+          category: "permission",
+          target: role,
+          title: `role=${role}: 画面アクセス`,
+          expected: sv ? "閲覧できる" : "閲覧できない（拒否）",
+        });
       }
       for (const key of Object.keys(fields)) {
         const view = eff(ac.fields, key, "view");
@@ -331,7 +384,13 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
       for (const key of Object.keys(events)) {
         const exec = eff(ac.events, key, "execute");
         if (exec !== undefined) {
-          items.push({ id: `access.${role}.event.${key}`, category: "permission", target: role, title: `role=${role}: event ${key}`, expected: exec ? "実行可" : "実行不可" });
+          items.push({
+            id: `access.${role}.event.${key}`,
+            category: "permission",
+            target: role,
+            title: `role=${role}: event ${key}`,
+            expected: exec ? "実行可" : "実行不可",
+          });
         }
       }
     }
@@ -346,13 +405,31 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
       for (const [name, p] of Object.entries(map)) {
         if (!isObject(p)) continue;
         if (p.required === true) {
-          items.push({ id: `param.${kind}.${name}.required`, category: "param", target: name, title: `${kind} ${name}: 欠如`, expected: "必須エラーになる" });
+          items.push({
+            id: `param.${kind}.${name}.required`,
+            category: "param",
+            target: name,
+            title: `${kind} ${name}: 欠如`,
+            expected: "必須エラーになる",
+          });
         }
         if (Array.isArray(p.enum)) {
-          items.push({ id: `param.${kind}.${name}.enum`, category: "param", target: name, title: `${kind} ${name}: enum 外の値`, expected: "不正値として扱われる" });
+          items.push({
+            id: `param.${kind}.${name}.enum`,
+            category: "param",
+            target: name,
+            title: `${kind} ${name}: enum 外の値`,
+            expected: "不正値として扱われる",
+          });
         }
         if (p.default !== undefined) {
-          items.push({ id: `param.${kind}.${name}.default`, category: "param", target: name, title: `${kind} ${name}: 未指定`, expected: `既定値 ${String(p.default)} が使われる` });
+          items.push({
+            id: `param.${kind}.${name}.default`,
+            category: "param",
+            target: name,
+            title: `${kind} ${name}: 未指定`,
+            expected: `既定値 ${String(p.default)} が使われる`,
+          });
         }
       }
     }
@@ -373,7 +450,9 @@ export function generateTestItems(screen: unknown, testData?: unknown): TestItem
         const expected = isObject(raw.expected) ? raw.expected : undefined;
         const expectedFields = expected && isObject(expected.fields) ? expected.fields : undefined;
         const fieldText = expectedFields
-          ? Object.entries(expectedFields).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(" / ")
+          ? Object.entries(expectedFields)
+              .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+              .join(" / ")
           : "初期表示を確認する";
         items.push({
           id: `fixture.${fixtureId}.initial`,

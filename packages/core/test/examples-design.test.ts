@@ -3,11 +3,15 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
 
-interface Mapping { target: string }
+interface Mapping {
+  target: string;
+}
 interface ScreenExample {
   screen: {
     design?: { images?: Array<{ url: string; mappings?: Mapping[] }> };
-    layout?: { sections?: Array<{ fields?: string[]; items?: Array<{ field?: string; component?: string }> }> };
+    layout?: {
+      sections?: Array<{ fields?: string[]; items?: Array<{ field?: string; component?: string }> }>;
+    };
   };
 }
 
@@ -35,16 +39,19 @@ describe("example design references", () => {
       if (/\/(?:notification|role)-(?:detail|edit|list)\.svg$/.test(image.url)) {
         const svg = readFileSync(resolve("apps/viewer/public", image.url), "utf8");
         for (const mapping of image.mappings ?? []) {
-          expect(svg, "missing drawn Screen Element for " + mapping.target).toContain('data-screen-element="' + mapping.target + '"');
+          expect(svg, "missing drawn Screen Element for " + mapping.target).toContain(
+            'data-screen-element="' + mapping.target + '"',
+          );
         }
       }
     }
 
     const targets = images.flatMap((image) => image.mappings ?? []).map((mapping) => mapping.target);
-    const elements = (example.screen.layout?.sections ?? []).flatMap((section) =>
-      section.items?.map((item) => item.field ?? item.component).filter((item): item is string => !!item)
-        ?? section.fields
-        ?? [],
+    const elements = (example.screen.layout?.sections ?? []).flatMap(
+      (section) =>
+        section.items?.map((item) => item.field ?? item.component).filter((item): item is string => !!item) ??
+        section.fields ??
+        [],
     );
     for (const element of elements) {
       expect(

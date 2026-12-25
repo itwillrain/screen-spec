@@ -1,10 +1,10 @@
 # 最初の画面仕様を作って直す
 
-Node.js 22 と npm を用意し、リポジトリのルートで次を実行する。以降のコマンドは同じ場所で実行する。
+Node.js 22.13 以降の 22 系と pnpm 11.25.0 を用意し、リポジトリのルートで次を実行する。以降のコマンドは同じ場所で実行する。
 
 ```sh
-npm ci --no-audit --no-fund
-npm run build:packages
+pnpm install --frozen-lockfile
+pnpm run build:packages
 ```
 
 ## 1. 反映ボタンを書く

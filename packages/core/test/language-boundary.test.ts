@@ -11,7 +11,7 @@ const example = (path: string) => fileURLToPath(new URL(`../../../examples/${pat
 const json = (path: string): unknown => JSON.parse(readFileSync(example(path), "utf8"));
 type Screen = EvaluationScreen & { id: string };
 async function screen(path: string): Promise<Screen> {
-  return (await resolveDocument(example(path)) as { screen: Screen }).screen;
+  return ((await resolveDocument(example(path))) as { screen: Screen }).screen;
 }
 
 it("M11: CSV サンプルと Fixture が既存 v0.1 で有効", async () => {
@@ -25,8 +25,15 @@ it("ユーザー編集では Actor と編集対象ロールを独立に評価す
   const operation = prepareOperation(await screen("pages/users/edit.screen.yaml"), "edit");
   const input = { state: "viewing", actor: "admin", fields: { role: "admin" } };
   assert.deepEqual(operation.evaluate(input), { kind: "selected", branch: "editable", to: "editing" });
-  assert.deepEqual(operation.evaluate({ ...input, fields: { role: "viewer" } }), { kind: "selected", branch: "readOnly", to: "viewing" });
-  assert.deepEqual(operation.evaluate({ ...input, actor: "viewer" }), { kind: "denied", reason: "permission" });
+  assert.deepEqual(operation.evaluate({ ...input, fields: { role: "viewer" } }), {
+    kind: "selected",
+    branch: "readOnly",
+    to: "viewing",
+  });
+  assert.deepEqual(operation.evaluate({ ...input, actor: "viewer" }), {
+    kind: "denied",
+    reason: "permission",
+  });
   assert.equal(operation.evaluate({ ...input, fields: {} }).kind, "inconclusive");
 });
 
@@ -34,8 +41,15 @@ it("CSV 反映は候補ありの preview でのみ可能。入力不足を不可
   const apply = prepareOperation(await screen("yabane/exchange.screen.yaml"), "apply");
   const input = { state: "preview", fields: { candidateTaskCount: 1, replace: false } };
   assert.deepEqual(apply.evaluate(input), { kind: "selected", branch: "append", to: "applied" });
-  assert.deepEqual(apply.evaluate({ ...input, fields: { ...input.fields, replace: true } }), { kind: "selected", branch: "replace", to: "applied" });
-  assert.deepEqual(apply.evaluate({ ...input, fields: { ...input.fields, candidateTaskCount: 0 } }), { kind: "denied", reason: "enabled" });
+  assert.deepEqual(apply.evaluate({ ...input, fields: { ...input.fields, replace: true } }), {
+    kind: "selected",
+    branch: "replace",
+    to: "applied",
+  });
+  assert.deepEqual(apply.evaluate({ ...input, fields: { ...input.fields, candidateTaskCount: 0 } }), {
+    kind: "denied",
+    reason: "enabled",
+  });
   assert.equal(apply.evaluate({ ...input, fields: {} }).kind, "inconclusive");
   for (const state of ["idle", "reading", "failed", "applied"]) {
     assert.deepEqual(apply.evaluate({ ...input, state }), { kind: "denied", reason: "state" });
@@ -63,7 +77,10 @@ it("再読込失敗までの遷移先は求められるが候補消去の実行�
   // 旧候補が残った仮の入力でも状態により不可。この結果だけでは消去を証明できない。
   const apply = prepareOperation(spec, "apply");
   assert.deepEqual(apply.evaluate({ ...previous, state: failed.to }), { kind: "denied", reason: "state" });
-  assert.deepEqual(apply.evaluate({ state: failed.to, fields: input.fields }), { kind: "denied", reason: "state" });
+  assert.deepEqual(apply.evaluate({ state: failed.to, fields: input.fields }), {
+    kind: "denied",
+    reason: "state",
+  });
 });
 
 it("失敗状態の操作禁止を検証し、状態制約を壊すと旧候補の反例が出る", async () => {
@@ -78,22 +95,38 @@ it("失敗状態の操作禁止を検証し、状態制約を壊すと旧候補�
   const counterexample = verifyOperationUnavailable(broken, "apply", domain);
   assert.equal(counterexample.status, "counterexample");
   assert.deepEqual(counterexample.counterexample?.input.fields, { candidateTaskCount: 1, replace: false });
-  assert.deepEqual(counterexample.counterexample?.result, { kind: "selected", branch: "append", to: "applied" });
+  assert.deepEqual(counterexample.counterexample?.result, {
+    kind: "selected",
+    branch: "append",
+    to: "applied",
+  });
 });
 
 it("追加・入替の分岐網羅率は観測 Fixture で計算し、計画更新の正しさとは区別する", async () => {
   const spec = await screen("yabane/exchange.screen.yaml");
-  const data = (await resolveDocument(example("yabane/exchange.fixtures.yaml")) as { testData: { fixtures: unknown[]; screen: string } }).testData;
+  const data = (
+    (await resolveDocument(example("yabane/exchange.fixtures.yaml"))) as {
+      testData: { fixtures: unknown[]; screen: string };
+    }
+  ).testData;
   const config = json("yabane/exchange.apply.coverage.json");
-  const partial = calculateBranchCoverage(spec, "apply", config, [{ ...data, fixtures: data.fixtures.slice(0, 1) }]);
+  const partial = calculateBranchCoverage(spec, "apply", config, [
+    { ...data, fixtures: data.fixtures.slice(0, 1) },
+  ]);
   assert.equal(partial.ratio, 0.5);
-  assert.deepEqual(partial.branches.find((branch) => branch.id === "replace")?.missingExample?.fields, { candidateTaskCount: 1, replace: true });
+  assert.deepEqual(partial.branches.find((branch) => branch.id === "replace")?.missingExample?.fields, {
+    candidateTaskCount: 1,
+    replace: true,
+  });
   const full = calculateBranchCoverage(spec, "apply", config, [data]);
   assert.equal(full.ratio, 1);
   assert.equal(full.domainComplete, true);
   assert.deepEqual(full.diagnostics.counts, { selected: 2, denied: 2, noMatch: 0, inconclusive: 0 });
-  assert.deepEqual(full.fixtures.map((fixture) => fixture.result), [
-    { kind: "selected", branch: "append", to: "applied" },
-    { kind: "selected", branch: "replace", to: "applied" },
-  ]);
+  assert.deepEqual(
+    full.fixtures.map((fixture) => fixture.result),
+    [
+      { kind: "selected", branch: "append", to: "applied" },
+      { kind: "selected", branch: "replace", to: "applied" },
+    ],
+  );
 });

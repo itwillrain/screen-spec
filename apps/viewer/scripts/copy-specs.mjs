@@ -52,5 +52,7 @@ export function copySpecs(examplesDir = defaultExamplesDir, outDir = defaultOutD
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const manifests = copySpecs();
-  console.log(`[copy-specs] copied specs and wrote manifests (${manifests.screens.length} screens, ${manifests.testData.length} testData, ${manifests.components.length} component documents)`);
+  console.log(
+    `[copy-specs] copied specs and wrote manifests (${manifests.screens.length} screens, ${manifests.testData.length} testData, ${manifests.components.length} component documents)`,
+  );
 }

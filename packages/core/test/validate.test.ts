@@ -31,7 +31,10 @@ function example(name: string): string {
 
 describe("YAML serialization", () => {
   it("構造化されたContractをYAMLへ整形できる", () => {
-    const yaml = stringifyYaml({ label: "メールアドレス", validations: [{ ["$" + "ref"]: "./common.yaml#/validations/Required" }] });
+    const yaml = stringifyYaml({
+      label: "メールアドレス",
+      validations: [{ ["$" + "ref"]: "./common.yaml#/validations/Required" }],
+    });
     expect(yaml).toContain("label: メールアドレス");
     expect(yaml).toContain("$ref: ./common.yaml#/validations/Required");
   });
@@ -190,7 +193,9 @@ describe("状態機械の解析（analyzeScreen・案C）", () => {
       },
     };
     const diags = analyzeScreen(screen);
-    expect(diags.some((d) => d.code === "expectation-navigate-mismatch" && d.severity === "error")).toBe(true);
+    expect(diags.some((d) => d.code === "expectation-navigate-mismatch" && d.severity === "error")).toBe(
+      true,
+    );
   });
 
   it("expects.fields が未定義フィールドを参照すると warning", () => {
@@ -277,16 +282,24 @@ describe("Field Binding解析（ADR 0009）", () => {
 
   it("動的Optionsとloadingの正しい契約は診断なし", () => {
     const screen = {
-      fields: { role: { type: "select" } }, data,
+      fields: { role: { type: "select" } },
+      data,
       apiBindings: { getRoles: { response: { mapping: { "data.roles": "roles" } } } },
-      fieldBindings: { role: { options: { source: "data.roles", item: { value: "id", label: "name" } }, loading: { source: "api.getRoles.loading" } } },
+      fieldBindings: {
+        role: {
+          options: { source: "data.roles", item: { value: "id", label: "name" } },
+          loading: { source: "api.getRoles.loading" },
+        },
+      },
     };
     expect(analyzeScreen(screen)).toEqual([]);
   });
 
   it("供給元がないScreen Dataはerror", () => {
     const diagnostics = analyzeScreen({ data });
-    expect(diagnostics).toContainEqual(expect.objectContaining({ severity: "error", code: "screen-data-without-producer", where: "roles" }));
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ severity: "error", code: "screen-data-without-producer", where: "roles" }),
+    );
   });
 
   it("複数APIが同じScreen Dataを供給するとerror", () => {
@@ -297,16 +310,30 @@ describe("Field Binding解析（ADR 0009）", () => {
         second: { response: { mapping: { "data.roles": "roles" } } },
       },
     });
-    expect(diagnostics).toContainEqual(expect.objectContaining({ severity: "error", code: "screen-data-multiple-producers", where: "roles" }));
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ severity: "error", code: "screen-data-multiple-producers", where: "roles" }),
+    );
   });
 
   it("静的・動的Options競合と不正な参照はerror", () => {
     const screen = {
-      fields: { role: { type: "select", options: [] } }, data,
-      fieldBindings: { role: { options: { source: "data.missing", item: { value: "id", label: "title" } }, loading: { source: "api.missing.loading" } } },
+      fields: { role: { type: "select", options: [] } },
+      data,
+      fieldBindings: {
+        role: {
+          options: { source: "data.missing", item: { value: "id", label: "title" } },
+          loading: { source: "api.missing.loading" },
+        },
+      },
     };
     const errors = analyzeScreen(screen).filter((diagnostic) => diagnostic.severity === "error");
-    expect(errors.map((diagnostic) => diagnostic.code)).toEqual(expect.arrayContaining(["static-and-dynamic-options", "unknown-options-data-source", "unknown-loading-source"]));
+    expect(errors.map((diagnostic) => diagnostic.code)).toEqual(
+      expect.arrayContaining([
+        "static-and-dynamic-options",
+        "unknown-options-data-source",
+        "unknown-loading-source",
+      ]),
+    );
   });
 });
 
@@ -545,13 +572,15 @@ describe("横断解析（analyzeProject）", () => {
   });
 
   it("testDataの未知画面・field・paramを警告する", () => {
-    const screens = [{
-      id: "user-edit",
-      screen: {
-        fields: { name: {} },
-        params: { path: { userId: {} } },
+    const screens = [
+      {
+        id: "user-edit",
+        screen: {
+          fields: { name: {} },
+          params: { path: { userId: {} } },
+        },
       },
-    }];
+    ];
     const diags = analyzeProject(screens, [
       { testData: { screen: "missing", fixtures: [{ id: "x" }] }, source: "missing.yaml" },
       {
@@ -575,11 +604,13 @@ describe("横断解析（analyzeProject）", () => {
       { testData: { screen: "a", fixtures: [{ id: "same" }] }, source: "a-1.yaml" },
       { testData: { screen: "a", fixtures: [{ id: "same" }] }, source: "a-2.yaml" },
     ]);
-    expect(diags).toContainEqual(expect.objectContaining({
-      severity: "error",
-      code: "duplicate-project-fixture-id",
-      where: "a-2.yaml",
-    }));
+    expect(diags).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        code: "duplicate-project-fixture-id",
+        where: "a-2.yaml",
+      }),
+    );
   });
 });
 
@@ -598,12 +629,14 @@ screen:
   apiBindings:
     a:
       openapi: { operationId: ${opId}, specRef: ./api.yaml }`;
-  const loaderFor = (screenText: string): DocumentLoader => (uri) => {
-    const name = uri.slice(BASE.length);
-    if (name === "screen.yaml") return screenText;
-    if (name === "api.yaml") return api;
-    throw new Error(`404 ${uri}`);
-  };
+  const loaderFor =
+    (screenText: string): DocumentLoader =>
+    (uri) => {
+      const name = uri.slice(BASE.length);
+      if (name === "screen.yaml") return screenText;
+      if (name === "api.yaml") return api;
+      throw new Error(`404 ${uri}`);
+    };
 
   it("operationId が存在すれば warning なし", async () => {
     const text = screenFor("getIt");
@@ -643,10 +676,15 @@ screen:
       response:
         mapping:
           fields.name: data.missing`;
-    const loader: DocumentLoader = (uri) => uri.endsWith("api.yaml") ? richApi : text;
+    const loader: DocumentLoader = (uri) => (uri.endsWith("api.yaml") ? richApi : text);
     const result = await validateSpec(text, `${BASE}screen.yaml`, loader);
     expect(result.valid).toBe(false);
-    expect(result.issues).toContainEqual(expect.objectContaining({ stage: "openapi", path: "/screen/apiBindings/a/response/mapping/fields.name" }));
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        stage: "openapi",
+        path: "/screen/apiBindings/a/response/mapping/fields.name",
+      }),
+    );
   });
 
   it("operationId が無ければ openapi warning", async () => {
@@ -658,7 +696,8 @@ screen:
 
 describe("compose廃止", () => {
   it("composeを含むFieldはschema error", async () => {
-    const result = await validateSpec(`specVersion: "0.1"
+    const result = await validateSpec(
+      `specVersion: "0.1"
 screen:
   id: s
   name: S
@@ -672,7 +711,12 @@ components:
   fields:
     Base:
       label: Base
-      type: text`, "https://example.test/screen.yaml", async () => { throw new Error("unexpected load"); });
+      type: text`,
+      "https://example.test/screen.yaml",
+      async () => {
+        throw new Error("unexpected load");
+      },
+    );
     expect(result.valid).toBe(false);
   });
 });
@@ -847,7 +891,10 @@ describe("バリデーション語彙（ADR 0002）", () => {
         title: {
           label: "タイトル",
           type: "text",
-          validations: [{ rule: "required" }, { rule: "maxLength", value: 100, message: "100文字以内で入力してください" }],
+          validations: [
+            { rule: "required" },
+            { rule: "maxLength", value: 100, message: "100文字以内で入力してください" },
+          ],
         },
       },
     });
@@ -933,11 +980,19 @@ describe("テスト項目自動生成", () => {
     });
 
     const categories = new Set(items.map((item) => item.category));
-    expect(categories).toEqual(new Set(["required", "validation", "visibility", "enablement", "transition", "permission", "param"]));
+    expect(categories).toEqual(
+      new Set(["required", "validation", "visibility", "enablement", "transition", "permission", "param"]),
+    );
     expect(items.some((item) => item.id === "field.name.maxLength.over")).toBe(true);
-    expect(items.some((item) => item.id === "event.submit.error.case0" && item.expected.includes("state=editing"))).toBe(true);
-    expect(items.some((item) => item.id === "event.submit.success" && item.expected.includes("保存しました"))).toBe(true);
-    expect(items.some((item) => item.id === "access.editor.field.name" && item.expected.includes("編集=可"))).toBe(true);
+    expect(
+      items.some((item) => item.id === "event.submit.error.case0" && item.expected.includes("state=editing")),
+    ).toBe(true);
+    expect(
+      items.some((item) => item.id === "event.submit.success" && item.expected.includes("保存しました")),
+    ).toBe(true);
+    expect(
+      items.some((item) => item.id === "access.editor.field.name" && item.expected.includes("編集=可")),
+    ).toBe(true);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
   });
 
@@ -951,13 +1006,15 @@ describe("テスト項目自動生成", () => {
       { id: "user-edit", fields: { name: {}, role: {} } },
       {
         screen: "user-edit",
-        fixtures: [{
-          id: "existingEditor",
-          description: "既存editorを表示",
-          params: { userId: "u-001" },
-          given: { user: { id: "u-001", role: "editor" } },
-          expected: { fields: { name: "田中太郎", role: "editor" } },
-        }],
+        fixtures: [
+          {
+            id: "existingEditor",
+            description: "既存editorを表示",
+            params: { userId: "u-001" },
+            given: { user: { id: "u-001", role: "editor" } },
+            expected: { fields: { name: "田中太郎", role: "editor" } },
+          },
+        ],
       },
     );
     expect(items).toContainEqual({
@@ -974,37 +1031,40 @@ describe("テスト項目自動生成", () => {
   });
 
   it("別画面向けtestDataは導出しない", () => {
-    const items = generateTestItems(
-      { id: "user-edit" },
-      { screen: "user-list", fixtures: [{ id: "list" }] },
-    );
+    const items = generateTestItems({ id: "user-edit" }, { screen: "user-list", fixtures: [{ id: "list" }] });
     expect(items).toEqual([]);
   });
 
   it("Markdownでパイプ・改行をエスケープしJSONキー順を安定化する", () => {
-    const markdown = testItemsToMarkdown([{
-      id: "fixture.a.initial",
-      category: "fixture",
-      target: "a",
-      title: "日本語 | 条件\n続き",
-      expected: "表示",
-      params: { z: 1, a: "値" },
-    }]);
+    const markdown = testItemsToMarkdown([
+      {
+        id: "fixture.a.initial",
+        category: "fixture",
+        target: "a",
+        title: "日本語 | 条件\n続き",
+        expected: "表示",
+        params: { z: 1, a: "値" },
+      },
+    ]);
     expect(markdown).toContain("日本語 \\| 条件<br>続き");
     expect(markdown).toContain('{"a":"値","z":1}');
     expect(markdown.endsWith("\n")).toBe(true);
   });
 
   it("CSVでカンマ・引用符・改行をエスケープする", () => {
-    const csv = testItemsToCsv([{
-      id: "field.name.required",
-      category: "required",
-      target: "name",
-      title: '姓, "名"\n入力',
-      expected: "必須エラー",
-    }]);
+    const csv = testItemsToCsv([
+      {
+        id: "field.name.required",
+        category: "required",
+        target: "name",
+        title: '姓, "名"\n入力',
+        expected: "必須エラー",
+      },
+    ]);
     expect(csv).toContain('"姓, ""名""\n入力"');
-    expect(csv.split("\r\n")[0]).toBe("id,category,target,title,fixtureId,params,given,expected,expectedFields");
+    expect(csv.split("\r\n")[0]).toBe(
+      "id,category,target,title,fixtureId,params,given,expected,expectedFields",
+    );
     expect(csv.endsWith("\r\n")).toBe(true);
   });
 });
@@ -1083,7 +1143,6 @@ describe("params（path / query）", () => {
   });
 });
 
-
 describe("UI Component Field集合", () => {
   it("内部FieldのbindingとeventIdを接続できる", () => {
     const screen = {
@@ -1129,49 +1188,131 @@ describe("Design Mapping", () => {
     const diagnostics = analyzeScreen({
       fields: { keyword: { type: "text" } },
       ui: { pagination: { component: { fields: { pageNumbers: { type: "list" } } } } },
-      design: { images: [{ mappings: [
-        { target: "keyword", regions: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2 }] },
-        { target: "pagination.pageNumbers", regions: [{ x: 0.5, y: 0.5, width: 0.4, height: 0.4 }] },
-      ] }] },
+      design: {
+        images: [
+          {
+            mappings: [
+              { target: "keyword", regions: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2 }] },
+              { target: "pagination.pageNumbers", regions: [{ x: 0.5, y: 0.5, width: 0.4, height: 0.4 }] },
+            ],
+          },
+        ],
+      },
     });
     expect(diagnostics.map((item) => item.code)).not.toContain("unknown-design-mapping-target");
   });
 
   it("未知のtargetと画像外の領域をerrorにする", () => {
-    const diagnostics = analyzeScreen({ design: { images: [{ mappings: [{ target: "missing", regions: [{ x: 0.8, y: 0.8, width: 0.3, height: 0.3 }] }] }] } });
-    expect(diagnostics.map((item) => item.code)).toEqual(expect.arrayContaining(["unknown-design-mapping-target", "design-region-out-of-bounds"]));
+    const diagnostics = analyzeScreen({
+      design: {
+        images: [
+          { mappings: [{ target: "missing", regions: [{ x: 0.8, y: 0.8, width: 0.3, height: 0.3 }] }] },
+        ],
+      },
+    });
+    expect(diagnostics.map((item) => item.code)).toEqual(
+      expect.arrayContaining(["unknown-design-mapping-target", "design-region-out-of-bounds"]),
+    );
   });
 });
 
 describe("Component Usage Graph", () => {
   const commonUri = "https://example.test/specs/common.yaml";
   const screenUri = "https://example.test/specs/user.screen.yaml";
-  const common = { components: { validations: { Required: { rule: "required" } }, fields: { Email: { type: "email", validations: [{ ["$" + "ref"]: "#/components/validations/Required" }] } } } };
-  const screen = { screen: { id: "user", fields: { email: { ["$" + "ref"]: "./common.yaml#/components/fields/Email" }, name: { type: "text", validations: [{ ["$" + "ref"]: "./common.yaml#/components/validations/Required" }] } } } };
+  const common = {
+    components: {
+      validations: { Required: { rule: "required" } },
+      fields: {
+        Email: { type: "email", validations: [{ ["$" + "ref"]: "#/components/validations/Required" }] },
+      },
+    },
+  };
+  const screen = {
+    screen: {
+      id: "user",
+      fields: {
+        email: { ["$" + "ref"]: "./common.yaml#/components/fields/Email" },
+        name: {
+          type: "text",
+          validations: [{ ["$" + "ref"]: "./common.yaml#/components/validations/Required" }],
+        },
+      },
+    },
+  };
 
   it("直接利用、依存、波及Fieldを区別する", () => {
-    const graph = buildComponentUsageGraph([{ uri: screenUri, document: screen }, { uri: commonUri, document: common }]);
+    const graph = buildComponentUsageGraph([
+      { uri: screenUri, document: screen },
+      { uri: commonUri, document: common },
+    ]);
     const email = commonUri + "#/components/fields/Email";
     const required = commonUri + "#/components/validations/Required";
-    expect(graph.usages.some((usage) => usage.componentId === email && usage.screenId === "user" && usage.fieldId === "email")).toBe(true);
-    expect(graph.usages.some((usage) => usage.componentId === required && usage.referrerComponentId === email)).toBe(true);
-    expect(graph.impacts.filter((impact) => impact.componentId === required).map((impact) => impact.fieldId).sort()).toEqual(["email", "name"]);
+    expect(
+      graph.usages.some(
+        (usage) => usage.componentId === email && usage.screenId === "user" && usage.fieldId === "email",
+      ),
+    ).toBe(true);
+    expect(
+      graph.usages.some((usage) => usage.componentId === required && usage.referrerComponentId === email),
+    ).toBe(true);
+    expect(
+      graph.impacts
+        .filter((impact) => impact.componentId === required)
+        .map((impact) => impact.fieldId)
+        .sort(),
+    ).toEqual(["email", "name"]);
     expect(graph.diagnostics).toEqual([]);
   });
 
   it("UI Componentの利用と影響Instanceを追跡する", () => {
-    const common = { components: { ui: { Pagination: { name: "Pagination", fields: { pageNumbers: { label: "Page numbers", type: "list", eventId: "pageChange" } } } } } };
-    const screen = { screen: { id: "users", ui: { pagination: { component: { ["$" + "ref"]: "./common.yaml#/components/ui/Pagination" } } } } };
-    const graph = buildComponentUsageGraph([{ uri: screenUri, document: screen }, { uri: commonUri, document: common }]);
+    const common = {
+      components: {
+        ui: {
+          Pagination: {
+            name: "Pagination",
+            fields: { pageNumbers: { label: "Page numbers", type: "list", eventId: "pageChange" } },
+          },
+        },
+      },
+    };
+    const screen = {
+      screen: {
+        id: "users",
+        ui: { pagination: { component: { ["$" + "ref"]: "./common.yaml#/components/ui/Pagination" } } },
+      },
+    };
+    const graph = buildComponentUsageGraph([
+      { uri: screenUri, document: screen },
+      { uri: commonUri, document: common },
+    ]);
     const pagination = commonUri + "#/components/ui/Pagination";
     expect(graph.components.find((component) => component.id === pagination)?.kind).toBe("ui");
-    expect(graph.usages.some((usage) => usage.componentId === pagination && usage.instanceId === "pagination")).toBe(true);
-    expect(graph.instanceImpacts).toContainEqual({ componentId: pagination, screenId: "users", instanceId: "pagination" });
+    expect(
+      graph.usages.some((usage) => usage.componentId === pagination && usage.instanceId === "pagination"),
+    ).toBe(true);
+    expect(graph.instanceImpacts).toContainEqual({
+      componentId: pagination,
+      screenId: "users",
+      instanceId: "pagination",
+    });
   });
 
   it("aliasをerror、未使用をwarningにする", () => {
-    const graph = buildComponentUsageGraph([{ uri: commonUri, document: { components: { fields: { Alias: { ["$" + "ref"]: "#/components/fields/Real" }, Real: { type: "text" } } } } }]);
-    expect(graph.diagnostics.some((item) => item.code === "component-alias" && item.severity === "error")).toBe(true);
-    expect(graph.diagnostics.some((item) => item.code === "unused-component" && item.severity === "warning")).toBe(true);
+    const graph = buildComponentUsageGraph([
+      {
+        uri: commonUri,
+        document: {
+          components: {
+            fields: { Alias: { ["$" + "ref"]: "#/components/fields/Real" }, Real: { type: "text" } },
+          },
+        },
+      },
+    ]);
+    expect(
+      graph.diagnostics.some((item) => item.code === "component-alias" && item.severity === "error"),
+    ).toBe(true);
+    expect(
+      graph.diagnostics.some((item) => item.code === "unused-component" && item.severity === "warning"),
+    ).toBe(true);
   });
 });

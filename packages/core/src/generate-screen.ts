@@ -2,20 +2,24 @@ import type { EvaluationScreen } from "./evaluate.js";
 import type { ValueContract } from "./screen-value.js";
 
 function union(keys: string[]) {
-  return keys.map(key => JSON.stringify(key)).join(" | ") || "never";
+  return keys.map((key) => JSON.stringify(key)).join(" | ") || "never";
 }
 
 /** M7 が参照する項目だけを生成物に残す。 */
 function project(screen: EvaluationScreen): EvaluationScreen {
-  const fields = Object.fromEntries(Object.entries(screen.fields ?? {}).map(([key, field]) => {
-    const { type, eventId, visibleWhen, enabledWhen, permission } = field;
-    return [key, { type, eventId, visibleWhen, enabledWhen, permission }];
-  }));
-  const events = Object.fromEntries(Object.entries(screen.events ?? {}).map(([key, event]) => {
-    const { trigger, from, to, target } = event;
-    const branches = event.branches?.map(({ id, when, otherwise, to }) => ({ id, when, otherwise, to }));
-    return [key, { trigger, from, to, target, branches }];
-  }));
+  const fields = Object.fromEntries(
+    Object.entries(screen.fields ?? {}).map(([key, field]) => {
+      const { type, eventId, visibleWhen, enabledWhen, permission } = field;
+      return [key, { type, eventId, visibleWhen, enabledWhen, permission }];
+    }),
+  );
+  const events = Object.fromEntries(
+    Object.entries(screen.events ?? {}).map(([key, event]) => {
+      const { trigger, from, to, target } = event;
+      const branches = event.branches?.map(({ id, when, otherwise, to }) => ({ id, when, otherwise, to }));
+      return [key, { trigger, from, to, target, branches }];
+    }),
+  );
   return { fields, events, accessControl: screen.accessControl, permissions: screen.permissions };
 }
 
@@ -30,7 +34,7 @@ export function generateScreenModule(
       throw new TypeError("Invalid field type: " + key);
     }
   }
-  const members = Object.keys(fields).map(key => {
+  const members = Object.keys(fields).map((key) => {
     const type = Object.hasOwn(types, key) ? types[key] : "unknown";
     return "    " + JSON.stringify(key) + "?: " + type + ";";
   });

@@ -159,11 +159,7 @@ async function resolveRefObject(node: Record<string, unknown>, ctx: ResolveConte
  * @param entryUri エントリの絶対 URI（相対 $ref の基準。Node は file:// URL、ブラウザは http(s) URL）
  * @param load URI からドキュメント本文を取得するローダー（Node=fs / ブラウザ=fetch）
  */
-export async function resolveRefs(
-  root: unknown,
-  entryUri: string,
-  load: DocumentLoader,
-): Promise<unknown> {
+export async function resolveRefs(root: unknown, entryUri: string, load: DocumentLoader): Promise<unknown> {
   const cache = new Map<string, unknown>([[entryUri, root]]);
   return resolveNode(root, { baseUri: entryUri, docRoot: root, cache, load, stack: [] });
 }

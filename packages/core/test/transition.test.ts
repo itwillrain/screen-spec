@@ -7,7 +7,7 @@ import type { EvaluationScreen } from "../src/evaluate.js";
 import { prepareTransition, type TransitionRule } from "../src/transition.js";
 
 const path = fileURLToPath(new URL("../../../examples/yabane/exchange.screen.yaml", import.meta.url));
-const { screen } = await resolveDocument(path) as { screen: EvaluationScreen };
+const { screen } = (await resolveDocument(path)) as { screen: EvaluationScreen };
 const start = {
   kind: "input",
   set: { candidate: null, candidateTaskCount: 0, error: null },
@@ -16,7 +16,8 @@ const start = {
 const first = prepareTransition(screen, "readFirst", start);
 const again = prepareTransition(screen, "readAgain", start);
 const success = prepareTransition(screen, "readSucceeded", {
-  kind: "outcome", copy: { candidate: "string", candidateTaskCount: "number" },
+  kind: "outcome",
+  copy: { candidate: "string", candidateTaskCount: "number" },
 });
 const failure = prepareTransition(screen, "readFailed", { kind: "outcome", copy: { error: "string" } });
 const apply = prepareTransition(screen, "apply", { kind: "input" });
@@ -34,7 +35,10 @@ it("読込を再現し、再読込の開始時点で旧候補を破棄し、失�
   const preview = success(reading.next, parsed);
   assert.equal(preview.kind, "transition");
   assert.deepEqual(preview.requests, []);
-  assert.deepEqual(preview.next, { state: "preview", fields: { ...empty, candidate: "UI", candidateTaskCount: 1 } });
+  assert.deepEqual(preview.next, {
+    state: "preview",
+    fields: { ...empty, candidate: "UI", candidateTaskCount: 1 },
+  });
   const applied = apply(preview.next, { kind: "input", fields: {} });
   assert.equal(applied.kind, "transition");
   assert.equal(applied.branch, "append");
@@ -54,14 +58,20 @@ it("異なる状態や入力種別では遷移も要求も返さない", () => {
   assert.deepEqual(success(initial, parsed), { kind: "denied", reason: "state" });
   assert.deepEqual(first(initial, parsed), { kind: "invalid-message", expected: "input" });
   assert.deepEqual(first(initial, { ...file, fields: {} }), {
-    kind: "invalid-value", at: ["input", "csv"], reason: "missing", expected: "string",
+    kind: "invalid-value",
+    at: ["input", "csv"],
+    reason: "missing",
+    expected: "string",
   });
 });
 
 it("不正な外部結果は一部だけ反映しない", () => {
   const reading = { state: "reading", fields: Object.freeze({ ...empty }) };
   for (const count of ["1", NaN, null]) {
-    const result = success(reading, { kind: "outcome", fields: { candidate: "UI", candidateTaskCount: count } });
+    const result = success(reading, {
+      kind: "outcome",
+      fields: { candidate: "UI", candidateTaskCount: count },
+    });
     assert.equal(result.kind, "invalid-value");
     assert.deepEqual(result.at, ["input", "candidateTaskCount"]);
     assert.deepEqual(reading.fields, empty);
@@ -76,8 +86,14 @@ it("更新規則を省くと expects があっても旧候補は消えない", (
 });
 
 it("更新先の重複と非有限数は準備時に拒否する", () => {
-  assert.throws(() => prepareTransition(screen, "readFirst", { ...start, copy: { candidate: "string" } }), /candidate/);
-  assert.throws(() => prepareTransition(screen, "readFirst", { kind: "input", set: { count: Infinity } }), /count/);
+  assert.throws(
+    () => prepareTransition(screen, "readFirst", { ...start, copy: { candidate: "string" } }),
+    /candidate/,
+  );
+  assert.throws(
+    () => prepareTransition(screen, "readFirst", { kind: "input", set: { count: Infinity } }),
+    /count/,
+  );
 });
 
 function exchangeSearch(broken: boolean, extra: TransitionCase[] = []) {
@@ -88,12 +104,21 @@ function exchangeSearch(broken: boolean, extra: TransitionCase[] = []) {
   return prepareSequenceSearch(model, [
     ...extra,
     { eventId: "apply", rule: { kind: "input" }, message: { kind: "input", fields: {} } },
-    { eventId: "readFailed", rule: { kind: "outcome", copy: { error: "string" } },
-      message: { kind: "outcome", fields: { error: "missing-days" } } },
-    { eventId: "readAgain", rule: broken ? { ...start, set: {} } : start,
-      message: { kind: "input", fields: { csv: "task\nUX" } } },
-    { eventId: "readSucceeded", rule: { kind: "outcome", copy: { candidate: "string", candidateTaskCount: "number" } },
-      message: parsed },
+    {
+      eventId: "readFailed",
+      rule: { kind: "outcome", copy: { error: "string" } },
+      message: { kind: "outcome", fields: { error: "missing-days" } },
+    },
+    {
+      eventId: "readAgain",
+      rule: broken ? { ...start, set: {} } : start,
+      message: { kind: "input", fields: { csv: "task\nUX" } },
+    },
+    {
+      eventId: "readSucceeded",
+      rule: { kind: "outcome", copy: { candidate: "string", candidateTaskCount: "number" } },
+      message: parsed,
+    },
     { eventId: "readFirst", rule: start, message: file },
   ]);
 }
@@ -105,8 +130,10 @@ it("M14: 旧候補の反映に至る最短の5操作を返し、修正版では�
   const report = search(initial, forbidden);
   assert.equal(report.status, "counterexample");
   assert.equal(report.depth, 5);
-  assert.deepEqual(report.counterexample?.map(s => s.eventId),
-    ["readFirst", "readSucceeded", "readAgain", "readFailed", "apply"]);
+  assert.deepEqual(
+    report.counterexample?.map((s) => s.eventId),
+    ["readFirst", "readSucceeded", "readAgain", "readFailed", "apply"],
+  );
   assert.equal(report.counterexample?.[4].before.fields.candidate, "UI");
   assert.equal(report.counterexample?.[4].result.branch, "append");
   assert.deepEqual(search(initial, forbidden), report);
@@ -137,7 +164,11 @@ it("深さと件数の上限を区別し、最後の試行で得た反例を保�
 });
 
 it("無効な入力を報告し、別経路の反例の探索を続ける", () => {
-  const invalid: TransitionCase = { eventId: "readFirst", rule: start, message: { kind: "input", fields: {} } };
+  const invalid: TransitionCase = {
+    eventId: "readFirst",
+    rule: start,
+    message: { kind: "input", fields: {} },
+  };
   const result = exchangeSearch(false, [invalid])(initial, forbidden);
   assert.equal(result.status, "inconclusive");
   assert.equal(result.unknown, 1);
@@ -153,7 +184,10 @@ it("空の探索対象を拒否し、不明なイベントで安全を断定し�
 });
 
 it("既知の観測点に戻る遷移も検査する", () => {
-  const report = exchangeSearch(false)(initial, step => step.eventId === "readAgain");
+  const report = exchangeSearch(false)(initial, (step) => step.eventId === "readAgain");
   assert.equal(report.status, "counterexample");
-  assert.deepEqual(report.counterexample?.map(step => step.eventId), ["readFirst", "readSucceeded", "readAgain"]);
+  assert.deepEqual(
+    report.counterexample?.map((step) => step.eventId),
+    ["readFirst", "readSucceeded", "readAgain"],
+  );
 });

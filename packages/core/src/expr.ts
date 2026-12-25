@@ -101,7 +101,7 @@ export interface Comparison {
   right: CondOperand;
 }
 
-export interface LogicalNode {
+interface LogicalNode {
   type: "and" | "or";
   parts: ConditionNode[];
 }

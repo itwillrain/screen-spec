@@ -12,7 +12,10 @@ test("discoverSpecFiles finds nested pages and component documents", () => {
   mkdirSync(join(root, "pages", "users"), { recursive: true });
   mkdirSync(join(root, "components"), { recursive: true });
   writeFileSync(join(root, "pages", "users", "list.screen.yaml"), "screen:\n  id: user-list\n");
-  writeFileSync(join(root, "components", "validations.yaml"), 'specVersion: "0.1"\ncomponents:\n  validations: {}\n');
+  writeFileSync(
+    join(root, "components", "validations.yaml"),
+    'specVersion: "0.1"\ncomponents:\n  validations: {}\n',
+  );
   mkdirSync(join(root, "openapi"), { recursive: true });
   writeFileSync(join(root, "openapi", "users.yaml"), "openapi: 3.1.0\ncomponents:\n  schemas: {}\n");
   writeFileSync(join(root, "invalid.screen.yaml"), "screen:\n  id: invalid\n");

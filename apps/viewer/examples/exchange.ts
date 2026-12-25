@@ -1,5 +1,9 @@
 import { createElement as h, useSyncExternalStore } from "react";
-import { createScreen, type Input, type State } from "../../../packages/core/test/fixtures/exchange.generated.js";
+import {
+  createScreen,
+  type Input,
+  type State,
+} from "../../../packages/core/test/fixtures/exchange.generated.js";
 
 const screen = createScreen();
 const reads = ["readFirst", "readAgain", "retryRead"] as const;
@@ -18,21 +22,30 @@ export function createExchange(ports: Ports) {
   const input = (): Input => ({ state, fields: { candidateTaskCount: tasks.length, replace } });
   function observe() {
     const current = input();
-    const readEvent = reads.find(id => screen.available(id, current).kind === "allowed");
+    const readEvent = reads.find((id) => screen.available(id, current).kind === "allowed");
     const visible = screen.visibleWhen("replace", current);
     const showReplace = visible.kind === "known" && visible.value;
-    return { state, showReplace, count: tasks.length, replace, readEvent, canApply: screen.available("apply", current).kind === "allowed" };
+    return {
+      state,
+      showReplace,
+      count: tasks.length,
+      replace,
+      readEvent,
+      canApply: screen.available("apply", current).kind === "allowed",
+    };
   }
   let view = observe();
   function publish() {
     view = observe();
-    listeners.forEach(listener => listener());
+    listeners.forEach((listener) => listener());
   }
   return {
     snapshot: () => view,
     subscribe(listener: () => void) {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
     setReplace(value: boolean) {
       if (replace === value) return;
@@ -70,14 +83,23 @@ export function createExchange(ports: Ports) {
 
 export function Exchange({ store }: { store: ReturnType<typeof createExchange> }) {
   const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
-  return h("section", { "aria-label": "CSV取り込み" },
+  return h(
+    "section",
+    { "aria-label": "CSV取り込み" },
     h("button", { type: "button", disabled: !view.readEvent, onClick: store.read }, "CSVを読み込む"),
     view.state === "failed" && h("p", { role: "alert" }, "読み込めませんでした"),
     h("output", null, view.count, "件"),
-    view.showReplace && h("label", null, h("input", {
-      type: "checkbox", checked: view.replace,
-      onChange: () => store.setReplace(!view.replace),
-    }), "既存の計画を入れ替える"),
+    view.showReplace &&
+      h(
+        "label",
+        null,
+        h("input", {
+          type: "checkbox",
+          checked: view.replace,
+          onChange: () => store.setReplace(!view.replace),
+        }),
+        "既存の計画を入れ替える",
+      ),
     h("button", { type: "button", disabled: !view.canApply, onClick: store.apply }, "計画に反映"),
   );
 }

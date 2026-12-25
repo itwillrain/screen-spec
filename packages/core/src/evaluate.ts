@@ -30,9 +30,18 @@ function operandValue(operand: CondOperand, fields: Readonly<Record<string, unkn
   const value = operand.type === "literal" ? operand.value : own(fields, operand.path[0]);
   if (value === undefined) return { kind: "inconclusive", reason: "missing-input", reference: operand.raw };
   if (typeof value === "number" && !Number.isFinite(value)) {
-    return { kind: "inconclusive", reason: operand.type === "literal" ? "invalid-expression" : "type-mismatch", reference: operand.raw };
+    return {
+      kind: "inconclusive",
+      reason: operand.type === "literal" ? "invalid-expression" : "type-mismatch",
+      reference: operand.raw,
+    };
   }
-  if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
     return { kind: "value", value };
   }
   return { kind: "inconclusive", reason: "type-mismatch", reference: operand.raw };
@@ -43,7 +52,8 @@ export function evaluateCondition(
   condition: ParsedCondition,
   fields: Readonly<Record<string, unknown>>,
 ): ConditionResult {
-  if (condition.errors.length || !condition.ast) return { kind: "inconclusive", reason: "invalid-expression" };
+  if (condition.errors.length || !condition.ast)
+    return { kind: "inconclusive", reason: "invalid-expression" };
   const ast = condition.ast;
   if (ast.type !== "comparison" || (ast.op !== "==" && ast.op !== "!=")) {
     return { kind: "inconclusive", reason: "unsupported-expression" };
@@ -113,7 +123,10 @@ export interface PreparedOperation {
   checkAvailability(input: EvaluationInput): AvailabilityResult;
   evaluate(input: EvaluationInput): OperationResult;
   /** 診断時だけ、操作可の場合に全 Branch の条件を独立に評価する。null は Fallback。 */
-  inspect(input: EvaluationInput): { result: OperationResult; conditions?: ReadonlyArray<ConditionResult | null> };
+  inspect(input: EvaluationInput): {
+    result: OperationResult;
+    conditions?: ReadonlyArray<ConditionResult | null>;
+  };
 }
 
 const unsupportedOperation: Inconclusive = { kind: "inconclusive", reason: "unsupported-operation" };
@@ -122,7 +135,10 @@ const unsupported: PreparedOperation = {
   evaluate: () => unsupportedOperation,
   inspect: () => ({ result: unsupportedOperation }),
 };
-export type AvailabilityResult = { kind: "allowed" } | Inconclusive | Extract<OperationResult, { kind: "denied" }>;
+export type AvailabilityResult =
+  | { kind: "allowed" }
+  | Inconclusive
+  | Extract<OperationResult, { kind: "denied" }>;
 const allowed = { kind: "allowed" } as const;
 
 /** 検証済み・参照解決済みの単一画面を対象に、条件式を一度だけパースして繰り返し評価する。 */
@@ -136,13 +152,17 @@ export function prepareOperation(
     return unsupported;
   }
   // 共通 Event の複数の Field のうちどれを操作するかは、呼び出し元が明示する。
-  const linkedFields = Object.keys(screen.fields ?? {}).filter((key) => own(screen.fields, key)?.eventId === eventId);
+  const linkedFields = Object.keys(screen.fields ?? {}).filter(
+    (key) => own(screen.fields, key)?.eventId === eventId,
+  );
   const target = targetId ?? event.target ?? (linkedFields.length === 1 ? linkedFields[0] : undefined);
   const field = target === undefined ? undefined : own(screen.fields, target);
-  if ((target !== undefined && !field)
-    || (targetId !== undefined && (event.target ? targetId !== event.target : field?.eventId !== eventId))
-    || (target === undefined && linkedFields.length > 1)
-    || field?.permission !== undefined) {
+  if (
+    (target !== undefined && !field) ||
+    (targetId !== undefined && (event.target ? targetId !== event.target : field?.eventId !== eventId)) ||
+    (target === undefined && linkedFields.length > 1) ||
+    field?.permission !== undefined
+  ) {
     return unsupported;
   }
   const visible = field?.visibleWhen === undefined ? undefined : parseCondition(field.visibleWhen);
@@ -159,15 +179,18 @@ export function prepareOperation(
   function availability(input: EvaluationInput): AvailabilityResult {
     if (input.state !== eventFrom) return { kind: "denied", reason: "state" };
     if (screen.accessControl) {
-      if (input.actor === undefined) return { kind: "inconclusive", reason: "missing-input", reference: "actor" };
+      if (input.actor === undefined)
+        return { kind: "inconclusive", reason: "missing-input", reference: "actor" };
       const role = own(screen.accessControl.roles, input.actor);
       const execute = own(role?.events, eventId)?.execute ?? own(role?.events, "*")?.execute;
       if (role?.screen?.view !== true || execute !== true) return { kind: "denied", reason: "permission" };
       if (target !== undefined) {
         const individual = own(role.fields, target);
         const wildcard = own(role.fields, "*");
-        if ((individual?.view ?? wildcard?.view) !== true
-          || (trigger === "change" && (individual?.edit ?? wildcard?.edit) !== true)) {
+        if (
+          (individual?.view ?? wildcard?.view) !== true ||
+          (trigger === "change" && (individual?.edit ?? wildcard?.edit) !== true)
+        ) {
           return { kind: "denied", reason: "permission" };
         }
       }
@@ -183,11 +206,15 @@ export function prepareOperation(
       if (result.kind === "inconclusive") return { ...result, at: "enabledWhen" };
       if (!result.value) return { kind: "denied", reason: "enabled" };
     }
-    if (input.externalAvailability === "unknown") return { kind: "inconclusive", reason: "external-availability" };
+    if (input.externalAvailability === "unknown")
+      return { kind: "inconclusive", reason: "external-availability" };
     return allowed;
   }
 
-  function select(input: EvaluationInput, inspected?: ReadonlyArray<ConditionResult | null>): OperationResult {
+  function select(
+    input: EvaluationInput,
+    inspected?: ReadonlyArray<ConditionResult | null>,
+  ): OperationResult {
     if (branches) {
       for (let index = 0; index < branches.length; index += 1) {
         const branch = branches[index];
@@ -212,9 +239,10 @@ export function prepareOperation(
     inspect(input) {
       const availabilityResult = availability(input);
       if (availabilityResult.kind !== "allowed") return { result: availabilityResult };
-      const conditions = branches?.map((branch) => branch.condition ? evaluateCondition(branch.condition, input.fields) : null);
+      const conditions = branches?.map((branch) =>
+        branch.condition ? evaluateCondition(branch.condition, input.fields) : null,
+      );
       return { result: select(input, conditions), conditions };
     },
   };
 }
-

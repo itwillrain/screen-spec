@@ -64,8 +64,15 @@ interface LayoutLike {
   sections?: Array<{ id?: unknown; title?: unknown; fields?: unknown; items?: unknown }>;
 }
 
-interface UIComponentLike { fields?: Record<string, { type?: unknown; eventId?: unknown; eventContext?: unknown }> }
-interface UIInstanceLike { component?: UIComponentLike; bindings?: Record<string, { source?: unknown; value?: unknown }>; events?: Record<string, unknown>; visibleWhen?: unknown }
+interface UIComponentLike {
+  fields?: Record<string, { type?: unknown; eventId?: unknown; eventContext?: unknown }>;
+}
+interface UIInstanceLike {
+  component?: UIComponentLike;
+  bindings?: Record<string, { source?: unknown; value?: unknown }>;
+  events?: Record<string, unknown>;
+  visibleWhen?: unknown;
+}
 
 interface DataSchemaLike {
   type?: unknown;
@@ -77,9 +84,19 @@ interface ScreenDataLike {
   schema?: DataSchemaLike;
 }
 
-interface DesignRegionLike { x?: unknown; y?: unknown; width?: unknown; height?: unknown }
-interface DesignMappingLike { target?: unknown; regions?: DesignRegionLike[] }
-interface DesignLike { images?: Array<{ mappings?: DesignMappingLike[] }> }
+interface DesignRegionLike {
+  x?: unknown;
+  y?: unknown;
+  width?: unknown;
+  height?: unknown;
+}
+interface DesignMappingLike {
+  target?: unknown;
+  regions?: DesignRegionLike[];
+}
+interface DesignLike {
+  images?: Array<{ mappings?: DesignMappingLike[] }>;
+}
 
 interface FieldBindingLike {
   options?: { source?: unknown; item?: { value?: unknown; label?: unknown } };
@@ -123,7 +140,8 @@ function analyzeAccessControl(s: ScreenLike, diagnostics: Diagnostic[]): void {
     diagnostics.push({
       severity: "warning",
       code: "mixed-permission-models",
-      message: "accessControl と旧 permissions / field.permission が併用されています。accessControl へ集約してください。",
+      message:
+        "accessControl と旧 permissions / field.permission が併用されています。accessControl へ集約してください。",
     });
   }
 
@@ -418,28 +436,38 @@ function analyzeApiExpressions(s: ScreenLike, diagnostics: Diagnostic[]): void {
     for (const target of Object.keys(b.response?.mapping ?? {})) {
       if (target.startsWith("fields.")) {
         const field = target.slice("fields.".length);
-        if (!fieldKeys.has(field)) diagnostics.push({
-          severity: "error", code: "unknown-field-in-mapping",
-          message: `apiBinding "${key}" の response.mapping が未定義のフィールド "${field}" を指しています。`, where: field,
-        });
+        if (!fieldKeys.has(field))
+          diagnostics.push({
+            severity: "error",
+            code: "unknown-field-in-mapping",
+            message: `apiBinding "${key}" の response.mapping が未定義のフィールド "${field}" を指しています。`,
+            where: field,
+          });
       } else if (target.startsWith("data.")) {
         const dataId = target.slice("data.".length);
         const producers = dataProducers.get(dataId) ?? [];
         producers.push(key);
         dataProducers.set(dataId, producers);
-        if (!(dataId in (s.data ?? {}))) diagnostics.push({
-          severity: "error", code: "unknown-data-in-mapping",
-          message: `apiBinding "${key}" の response.mapping が未定義のScreen Data "${dataId}" を指しています。`, where: dataId,
-        });
+        if (!(dataId in (s.data ?? {})))
+          diagnostics.push({
+            severity: "error",
+            code: "unknown-data-in-mapping",
+            message: `apiBinding "${key}" の response.mapping が未定義のScreen Data "${dataId}" を指しています。`,
+            where: dataId,
+          });
       } else if (!fieldKeys.has(target)) {
         diagnostics.push({
-          severity: "error", code: "unknown-field-in-mapping",
-          message: `apiBinding "${key}" の response.mapping が未定義のフィールド "${target}" を指しています。`, where: target,
+          severity: "error",
+          code: "unknown-field-in-mapping",
+          message: `apiBinding "${key}" の response.mapping が未定義のフィールド "${target}" を指しています。`,
+          where: target,
         });
       } else {
         diagnostics.push({
-          severity: "warning", code: "legacy-response-mapping-target",
-          message: `apiBinding "${key}" の response.mapping "${target}" は互換形式です。"fields.${target}" を使用してください。`, where: target,
+          severity: "warning",
+          code: "legacy-response-mapping-target",
+          message: `apiBinding "${key}" の response.mapping "${target}" は互換形式です。"fields.${target}" を使用してください。`,
+          where: target,
         });
       }
     }
@@ -447,14 +475,20 @@ function analyzeApiExpressions(s: ScreenLike, diagnostics: Diagnostic[]): void {
 
   for (const dataId of Object.keys(s.data ?? {})) {
     const producers = dataProducers.get(dataId) ?? [];
-    if (producers.length === 0) diagnostics.push({
-      severity: "error", code: "screen-data-without-producer",
-      message: `Screen Data "${dataId}" にresponse mappingの供給元がありません。`, where: dataId,
-    });
-    else if (producers.length > 1) diagnostics.push({
-      severity: "error", code: "screen-data-multiple-producers",
-      message: `Screen Data "${dataId}" に複数の供給元があります: ${producers.join(", ")}。`, where: dataId,
-    });
+    if (producers.length === 0)
+      diagnostics.push({
+        severity: "error",
+        code: "screen-data-without-producer",
+        message: `Screen Data "${dataId}" にresponse mappingの供給元がありません。`,
+        where: dataId,
+      });
+    else if (producers.length > 1)
+      diagnostics.push({
+        severity: "error",
+        code: "screen-data-multiple-producers",
+        message: `Screen Data "${dataId}" に複数の供給元があります: ${producers.join(", ")}。`,
+        where: dataId,
+      });
   }
 }
 
@@ -470,41 +504,109 @@ function analyzeFieldBindings(s: ScreenLike, diagnostics: Diagnostic[]): void {
   const data = s.data ?? {};
   const apiBindings = s.apiBindings ?? {};
   const usedData = new Set<string>();
-  for (const instance of Object.values(s.ui ?? {})) for (const binding of Object.values(instance.bindings ?? {})) { const source = asString(binding.source); if (source?.startsWith("data.")) usedData.add(source.slice(5)); }
+  for (const instance of Object.values(s.ui ?? {}))
+    for (const binding of Object.values(instance.bindings ?? {})) {
+      const source = asString(binding.source);
+      if (source?.startsWith("data.")) usedData.add(source.slice(5));
+    }
 
   for (const [fieldId, binding] of Object.entries(s.fieldBindings ?? {})) {
     const field = fields[fieldId] as { type?: unknown; options?: unknown } | undefined;
     if (!field) {
-      diagnostics.push({ severity: "error", code: "unknown-field-binding-target", message: `fieldBindingsが未定義のフィールド "${fieldId}" を指しています。`, where: fieldId });
+      diagnostics.push({
+        severity: "error",
+        code: "unknown-field-binding-target",
+        message: `fieldBindingsが未定義のフィールド "${fieldId}" を指しています。`,
+        where: fieldId,
+      });
       continue;
     }
     if (binding.options) {
       const type = asString(field.type);
-      if (type !== "select" && type !== "radio") diagnostics.push({ severity: "error", code: "options-binding-type-mismatch", message: `field "${fieldId}" の型 "${type ?? "unknown"}" はOptions Inputを受け取りません。`, where: fieldId });
-      if (field.options !== undefined) diagnostics.push({ severity: "error", code: "static-and-dynamic-options", message: `field "${fieldId}" に静的optionsと動的options bindingを同時指定できません。`, where: fieldId });
+      if (type !== "select" && type !== "radio")
+        diagnostics.push({
+          severity: "error",
+          code: "options-binding-type-mismatch",
+          message: `field "${fieldId}" の型 "${type ?? "unknown"}" はOptions Inputを受け取りません。`,
+          where: fieldId,
+        });
+      if (field.options !== undefined)
+        diagnostics.push({
+          severity: "error",
+          code: "static-and-dynamic-options",
+          message: `field "${fieldId}" に静的optionsと動的options bindingを同時指定できません。`,
+          where: fieldId,
+        });
       const source = asString(binding.options.source);
       const dataId = source?.startsWith("data.") ? source.slice(5) : undefined;
       const dataSchema = dataId ? data[dataId]?.schema : undefined;
-      if (!dataId || !dataSchema) diagnostics.push({ severity: "error", code: "unknown-options-data-source", message: `field "${fieldId}" のOptions source "${source ?? ""}" は未定義のScreen Dataです。`, where: fieldId });
+      if (!dataId || !dataSchema)
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-options-data-source",
+          message: `field "${fieldId}" のOptions source "${source ?? ""}" は未定義のScreen Dataです。`,
+          where: fieldId,
+        });
       else {
         usedData.add(dataId);
-        if (dataSchema.type !== "array" || !dataSchema.items) diagnostics.push({ severity: "error", code: "options-source-not-array", message: `Screen Data "${dataId}" はitemsを持つarrayである必要があります。`, where: fieldId });
-        else for (const key of ["value", "label"] as const) {
-          const path = asString(binding.options.item?.[key]);
-          const target = path ? schemaAtPath(dataSchema.items, path) : undefined;
-          if (!target) diagnostics.push({ severity: "error", code: "unknown-options-item-path", message: `field "${fieldId}" のitem.${key} "${path ?? ""}" はScreen Data "${dataId}" に存在しません。`, where: fieldId });
-          else if (key === "label" && target.type !== "string") diagnostics.push({ severity: "error", code: "options-label-not-string", message: `field "${fieldId}" のitem.labelはstringを指す必要があります。`, where: fieldId });
-          else if (key === "value" && !["string", "number", "integer", "boolean"].includes(String(target.type))) diagnostics.push({ severity: "error", code: "options-value-not-scalar", message: `field "${fieldId}" のitem.valueはscalarを指す必要があります。`, where: fieldId });
-        }
+        if (dataSchema.type !== "array" || !dataSchema.items)
+          diagnostics.push({
+            severity: "error",
+            code: "options-source-not-array",
+            message: `Screen Data "${dataId}" はitemsを持つarrayである必要があります。`,
+            where: fieldId,
+          });
+        else
+          for (const key of ["value", "label"] as const) {
+            const path = asString(binding.options.item?.[key]);
+            const target = path ? schemaAtPath(dataSchema.items, path) : undefined;
+            if (!target)
+              diagnostics.push({
+                severity: "error",
+                code: "unknown-options-item-path",
+                message: `field "${fieldId}" のitem.${key} "${path ?? ""}" はScreen Data "${dataId}" に存在しません。`,
+                where: fieldId,
+              });
+            else if (key === "label" && target.type !== "string")
+              diagnostics.push({
+                severity: "error",
+                code: "options-label-not-string",
+                message: `field "${fieldId}" のitem.labelはstringを指す必要があります。`,
+                where: fieldId,
+              });
+            else if (
+              key === "value" &&
+              !["string", "number", "integer", "boolean"].includes(String(target.type))
+            )
+              diagnostics.push({
+                severity: "error",
+                code: "options-value-not-scalar",
+                message: `field "${fieldId}" のitem.valueはscalarを指す必要があります。`,
+                where: fieldId,
+              });
+          }
       }
     }
     if (binding.loading) {
       const source = asString(binding.loading.source);
       const match = source?.match(/^api\.([a-z][A-Za-z0-9]*)\.loading$/);
-      if (!match || !(match[1] in apiBindings)) diagnostics.push({ severity: "error", code: "unknown-loading-source", message: `field "${fieldId}" のloading source "${source ?? ""}" は未定義のAPI Bindingです。`, where: fieldId });
+      if (!match || !(match[1] in apiBindings))
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-loading-source",
+          message: `field "${fieldId}" のloading source "${source ?? ""}" は未定義のAPI Bindingです。`,
+          where: fieldId,
+        });
     }
   }
-  for (const dataId of Object.keys(data)) if (!usedData.has(dataId)) diagnostics.push({ severity: "warning", code: "unused-screen-data", message: `Screen Data "${dataId}" はField BindingまたはComponent Instanceから参照されていません。`, where: dataId });
+  for (const dataId of Object.keys(data))
+    if (!usedData.has(dataId))
+      diagnostics.push({
+        severity: "warning",
+        code: "unused-screen-data",
+        message: `Screen Data "${dataId}" はField BindingまたはComponent Instanceから参照されていません。`,
+        where: dataId,
+      });
 }
 
 /** layout.sections のフィールド参照を検査する。 */
@@ -621,7 +723,11 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
       }
     }
     const expectedNavigate = asString(expects.navigate);
-    if (expectedNavigate !== undefined && outcomeNavigate !== undefined && expectedNavigate !== outcomeNavigate) {
+    if (
+      expectedNavigate !== undefined &&
+      outcomeNavigate !== undefined &&
+      expectedNavigate !== outcomeNavigate
+    ) {
       diagnostics.push({
         severity: "error",
         code: "expectation-navigate-mismatch",
@@ -651,7 +757,13 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
     if (to && onSuccess) edges.push([to, onSuccess]);
     if (to && onError) edges.push([to, onError]);
     checkExpects(key, "expects", ev.expects, to);
-    checkExpects(key, "onSuccess.expects", ev.onSuccess?.expects, onSuccess, asString(ev.onSuccess?.navigate));
+    checkExpects(
+      key,
+      "onSuccess.expects",
+      ev.onSuccess?.expects,
+      onSuccess,
+      asString(ev.onSuccess?.navigate),
+    );
     checkExpects(key, "onError.expects", ev.onError?.expects, onError);
 
     const seenErrorCases = new Set<string>();
@@ -678,29 +790,41 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
     for (const [index, branch] of branches.entries()) {
       const branchId = asString(branch.id) ?? String(index);
       const branchPath = `branches[${index}]`;
-      if (seenBranchIds.has(branchId)) diagnostics.push({
-        severity: "error", code: "duplicate-branch-id",
-        message: `event "${key}" のBranch ID "${branchId}" が重複しています。`, where: key,
-      });
+      if (seenBranchIds.has(branchId))
+        diagnostics.push({
+          severity: "error",
+          code: "duplicate-branch-id",
+          message: `event "${key}" のBranch ID "${branchId}" が重複しています。`,
+          where: key,
+        });
       seenBranchIds.add(branchId);
       if (branch.otherwise === true) {
-        if (seenFallback) diagnostics.push({
-          severity: "error", code: "multiple-fallback-branches",
-          message: `event "${key}" にFallback Branchが複数あります。`, where: key,
-        });
+        if (seenFallback)
+          diagnostics.push({
+            severity: "error",
+            code: "multiple-fallback-branches",
+            message: `event "${key}" にFallback Branchが複数あります。`,
+            where: key,
+          });
         seenFallback = true;
-        if (index !== branches.length - 1) diagnostics.push({
-          severity: "error", code: "fallback-branch-not-last",
-          message: `event "${key}" のFallback Branchは最後に置いてください。`, where: key,
-        });
+        if (index !== branches.length - 1)
+          diagnostics.push({
+            severity: "error",
+            code: "fallback-branch-not-last",
+            message: `event "${key}" のFallback Branchは最後に置いてください。`,
+            where: key,
+          });
       } else {
         const condition = asString(branch.when);
         if (condition) {
           const { errors, refs } = parseCondition(condition);
-          for (const error of errors) diagnostics.push({
-            severity: "warning", code: "branch-condition-syntax",
-            message: `event "${key}" のBranch "${branchId}" のwhen構文エラー: ${error}`, where: key,
-          });
+          for (const error of errors)
+            diagnostics.push({
+              severity: "warning",
+              code: "branch-condition-syntax",
+              message: `event "${key}" のBranch "${branchId}" のwhen構文エラー: ${error}`,
+              where: key,
+            });
           for (const ref of refs) checkRefPart(ref, exprContext, `${key}.${branchPath}.when`, diagnostics);
         }
       }
@@ -711,7 +835,13 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
       if (branchTo && branchSuccess) edges.push([branchTo, branchSuccess]);
       if (branchTo && branchError) edges.push([branchTo, branchError]);
       checkExpects(key, `${branchPath}.expects`, branch.expects, branchTo);
-      checkExpects(key, `${branchPath}.onSuccess.expects`, branch.onSuccess?.expects, branchSuccess, asString(branch.onSuccess?.navigate));
+      checkExpects(
+        key,
+        `${branchPath}.onSuccess.expects`,
+        branch.onSuccess?.expects,
+        branchSuccess,
+        asString(branch.onSuccess?.navigate),
+      );
       checkExpects(key, `${branchPath}.onError.expects`, branch.onError?.expects, branchError);
       const seenBranchErrorCases = new Set<string>();
       for (const [caseIndex, errorCase] of (branch.onError?.cases ?? []).entries()) {
@@ -722,18 +852,23 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
         const status = typeof errorCase.when?.status === "number" ? errorCase.when.status : "*";
         const code = asString(errorCase.when?.code) ?? "*";
         const signature = `${status}:${code}`;
-        if (seenBranchErrorCases.has(signature)) diagnostics.push({
-          severity: "warning", code: "duplicate-error-case",
-          message: `event "${key}" のBranch "${branchId}" の onError.cases に重複条件 status=${status}, code=${code} があります。`,
-          where: key,
-        });
+        if (seenBranchErrorCases.has(signature))
+          diagnostics.push({
+            severity: "warning",
+            code: "duplicate-error-case",
+            message: `event "${key}" のBranch "${branchId}" の onError.cases に重複条件 status=${status}, code=${code} があります。`,
+            where: key,
+          });
         seenBranchErrorCases.add(signature);
       }
       const branchApiCall = asString(branch.action?.apiCall);
-      if (branchApiCall !== undefined && !bindingKeys.has(branchApiCall)) diagnostics.push({
-        severity: "warning", code: "undefined-api-binding",
-        message: `event "${key}" のBranch "${branchId}" が未定義の apiBinding "${branchApiCall}" を参照しています。`, where: key,
-      });
+      if (branchApiCall !== undefined && !bindingKeys.has(branchApiCall))
+        diagnostics.push({
+          severity: "warning",
+          code: "undefined-api-binding",
+          message: `event "${key}" のBranch "${branchId}" が未定義の apiBinding "${branchApiCall}" を参照しています。`,
+          where: key,
+        });
     }
 
     const apiCall = asString(ev.action?.apiCall);
@@ -785,27 +920,55 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
 function analyzeUIComponents(s: ScreenLike, diagnostics: Diagnostic[]): void {
   const instances = s.ui ?? {};
   const placements = new Map<string, number>();
-  for (const section of s.layout?.sections ?? []) for (const item of Array.isArray(section.items) ? section.items : []) {
-    const instanceId = item && typeof item === "object" ? asString((item as { component?: unknown }).component) : undefined;
-    if (!instanceId) continue;
-    placements.set(instanceId, (placements.get(instanceId) ?? 0) + 1);
-    if (!(instanceId in instances)) diagnostics.push({ severity: "error", code: "unknown-component-instance-in-layout", message: `layoutが未定義Component Instance "${instanceId}" を配置しています。`, where: instanceId });
-  }
+  for (const section of s.layout?.sections ?? [])
+    for (const item of Array.isArray(section.items) ? section.items : []) {
+      const instanceId =
+        item && typeof item === "object" ? asString((item as { component?: unknown }).component) : undefined;
+      if (!instanceId) continue;
+      placements.set(instanceId, (placements.get(instanceId) ?? 0) + 1);
+      if (!(instanceId in instances))
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-component-instance-in-layout",
+          message: `layoutが未定義Component Instance "${instanceId}" を配置しています。`,
+          where: instanceId,
+        });
+    }
   for (const [instanceId, instance] of Object.entries(instances)) {
     const contract = instance.component;
     if (!contract || typeof contract !== "object") continue;
-    const fields = contract.fields ?? {}, bindings = instance.bindings ?? {};
+    const fields = contract.fields ?? {},
+      bindings = instance.bindings ?? {};
     for (const target of Object.keys(bindings)) {
       const [fieldId, property, nested] = target.split(".");
       const field = fields[fieldId];
       if (!field) {
-        diagnostics.push({ severity: "error", code: "unknown-ui-field-binding", message: `Component Instance "${instanceId}" が未定義Field "${fieldId}" へbindingしています。`, where: instanceId });
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-ui-field-binding",
+          message: `Component Instance "${instanceId}" が未定義Field "${fieldId}" へbindingしています。`,
+          where: instanceId,
+        });
         continue;
       }
       if (!property) continue;
       const type = asString(field.type) ?? "";
-      const allowed = new Set(["value", "visible", "enabled", ...(type === "button" || type === "label" ? ["text"] : []), ...(type === "select" || type === "radio" ? ["options", "loading"] : []), ...(type === "list" ? ["activeItem", "loading"] : []), ...(type === "table" ? ["rowKey", "loading"] : [])]);
-      if (!allowed.has(property) || (nested && property !== "value")) diagnostics.push({ severity: "error", code: "unknown-ui-field-property", message: `Component Instance "${instanceId}" がField "${fieldId}" の未定義property "${target.slice(fieldId.length + 1)}" へbindingしています。`, where: instanceId });
+      const allowed = new Set([
+        "value",
+        "visible",
+        "enabled",
+        ...(type === "button" || type === "label" ? ["text"] : []),
+        ...(type === "select" || type === "radio" ? ["options", "loading"] : []),
+        ...(type === "list" ? ["activeItem", "loading"] : []),
+        ...(type === "table" ? ["rowKey", "loading"] : []),
+      ]);
+      if (!allowed.has(property) || (nested && property !== "value"))
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-ui-field-property",
+          message: `Component Instance "${instanceId}" がField "${fieldId}" の未定義property "${target.slice(fieldId.length + 1)}" へbindingしています。`,
+          where: instanceId,
+        });
     }
     const eventContexts = new Map<string, string>();
     for (const field of Object.values(fields)) {
@@ -815,20 +978,52 @@ function analyzeUIComponents(s: ScreenLike, diagnostics: Diagnostic[]): void {
         field.eventContext && typeof field.eventContext === "object" && !Array.isArray(field.eventContext)
           ? field.eventContext
           : {};
-      const signature = JSON.stringify(Object.entries(context).sort(([left], [right]) => left.localeCompare(right)));
+      const signature = JSON.stringify(
+        Object.entries(context).sort(([left], [right]) => left.localeCompare(right)),
+      );
       const previous = eventContexts.get(eventId);
-      if (previous !== undefined && previous !== signature) diagnostics.push({ severity: "error", code: "inconsistent-ui-event-context", message: `Component Instance "${instanceId}" のEvent "${eventId}" を発火するField間でEvent Contextが一致していません。`, where: instanceId });
+      if (previous !== undefined && previous !== signature)
+        diagnostics.push({
+          severity: "error",
+          code: "inconsistent-ui-event-context",
+          message: `Component Instance "${instanceId}" のEvent "${eventId}" を発火するField間でEvent Contextが一致していません。`,
+          where: instanceId,
+        });
       else eventContexts.set(eventId, signature);
     }
     const contractEvents = new Set(eventContexts.keys());
     for (const [event, target] of Object.entries(instance.events ?? {})) {
       const targetId = asString(target);
-      if (!contractEvents.has(event)) diagnostics.push({ severity: "error", code: "unknown-ui-event", message: `Component Instance "${instanceId}" が内部Fieldに存在しないEvent "${event}" を接続しています。`, where: instanceId });
-      if (targetId && !(targetId in (s.events ?? {}))) diagnostics.push({ severity: "error", code: "unknown-ui-screen-event", message: `Component Instance "${instanceId}" が未定義Screen Event "${targetId}" を指しています。`, where: instanceId });
+      if (!contractEvents.has(event))
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-ui-event",
+          message: `Component Instance "${instanceId}" が内部Fieldに存在しないEvent "${event}" を接続しています。`,
+          where: instanceId,
+        });
+      if (targetId && !(targetId in (s.events ?? {})))
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-ui-screen-event",
+          message: `Component Instance "${instanceId}" が未定義Screen Event "${targetId}" を指しています。`,
+          where: instanceId,
+        });
     }
     const count = placements.get(instanceId) ?? 0;
-    if (count === 0) diagnostics.push({ severity: "warning", code: "component-instance-not-in-layout", message: `Component Instance "${instanceId}" はlayoutに配置されていません。`, where: instanceId });
-    if (count > 1) diagnostics.push({ severity: "error", code: "component-instance-multiple-placement", message: `Component Instance "${instanceId}" はlayoutへ複数回配置されています。`, where: instanceId });
+    if (count === 0)
+      diagnostics.push({
+        severity: "warning",
+        code: "component-instance-not-in-layout",
+        message: `Component Instance "${instanceId}" はlayoutに配置されていません。`,
+        where: instanceId,
+      });
+    if (count > 1)
+      diagnostics.push({
+        severity: "error",
+        code: "component-instance-multiple-placement",
+        message: `Component Instance "${instanceId}" はlayoutへ複数回配置されています。`,
+        where: instanceId,
+      });
   }
 }
 
@@ -841,14 +1036,28 @@ function analyzeDesignMappings(s: ScreenLike, diagnostics: Diagnostic[]): void {
       if (!target) continue;
       const [root, ...rest] = target.split(".");
       const instance = instances[root];
-      const valid = root in fields || (!!instance && (rest.length === 0 || (rest.length === 1 && !!instance.component?.fields?.[rest[0]])));
-      if (!valid) diagnostics.push({ severity: "error", code: "unknown-design-mapping-target", message: `Design Mappingが未定義Screen Element "${target}" を参照しています。`, where: target });
+      const valid =
+        root in fields ||
+        (!!instance && (rest.length === 0 || (rest.length === 1 && !!instance.component?.fields?.[rest[0]])));
+      if (!valid)
+        diagnostics.push({
+          severity: "error",
+          code: "unknown-design-mapping-target",
+          message: `Design Mappingが未定義Screen Element "${target}" を参照しています。`,
+          where: target,
+        });
       for (const [regionIndex, region] of (mapping.regions ?? []).entries()) {
         const x = typeof region.x === "number" ? region.x : 0;
         const y = typeof region.y === "number" ? region.y : 0;
         const width = typeof region.width === "number" ? region.width : 0;
         const height = typeof region.height === "number" ? region.height : 0;
-        if (x + width > 1 || y + height > 1) diagnostics.push({ severity: "error", code: "design-region-out-of-bounds", message: `Design Mapping "${target}" の領域が画像範囲を超えています（image ${imageIndex + 1}, mapping ${mappingIndex + 1}, region ${regionIndex + 1}）。`, where: target });
+        if (x + width > 1 || y + height > 1)
+          diagnostics.push({
+            severity: "error",
+            code: "design-region-out-of-bounds",
+            message: `Design Mapping "${target}" の領域が画像範囲を超えています（image ${imageIndex + 1}, mapping ${mappingIndex + 1}, region ${regionIndex + 1}）。`,
+            where: target,
+          });
       }
     }
   }
@@ -1002,23 +1211,25 @@ export function analyzeProject(
       }
       if (fixture.params !== null && typeof fixture.params === "object" && !Array.isArray(fixture.params)) {
         for (const key of Object.keys(fixture.params)) {
-          if (!params.has(key)) diagnostics.push({
-            severity: "warning",
-            code: "unknown-test-data-param",
-            message: `画面 "${target}" の fixture "${fixtureId ?? "?"}" が未知のparam "${key}" を指定しています。`,
-            where: source ?? target,
-          });
+          if (!params.has(key))
+            diagnostics.push({
+              severity: "warning",
+              code: "unknown-test-data-param",
+              message: `画面 "${target}" の fixture "${fixtureId ?? "?"}" が未知のparam "${key}" を指定しています。`,
+              where: source ?? target,
+            });
         }
       }
       const expectedFields = fixture.expected?.fields;
       if (expectedFields !== null && typeof expectedFields === "object" && !Array.isArray(expectedFields)) {
         for (const key of Object.keys(expectedFields)) {
-          if (!fields.has(key)) diagnostics.push({
-            severity: "warning",
-            code: "unknown-test-data-field",
-            message: `画面 "${target}" の fixture "${fixtureId ?? "?"}" が未知のfield "${key}" を期待しています。`,
-            where: source ?? target,
-          });
+          if (!fields.has(key))
+            diagnostics.push({
+              severity: "warning",
+              code: "unknown-test-data-field",
+              message: `画面 "${target}" の fixture "${fixtureId ?? "?"}" が未知のfield "${key}" を期待しています。`,
+              where: source ?? target,
+            });
         }
       }
     }

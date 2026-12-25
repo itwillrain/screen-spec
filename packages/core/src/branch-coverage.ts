@@ -1,5 +1,10 @@
 import { diagnoseBranches, type BranchDiagnostic, type BranchDiagnostics } from "./branch-diagnostics.js";
-import { prepareOperation, type EvaluationInput, type EvaluationScreen, type OperationResult } from "./evaluate.js";
+import {
+  prepareOperation,
+  type EvaluationInput,
+  type EvaluationScreen,
+  type OperationResult,
+} from "./evaluate.js";
 import { isRecord, isScalar, readDomain } from "./input-domain.js";
 
 export interface FixtureCoverage {
@@ -27,7 +32,14 @@ export interface BranchCoverage {
   /** 上限・判定不能のない定義域か。網羅率そのものとは別。 */
   domainComplete: boolean;
   diagnostics: BranchDiagnostics;
-  counts: { selected: number; denied: number; noMatch: number; inconclusive: number; outOfDomain: number; outsideDiagnosed: number };
+  counts: {
+    selected: number;
+    denied: number;
+    noMatch: number;
+    inconclusive: number;
+    outOfDomain: number;
+    outsideDiagnosed: number;
+  };
   fixtures: FixtureCoverage[];
   branches: CoveredBranch[];
 }
@@ -49,11 +61,15 @@ export function calculateBranchCoverage(
   rawConfig: unknown,
   testData: readonly unknown[],
 ): BranchCoverage {
-  if (!isRecord(rawConfig) || Object.keys(rawConfig).some((key) => key !== "domain" && key !== "fixtureFields")) {
+  if (
+    !isRecord(rawConfig) ||
+    Object.keys(rawConfig).some((key) => key !== "domain" && key !== "fixtureFields")
+  ) {
     throw new Error("Invalid Branch Coverage configuration");
   }
   const domain = readDomain(rawConfig.domain);
-  if (screen.states && !Object.hasOwn(screen.states, domain.state)) throw new Error(`Unknown state "${domain.state}"`);
+  if (screen.states && !Object.hasOwn(screen.states, domain.state))
+    throw new Error(`Unknown state "${domain.state}"`);
   const mapping = rawConfig.fixtureFields;
   if (!isRecord(mapping) || Object.keys(mapping).length !== domain.fields.length) {
     throw new Error("fixtureFields must map exactly the Input Domain fields");
@@ -61,29 +77,47 @@ export function calculateBranchCoverage(
   // 候補集合と given のパスを一度準備する。Fixture の値から定義域を推定しない。
   const projections = domain.fields.map(([field, candidates]) => {
     const path = Object.hasOwn(mapping, field) ? mapping[field] : undefined;
-    if (!Array.isArray(path) || !path.length || !Array.from(path).every((part) => typeof part === "string" && part.length > 0)) {
+    if (
+      !Array.isArray(path) ||
+      !path.length ||
+      !Array.from(path).every((part) => typeof part === "string" && part.length > 0)
+    ) {
       throw new Error(`Invalid fixtureFields.${field} path`);
     }
     return { field, path: path as string[], candidates: new Set<unknown>(candidates) };
   });
   const diagnostics = diagnoseBranches(screen, eventId, rawConfig.domain);
   const operation = prepareOperation(screen, eventId, domain.target);
-  const selectable = new Set(diagnostics.branches.filter((branch) => branch.status === "selectable").map((branch) => branch.id));
+  const selectable = new Set(
+    diagnostics.branches.filter((branch) => branch.status === "selectable").map((branch) => branch.id),
+  );
   const selected = new Map<string, Set<string>>();
-  const counts: BranchCoverage["counts"] = { selected: 0, denied: 0, noMatch: 0, inconclusive: 0, outOfDomain: 0, outsideDiagnosed: 0 };
+  const counts: BranchCoverage["counts"] = {
+    selected: 0,
+    denied: 0,
+    noMatch: 0,
+    inconclusive: 0,
+    outOfDomain: 0,
+    outsideDiagnosed: 0,
+  };
   const fixtures: FixtureCoverage[] = [];
   for (const document of testData) {
     if (!isRecord(document) || document.screen !== screen.id || !Array.isArray(document.fixtures)) {
       throw new Error(`Expected testData for Screen "${screen.id}"`);
     }
     for (const fixture of document.fixtures) {
-      if (!isRecord(fixture) || typeof fixture.id !== "string" || !fixture.id) throw new Error("Invalid Fixture ID");
+      if (!isRecord(fixture) || typeof fixture.id !== "string" || !fixture.id)
+        throw new Error("Invalid Fixture ID");
       const entries: Array<[string, unknown]> = [];
       let failure: FixtureCoverage["result"] | undefined;
       for (const { field, path, candidates } of projections) {
         const value = readGivenPath(fixture.given, path);
         if (value === undefined || !isScalar(value)) {
-          failure ??= { kind: "inconclusive", reason: value === undefined ? "missing-input" : "type-mismatch", reference: `fields.${field}` };
+          failure ??= {
+            kind: "inconclusive",
+            reason: value === undefined ? "missing-input" : "type-mismatch",
+            reference: `fields.${field}`,
+          };
           continue;
         }
         entries.push([field, value]);
@@ -107,10 +141,18 @@ export function calculateBranchCoverage(
           } else counts.outsideDiagnosed += 1;
           break;
         }
-        case "denied": counts.denied += 1; break;
-        case "no-match": counts.noMatch += 1; break;
-        case "inconclusive": counts.inconclusive += 1; break;
-        case "out-of-domain": counts.outOfDomain += 1; break;
+        case "denied":
+          counts.denied += 1;
+          break;
+        case "no-match":
+          counts.noMatch += 1;
+          break;
+        case "inconclusive":
+          counts.inconclusive += 1;
+          break;
+        case "out-of-domain":
+          counts.outOfDomain += 1;
+          break;
       }
     }
   }
@@ -119,15 +161,20 @@ export function calculateBranchCoverage(
     status: branch.status,
     covered: selected.has(branch.id),
     fixtureIds: [...(selected.get(branch.id) ?? [])],
-    missingExample: branch.status === "selectable" && !selected.has(branch.id) ? branch.selectedExample : undefined,
+    missingExample:
+      branch.status === "selectable" && !selected.has(branch.id) ? branch.selectedExample : undefined,
   }));
   return {
     eventId,
     coveredBranches: selected.size,
     selectableBranches: selectable.size,
     ratio: selectable.size === 0 ? null : selected.size / selectable.size,
-    domainComplete: diagnostics.exhaustive && diagnostics.counts.inconclusive === 0
-      && diagnostics.branches.every((branch) => branch.status !== "inconclusive" && branch.unknownConditionCount === 0),
+    domainComplete:
+      diagnostics.exhaustive &&
+      diagnostics.counts.inconclusive === 0 &&
+      diagnostics.branches.every(
+        (branch) => branch.status !== "inconclusive" && branch.unknownConditionCount === 0,
+      ),
     diagnostics,
     counts,
     fixtures,

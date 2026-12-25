@@ -5,9 +5,11 @@ import { createScreenRuntime } from "@screen-spec/core/runtime";
 import { workload, regression } from "./workload.mjs";
 
 const uri = "file:///exchange.screen.yaml";
-const noRefs = () => { throw new Error("unexpected reference"); };
+const noRefs = () => {
+  throw new Error("unexpected reference");
+};
 
-it.each([0, 300])("Yabane + %i 操作の規模・妥当性と末尾の操作を固定する", async extra => {
+it.each([0, 300])("Yabane + %i 操作の規模・妥当性と末尾の操作を固定する", async (extra) => {
   const yaml = workload(extra);
   const { screen } = parseYaml(yaml);
   expect(Object.keys(screen.fields)).toHaveLength(3 + extra);
@@ -18,7 +20,9 @@ it.each([0, 300])("Yabane + %i 操作の規模・妥当性と末尾の操作を�
   const id = extra ? "apply300" : "apply";
   const fields = { candidateTaskCount: 1, replace: false };
   expect(runtime.evaluate(id, { state: "preview", fields })).toEqual({
-    kind: "selected", branch: "append", to: "applied",
+    kind: "selected",
+    branch: "append",
+    to: "applied",
   });
   expect(runtime.evaluate(id, { state: "failed", fields })).toEqual({ kind: "denied", reason: "state" });
 });
@@ -34,7 +38,9 @@ it("入門手順の誤った遷移先を診断し、1箇所の修正で警告も
   const source = guide.match(/```yaml\n([\s\S]*?)```/)[1];
   const bad = await validateSpec(source, uri, noRefs);
   expect(bad.valid).toBe(false);
-  expect(bad.issues).toContainEqual(expect.objectContaining({ stage: "analyze", message: expect.stringContaining("applid") }));
+  expect(bad.issues).toContainEqual(
+    expect.objectContaining({ stage: "analyze", message: expect.stringContaining("applid") }),
+  );
   const fixed = source.replace("to: applid", "to: applied");
   expect(await validateSpec(fixed, uri, noRefs)).toEqual({ valid: true, issues: [], warnings: [] });
 });

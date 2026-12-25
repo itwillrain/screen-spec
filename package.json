@@ -4,48 +4,51 @@
   "private": true,
   "description": "画面詳細設計書を記述する OpenAPI ライクな言語仕様と、その Viewer",
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
   "scripts": {
     "validate": "tsx packages/cli/src/index.ts validate",
     "testgen": "tsx packages/cli/src/index.ts testgen",
-    "test": "vitest run && node --test .codex/hooks/*.node-test.mjs apps/viewer/scripts/*.node-test.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run test:unit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/viewer/tsconfig.json --noEmit",
     "test:e2e": "playwright test",
-    "lint": "eslint . --max-warnings=0",
-    "lint:files": "eslint --max-warnings=0",
-    "build:core": "npm run build --workspace @screen-spec/core",
-    "build:cli": "npm run build --workspace @screen-spec/cli",
-    "build:packages": "npm run build:core && npm run build:cli",
-    "pack:core": "npm pack --workspace @screen-spec/core --dry-run",
-    "pack:cli": "npm pack --workspace @screen-spec/cli --dry-run",
-    "prevalidate": "npm run build:packages",
-    "pretestgen": "npm run build:packages",
-    "pretest": "npm run build:packages",
-    "pretypecheck": "npm run build:packages"
+    "lint": "oxlint --deny-warnings .",
+    "lint:files": "oxlint --deny-warnings",
+    "build:core": "pnpm --filter @screen-spec/core run build",
+    "build:cli": "pnpm --filter @screen-spec/cli run build",
+    "build:packages": "pnpm --filter @screen-spec/cli run build",
+    "pack:core": "pnpm --filter @screen-spec/core pack --dry-run",
+    "pack:cli": "pnpm --filter @screen-spec/cli pack --dry-run",
+    "prevalidate": "pnpm run build:packages",
+    "pretestgen": "pnpm run build:packages",
+    "pretest": "pnpm run build:packages",
+    "pretypecheck": "pnpm run build:packages",
+    "test:unit": "vitest run && node --test .codex/hooks/*.node-test.mjs apps/viewer/scripts/*.node-test.mjs",
+    "format": "oxfmt --write \"**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format:check": "oxfmt --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
+    "hooks:install": "lefthook install",
+    "check:deps": "depcruise -T err --config .dependency-cruiser.cjs packages/core/src packages/cli/src apps/viewer/src",
+    "check:unused": "knip",
+    "check:quick": "pnpm run format:check && pnpm run lint",
+    "check": "pnpm run check:quick && pnpm run typecheck && pnpm run check:deps && pnpm run check:unused && pnpm run test:unit",
+    "check:ci": "pnpm run check && pnpm run audit:deps",
+    "audit:deps": "pnpm audit --audit-level high"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.62.0",
+    "@screen-spec/core": "workspace:*",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.0.0",
-    "eslint": "^10.8.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.8.0",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.58.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.6.3",
-    "typescript-eslint": "^8.65.0",
-    "vite": "^8.1.0",
-    "vitest": "^2.1.8"
+    "typescript": "7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "5.1.2"
   },
-  "overrides": {
-    "vitest": {
-      "vite": "5.4.21"
-    }
-  }
+  "packageManager": "pnpm@11.25.0"
 }

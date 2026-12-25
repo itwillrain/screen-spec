@@ -6,15 +6,15 @@
   "description": "screen-spec 画面詳細設計書ビューア（クライアントサイド・Swagger UI 型）",
   "scripts": {
     "copy-specs": "node scripts/copy-specs.mjs",
-    "dev": "npm run copy-specs && vite",
-    "build": "npm run copy-specs && vite build",
+    "dev": "pnpm run copy-specs && vite",
+    "build": "pnpm run copy-specs && vite build",
     "preview": "vite preview",
-    "predev": "npm run build --workspace @screen-spec/core",
-    "prebuild": "npm run build --workspace @screen-spec/core"
+    "predev": "pnpm --filter @screen-spec/core run build",
+    "prebuild": "pnpm --filter @screen-spec/core run build"
   },
   "dependencies": {
-    "@screen-spec/core": "0.1.0",
-    "mermaid": "^11.0.0",
+    "@screen-spec/core": "workspace:*",
+    "mermaid": "^11.17.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
@@ -22,7 +22,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "typescript": "^5.6.3",
-    "vite": "^8.1.0"
+    "vite": "^8.4.5"
   }
 }

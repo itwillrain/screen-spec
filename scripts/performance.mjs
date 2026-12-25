@@ -23,24 +23,27 @@ async function measure(phase, dir, id) {
   } else if (phase === "build") {
     const { resolveDocument } = await import("@screen-spec/core/node");
     const { generateScreenModule } = await import("@screen-spec/core");
-    const { default: ts } = await import("typescript");
+    const { transformWithOxc } = await import("vite");
     const { screen } = await resolveDocument(file);
-    const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext };
+    const compilerOptions = { target: "es2022", sourcemap: false };
     count = 3;
     let code;
-    batch = () => {
+    batch = async () => {
       for (let n = 0; n < count; n++) {
         const source = generateScreenModule(screen, { candidateTaskCount: "number", replace: "boolean" });
-        code = ts.transpileModule(source, { compilerOptions }).outputText;
+        code = (await transformWithOxc(source, "screen.ts", compilerOptions)).code;
       }
     };
-    batch();
+    await batch();
     writeFileSync(output, code);
   } else {
     assert.equal(phase, "evaluate");
     const { createScreen } = await import(pathToFileURL(output).href);
     const runtime = createScreen();
-    const inputs = [false, true].map(replace => ({ state: "preview", fields: { candidateTaskCount: 1, replace } }));
+    const inputs = [false, true].map((replace) => ({
+      state: "preview",
+      fields: { candidateTaskCount: 1, replace },
+    }));
     for (const [i, branch] of ["append", "replace"].entries()) {
       assert.deepEqual(runtime.evaluate(id, inputs[i]), { kind: "selected", branch, to: "applied" });
     }
@@ -59,7 +62,7 @@ async function measure(phase, dir, id) {
   for (let i = 0; i < 9; i++) {
     const start = performance.now();
     await batch();
-    times.push((performance.now() - start) * 1000 / count);
+    times.push(((performance.now() - start) * 1000) / count);
   }
   return { us: times.sort((a, b) => a - b)[4], peakMiB: process.resourceUsage().maxRSS / 1024 };
 }
@@ -67,9 +70,16 @@ async function measure(phase, dir, id) {
 async function report() {
   const { workload, regression } = await import("./workload.mjs");
   const baseline = mode && JSON.parse(readFileSync(mode, "utf8"));
-  const results = { node: process.version, platform: process.platform, arch: process.arch, rows: {} };
+  const results = {
+    transform: "vite-oxc",
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    rows: {},
+  };
   if (baseline) {
-    for (const key of ["node", "platform", "arch"]) assert.equal(baseline[key], results[key], key);
+    for (const key of ["transform", "node", "platform", "arch"])
+      assert.equal(baseline[key], results[key], key);
   }
   const dir = mkdtempSync(resolve(".screen-bench-"));
   try {
@@ -81,7 +91,10 @@ async function report() {
         const row = JSON.parse(execFileSync(process.execPath, args, { encoding: "utf8" }));
         results.rows[key] = row;
         if (!baseline) continue;
-        for (const [metric, floor] of [["us", phase === "evaluate" ? 0.05 : 100], ["peakMiB", 8]]) {
+        for (const [metric, floor] of [
+          ["us", phase === "evaluate" ? 0.05 : 100],
+          ["peakMiB", 8],
+        ]) {
           const before = baseline.rows[key][metric];
           assert.ok(Number.isFinite(before) && before > 0, key + "." + metric);
           if (regression(before, row[metric], floor)) {
@@ -97,4 +110,6 @@ async function report() {
   return results;
 }
 
-console.log(JSON.stringify(mode === "--worker" ? await measure(phase, directory, operation) : await report(), null, 2));
+console.log(
+  JSON.stringify(mode === "--worker" ? await measure(phase, directory, operation) : await report(), null, 2),
+);
