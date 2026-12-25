@@ -731,3 +731,27 @@ if (process.env.SCREEN_SPEC_EDIT_BENCH === "1") {
     }),
   );
 }
+
+test("safe label changes reuse grammar structure and match full parsing", () => {
+  let calls = 0;
+  const d = editor(
+    two,
+    (src) => {
+      calls++;
+      return parse(src);
+    },
+    check,
+  );
+  for (const value of ["短", 'long 🪑 "quote"', "// {} \n \\ \t", ""]) {
+    const before = calls;
+    change(d, { ...labelEdit, value });
+    change(d, { ...labelEdit, id: "Review.submit", value: "次" + value });
+    assert.equal(calls, before);
+    const baseline = open(d.print());
+    assert.deepEqual(d.fields, baseline.fields);
+    assert.deepEqual(d.diagnostics, baseline.diagnostics);
+    assert.equal(baseline.format(), d.format());
+  }
+  assert.equal(calls, 5); // initial parse plus four explicit format checks
+  assert.throws(() => d.preview({ ...labelEdit, value: "\ud800" }));
+});
