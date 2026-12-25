@@ -821,3 +821,36 @@ test("FORMS: distinguish a replacement coupon draft from the applied coupon", ()
   assert.match(rules, /!applyCoupon.pending/);
   assert.doesNotMatch(rules, /\b(code|coupon)\b/);
 });
+
+// Shared acceptance cases for the first Rust comparison. Keep expected outcomes independent.
+const handoff = JSON.parse(readFileSync(new URL("./handoff.json", import.meta.url), "utf8"));
+for (const { name, screen, edits, expected, at } of handoff) {
+  test("handoff / " + name, () => {
+    let source = new Map([
+      ["Cart", cart],
+      ["Room", room],
+      ["Stock", stock],
+    ]).get(screen);
+    for (const [before, after] of edits) {
+      assert.equal(source.split(before).length, 2, before);
+      source = source.replace(before, () => after);
+    }
+    if (expected === "accept") {
+      check(source);
+      return;
+    }
+    if (expected === "syntax") {
+      assert.throws(() => parse(source), { code: "syntax" });
+      return;
+    }
+    const root = parse(source);
+    assert.throws(
+      () => check(source, root),
+      (error) => {
+        assert.equal(error.code, expected);
+        assert.ok(at && source.startsWith(at, error.offset), source.slice(error.offset, error.offset + 30));
+        return true;
+      },
+    );
+  });
+}
