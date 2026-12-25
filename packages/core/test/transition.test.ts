@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { it } from "vitest";
@@ -231,4 +232,35 @@ it("生成した操作列と検証器で再読込・拒否・引数・全項目�
     }
   }
   assert.equal(current.state, "applied");
+});
+
+it("専用DSLと同じ判定表でCSV応答の欠損・0件・追加・入替を区別する", () => {
+  const cases = new URL("../../../crates/screen-model/tests/exchange-apply.csv", import.meta.url);
+  const rows = readFileSync(cases, "utf8").trim().split(/\r?\n/).slice(1);
+  assert.equal(rows.length, 8);
+  for (const row of rows) {
+    const [count, replace, expected] = row.split(",");
+    assert.ok(count && (replace === "true" || replace === "false"));
+    const reading = { state: "reading", fields: { ...empty, replace: replace === "true" } };
+    const fields =
+      count === "missing" ? { candidate: "new" } : { candidate: "new", candidateTaskCount: Number(count) };
+    const result = success(reading, { kind: "outcome", fields });
+    if (expected === "invalid") {
+      assert.equal(result.kind, "invalid-value", row);
+      assert.deepEqual(result.at, ["input", "candidateTaskCount"]);
+      assert.equal(result.reason, "missing");
+      assert.ok(!("next" in result || "requests" in result));
+      continue;
+    }
+    assert.equal(result.kind, "transition", row);
+    assert.equal(result.next.state, "preview");
+    const applied = apply(result.next, { kind: "input", fields: {} });
+    if (expected === "denied") {
+      assert.deepEqual(applied, { kind: "denied", reason: "enabled" });
+    } else {
+      assert.equal(applied.kind, "transition", row);
+      assert.equal(applied.branch, expected);
+      assert.equal(applied.next.state, "applied");
+    }
+  }
 });
