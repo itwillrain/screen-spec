@@ -1,6 +1,6 @@
 # 値を使える場所と、型が確定する条件
 
-[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の比較実験。[文法表と3画面](action-grammar.md)が入力で、[Node.js の検査](../../experiments/m34-1/semantics.node-test.mjs)が再現手段。暫定判断は末尾の3件。現行の実行経路や公開構文には未採用。
+[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の比較実験。[文法表と3画面](action-grammar.md)が入力で、[Node.js の検査](../../experiments/m34-1/semantics.node-test.mjs)が再現手段。決定した3件は末尾に記載。現行の実行経路や公開構文には未採用。
 
 ## 「見積がある」をどこで確認するか
 
@@ -72,12 +72,12 @@ quote は Quote?。priced が真なら quote は Quote に絞れる。canBuy が
 node --test experiments/m34-1/semantics.node-test.mjs
 ```
 
-通常の `pnpm run test:unit` にも含める。文法のみ30件、3画面の正常系と改変例・位置の検査63件。判定が変わった場合は対象の例と規則を両方確認する。
+通常の `pnpm run test:unit` にも含める。文法のみ30件、3画面の正常系と改変例・位置の検査63件、[診断・整形・復旧・編集](editor-review.md)22件。判定が変わった場合は対象の例と規則を両方確認する。
 
 この実験は文書内の小さな文法を読み、同じ終端に達した候補のうち1つを使う。構文の一意性、任意の入力に対する耐性、全エラーの収集、実行時の値、CSTの復旧や実行性能は保証しない。APIの型は例用の固定表。キーの不変性も id という名前と型で代用している。[非同期の実験](action-experiments.md)は別途実行する。
 
-## 採用前の論点
+## M34.1 での決定
 
-- [#133](https://github.com/itwillrain/screen-spec/issues/133) 状態に入る前の根拠をいつまで有効とするか。試作では同じ評価中に限る。
-- [#134](https://github.com/itwillrain/screen-spec/issues/134) 値のシャドーイングを許すか。試作では衝突を拒否する。
-- [#135](https://github.com/itwillrain/screen-spec/issues/135) 通貨や単位をどこまで型に含めるか。試作では money と int を分離する。
+- [#133](https://github.com/itwillrain/screen-spec/issues/133) null でない保証は同一評価内だけで引き継ぐ。状態遷移を越えた利用には再確認が必要。
+- [#134](https://github.com/itwillrain/screen-spec/issues/134) 見えている値と同名のローカル宣言を禁止する。
+- [#135](https://github.com/itwillrain/screen-spec/issues/135) money と int の暗黙変換を禁止する。通貨別の型は導入しない。
