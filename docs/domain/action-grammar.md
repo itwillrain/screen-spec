@@ -98,7 +98,7 @@ screen Cart "ショッピングカート" {
   }
 
   modal Review "注文内容の確認" when reviewing {
-    money amount "合計" = quote.total
+    money amount "合計" = quote.total when priced
     button back "戻る" -> cancel
     button submit "注文を確定" -> submitOrder
   }
@@ -327,102 +327,12 @@ literal = NUM | STR | "true" | "false" | "null"
 | 注文送信後に応答を失う | checking で再送なし。通常の失敗メッセージを出さない |
 | 電源操作の成否不明、再読取失敗、再読取成功 | checking を維持した後、最新の観測値で ready に復帰 |
 
-<details>
-<summary>3画面と誤記の構文チェックを再現する（Node.js、追加依存なし）</summary>
+## 型・式・名前の解決を試す
 
-リポジトリのルートから実行する。この文書に固定された文法と小さな例だけを対象に、終端まで読み取れるかを確認する。構文木の一意性、型、参照、非同期の動作や性能は検査しない。本番のパーサーには使用しない。
+[M34.1 の意味解析](action-semantics.md)では、この文書の文法表と3画面を直接読む。Review の合計には `when priced` を明記した。reviewing に到達したことだけでは、その時点で quote が存在する根拠にならない。
 
 ```sh
-node --input-type=module <<'JS'
-import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-const md = readFileSync("docs/domain/action-grammar.md", "utf8").replaceAll("\r\n", "\n")
-const blocks = lang => md.split("```" + lang + "\n").slice(1).map(s => s.split("\n```")[0])
-const grammar = new Map(blocks("ebnf")[0].trim().split("\n").map(line => {
-  const [name, rhs] = line.split(" = ")
-  return [name, rhs.split(" | ").map(seq => seq.split(" "))]
-}))
-const word = /^[A-Za-z_][A-Za-z_0-9]*$/
-const integer = /^(0|[1-9]\d*)$/
-function accept(source) {
-  const lex = /\s+|\/\/[^\r\n]*|"(?:[^"\\\r\n]|\\["\\nt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|->|=>|==|!=|<=|>=|\.\.|\|\||&&|[{}(),.:?!<>=\[\]]/gy
-  const input = []
-  while (lex.lastIndex < source.length) {
-    const hit = lex.exec(source)
-    if (!hit) return false
-    if (!/^\s|^\/\//.test(hit[0])) input.push(hit[0])
-  }
-  const cache = new Map()
-  function ends(symbol, pos) {
-    const key = symbol + ":" + pos
-    if (cache.has(key)) return cache.get(key)
-    const result = new Set()
-    const token = input[pos]
-    if (grammar.has(symbol)) {
-      for (const seq of grammar.get(symbol)) {
-        let positions = new Set([pos])
-        for (const part of seq) {
-          const mode = /[?*+]$/.test(part) ? part.at(-1) : ""
-          const name = mode ? part.slice(0, -1) : part
-          const next = new Set(mode === "*" || mode === "?" ? positions : [])
-          const visit = p => { for (const end of ends(name, p)) next.add(end) }
-          positions.forEach(visit)
-          if (mode === "*" || mode === "+") next.forEach(visit)
-          positions = next
-          if (!positions.size) break
-        }
-        positions.forEach(p => result.add(p))
-      }
-    } else if (token !== undefined) {
-      const match = symbol === "ID" ? word.test(token) && !["true","false","null"].includes(token)
-        : symbol === "NUM" ? integer.test(token)
-        : symbol === "STR" ? token.startsWith('"')
-        : token === JSON.parse(symbol)
-      if (match) result.add(pos + 1)
-    }
-    cache.set(key, result)
-    return result
-  }
-  return ends("screen", 0).has(input.length)
-}
-
-const [cart, room, stock] = blocks("screen")
-const cases = [
-  [true, stock],
-  [true, stock.replace("latest key", "reject key")],
-  [true, stock.replace("latest key item.id", "latest")],
-  [false, stock.replace("latest key item.id", "latest key")],
-  [false, stock.replace("latest key item.id", "key item.id latest")],
-  [false, stock.replace("latest key item.id", "latest key item.id key item.id")],
-  [false, stock.replace("refreshStock(item)", "refreshStock(item,)")],
-  [false, stock.replace("item: Product", "item:")],
-  [true, cart], [true, room],
-  [true, cart.replace('button apply "適用"', 'button apply "適用🪑"').replaceAll("\n", "\r\n")],
-  [true, room.replace("reading.temperature", "reading.pending")],
-  [false, room.replace("model Reading", "model null")],
-  [false, room.replace("Lab.setPower(true)", "Lab.setPower(true,)")],
-  [false, cart.replace("concurrency latest", "concurrency latest concurrency reject")],
-  [false, cart.replace('failure { show "金額を再計算してください" }', "")],
-  [true, cart.replaceAll("item.quantity", "item.state")],
-  [true, cart.replace("require canBuy", "require (canBuy || false) && true")],
-  [true, cart.replace("items CartItem[]", "items CartItem[] // 商品一覧")],
-  [false, cart.replace("concurrency latest", "")],
-  [false, cart.replace("concurrency latest", "concurrency once")],
-  [false, cart.replace("call Store.quote", "call latest Store.quote")],
-  [false, cart.replace("pending -> ordering", "pending = ordering")],
-  [false, cart.replace("success -> completed", 'success -> show "完了"')],
-  [false, cart.replace("unknown -> checking", "unknown -> checking unknown -> ready")],
-  [false, cart.replace("failure PRICE_CHANGED", "failure -> ready failure PRICE_CHANGED")],
-  [false, cart.replace('require code != ""', 'require code = ""')],
-  [false, cart.replace("ready -> reviewing", "ready ->")],
-  [false, room.replace("ready, checking {", "ready, {")],
-  [false, room.slice(0, -1)]
-]
-for (const [i, [expected, source]] of cases.entries()) {
-  assert.equal(accept(source), expected, "case " + (i + 1))
-}
-console.log(cases.length + " syntax checks passed")
-JS
+node --test experiments/m34-1/semantics.node-test.mjs
 ```
 
-</details>
+構文30件は文書内の検査から同じ入力・期待値で移した。型と名前の判定は別に検査する。例えば reading.pending は構文上は正しいが、Reading 型に pending がなければ意味解析で拒否する。正式なコンパイラへの組み込み前の比較実験。
