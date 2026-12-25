@@ -755,3 +755,69 @@ test("safe label changes reuse grammar structure and match full parsing", () => 
   assert.equal(calls, 5); // initial parse plus four explicit format checks
   assert.throws(() => d.preview({ ...labelEdit, value: "\ud800" }));
 });
+
+test("FORMS: distinguish cart and confirmation totals with the same label", () => {
+  const d = open(cart);
+  assert.deepEqual(
+    [...d.fields].filter(([, f]) => f.label === "合計").map(([key]) => key),
+    ["CartBody.total", "Review.amount"],
+  );
+  change(d, { kind: "label", id: "Review.amount", value: "お支払い合計" });
+  assert.equal(d.print(), cart.replace('amount "合計"', 'amount "お支払い合計"'));
+  assert.equal(open(d.print()).fields.get("CartBody.total").label, "合計");
+  d.undo();
+  assert.equal(d.print(), cart);
+});
+
+test("FORMS: add a visible ordering message without changing transitions", () => {
+  const d = open(cart);
+  const added = '  label progress "注文を送信しています" when ordering\n';
+  d.replace(cart.replace("  label done", added + "  label done"));
+  assert.deepEqual(d.diagnostics, []);
+  assert.equal(d.fields.get("progress").label, "注文を送信しています");
+  assert.equal(d.print().replace(added, ""), cart);
+});
+
+const routeDraft = cart.replace("agreed bool = false", "agreed bool = false\n    routeChecked bool = false");
+const routeInput = '    checkbox route "搬入経路を確認した" bind routeChecked\n';
+const withRoute = routeDraft.replace("    button next", routeInput + "    button next");
+const routeCondition = { kind: "condition", id: "canBuy", value: "routeChecked" };
+test("FORMS: a type-correct partial change can leave checkout unreachable or unguarded", () => {
+  const noInput = open(routeDraft);
+  change(noInput, routeCondition);
+  assert.deepEqual(noInput.diagnostics, []);
+  assert.match(noInput.print(), /&& agreed && routeChecked/);
+  assert.doesNotMatch(noInput.print(), /bind routeChecked|routeChecked = true/);
+  const noGuard = open(withRoute);
+  assert.deepEqual(noGuard.diagnostics, []);
+  assert.ok(noGuard.fields.has("CartBody.route"));
+  assert.doesNotMatch(noGuard.print(), /&& routeChecked/);
+});
+test("FORMS: adding one purchase requirement touches three sites and both original buttons", () => {
+  const d = open(withRoute);
+  const plan = d.preview(routeCondition);
+  assert.deepEqual(plan.buttons, ["CartBody.next", "Review.submit"]);
+  assert.deepEqual(plan.actions, ["checkout", "submitOrder"]);
+  d.apply(plan);
+  const result = d.print();
+  assert.equal(result, withRoute.replace("&& agreed", "&& agreed && routeChecked"));
+  assert.deepEqual(open(result).diagnostics, []);
+  assert.equal(result.split("require canBuy").length - 1, 2);
+  assert.equal(
+    result
+      .replace(" && routeChecked", "")
+      .replace(routeInput, "")
+      .replace("\n    routeChecked bool = false", ""),
+    cart,
+  );
+  d.undo();
+  assert.equal(d.print(), withRoute);
+});
+test("FORMS: distinguish a replacement coupon draft from the applied coupon", () => {
+  assert.match(cart, /text couponCode .* bind code /);
+  assert.match(cart, /Store\.quote\(items, coupon\)/);
+  assert.match(cart, /failure \{ show "クーポンを確認してください" \}/);
+  const rules = cart.slice(cart.indexOf("rules {"), cart.indexOf("group CartBody"));
+  assert.match(rules, /!applyCoupon.pending/);
+  assert.doesNotMatch(rules, /\b(code|coupon)\b/);
+});
