@@ -123,3 +123,7 @@ Editor を AI からも扱いやすくする。例えば、AI が Field や Even
 ## M31.5　Yabane導入後の設計判断
 
 [操作判定と候補破棄の責務、実測、残る重複](docs/domain/yabane-review.md)を記録した。
+
+## M31.6　到達可能性と復帰可能性
+
+[M25の要求・応答規則を使った有限探索](docs/domain/recovery.md)で失敗からの復帰経路を調べる。M32のViewerは検証結果の操作列と定義行を表示する。

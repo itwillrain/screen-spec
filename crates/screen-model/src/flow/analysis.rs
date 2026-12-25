@@ -13,7 +13,7 @@ fn representative(ty: Type) -> Scalar {
 }
 
 impl Rule {
-    fn sample(&self, name: &str) -> Message {
+    pub(super) fn sample(&self, name: &str) -> Message {
         let mut values = Fields::new();
         if self.kind != Kind::Cancel {
             for (key, write) in &self.writes {

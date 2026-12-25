@@ -2,6 +2,7 @@
 mod parse;
 mod analysis;
 pub mod order;
+pub mod paths;
 mod navigation;
 pub use navigation::{Destination, Surface};
 use navigation::Route;

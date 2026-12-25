@@ -56,12 +56,27 @@ fn main() {
         Message::outcome("success", 1, [("candidate", Text("A".into())), ("count", Count(1))]),
         Message::outcome("success", 2, [("candidate", Text("B".into())), ("count", Count(2))]),
     ];
-    let order = median_ns(|| {
-        let report = black_box(machine.check_order(&schedule, 100));
-        assert_eq!(report.verdict, screen_model::flow::order::Verdict::Verified);
-        assert_eq!(report.complete, 2);
-    });
-    println!("response_order_ns={order}");
+    let mode = std::env::args().nth(1);
+    if mode.as_deref() != Some("recovery") {
+        let order = median_ns(|| {
+            let report = black_box(machine.check_order(&schedule, 100));
+            assert_eq!(report.verdict, screen_model::flow::order::Verdict::Verified);
+            assert_eq!(report.complete, 2);
+        });
+        println!("response_order_ns={order}");
+    }
+    if mode.as_deref() != Some("order") {
+        let recovery = median_ns(|| {
+            let report = black_box(machine.paths(Some("failed"), &["preview", "idle"], 100));
+            assert_eq!(report.status, "verified");
+        });
+        println!("recovery_ns={recovery}");
+    }
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        if let Some(peak) = status.lines().find(|line| line.starts_with("VmHWM:")) {
+            println!("{peak}");
+        }
+    }
 }
 
 fn median_ns(mut run: impl FnMut()) -> u128 {
