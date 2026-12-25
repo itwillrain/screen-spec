@@ -71,7 +71,7 @@ export function App() {
     localStorage.setItem("screen-spec-sidebar-collapsed", String(next));
   };
 
-  const selectScreen = (selection: Selection, field?: string) => {
+  const selectScreen = (selection: Selection, field?: string, section?: string) => {
     if (selection === selected && !field && !editing) {
       setNavOpen(false);
       mainRef.current?.focus();
@@ -94,6 +94,7 @@ export function App() {
       url.searchParams.delete(key);
     if (selection === "overview") url.searchParams.delete("screen");
     else url.searchParams.set("screen", selection);
+    if (section) url.searchParams.set("tab", section);
     if (field) {
       url.searchParams.set("tab", "fields");
       url.searchParams.set("field", field);
@@ -337,8 +338,8 @@ export function App() {
             <ScreenDetail
               key={current.id}
               screen={current}
-              screenIds={screens.map((s) => s.id)}
-              onNavigate={(id) => selectScreen(id)}
+              screens={screens}
+              onNavigate={(id) => selectScreen(id, undefined, "transitions")}
               onNavigateField={selectScreen}
               onEdit={() => setEditMode(true)}
             />

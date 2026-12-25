@@ -145,7 +145,7 @@ export function ScreenOverview({ screen, onField, onEvent, onApi, onTab }: Props
                 aria-label={[action, "操作 " + e.key + " の定義", stateName(e.from), dest]
                   .filter(Boolean)
                   .join(" ")}
-                onClick={() => (screen.stateMachine ? onEvent(e.key) : onTab("raw"))}
+                onClick={() => onEvent(e.key)}
               >
                 <span>
                   <strong>{action || e.key}</strong>
