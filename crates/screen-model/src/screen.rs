@@ -1,4 +1,6 @@
-//! Structural analysis of the first screen handoff. No runtime execution.
+//! Structural analysis and lowering for the screen handoff.
+mod ir;
+pub use ir::compile_screen_ir;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -232,17 +234,20 @@ pub fn analyze_with_contract(
     s: &str,
     contract: impl Fn(&str) -> Option<Effect>,
 ) -> std::result::Result<Screen<'_>, Finding> {
-    compile(s, contract).map_err(|(code, byte)| {
-        let prefix = &s[..byte];
-        Finding {
-            code,
-            byte,
-            line: prefix.matches('\n').count(),
-            character: prefix.rsplit('\n').next().unwrap().encode_utf16().count(),
-        }
-    })
+    compile(s, contract)
+        .map(|(screen, _)| screen)
+        .map_err(|err| finding(s, err))
 }
-fn compile(s: &str, contract: impl Fn(&str) -> Option<Effect>) -> Result<Screen<'_>> {
+fn finding(s: &str, (code, byte): Error) -> Finding {
+    let prefix = &s[..byte];
+    Finding {
+        code,
+        byte,
+        line: prefix.matches('\n').count(),
+        character: prefix.rsplit('\n').next().unwrap().encode_utf16().count(),
+    }
+}
+fn compile(s: &str, contract: impl Fn(&str) -> Option<Effect>) -> Result<(Screen<'_>, Node<'_>)> {
     let tokens = lex(s)?;
     let mut parser = Parser {
         source: s,
@@ -278,7 +283,7 @@ fn compile(s: &str, contract: impl Fn(&str) -> Option<Effect>) -> Result<Screen<
                     }
                 }
             }
-            return Ok(resolved);
+            return Ok((resolved, root));
         }
     }
     Err((
