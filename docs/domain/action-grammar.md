@@ -1,6 +1,6 @@
 # 操作と応答をひとまとまりで読む
 
-[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の第4案。[前案](cart-syntax.md)で残った `call reject` の読みづらさを解消し、ECと室内機器の例に共通する文法を定義する。ここでの文法は比較用。現行のRust・CLI・Viewerには未採用。
+[M34.1 #118](https://github.com/itwillrain/screen-spec/issues/118) の第4案。[前案](cart-syntax.md)で残った `call reject` の読みづらさを解消し、ECと室内機器の例に共通する文法を定義する。ここでの文法は比較用。Rustで限定した照合を開始。公開CLIとViewerには未接続。
 
 ## 採用した非同期処理の規則
 
@@ -223,77 +223,7 @@ screen Stock "在庫照会" {
 
 この3画面で使う範囲を記述したEBNFの簡略表記。1行1規則、引用符内は終端記号。後置の ? は省略可、* は0回以上、+ は1回以上。ID、STR、NUM は識別子、文字列、整数。外部APIの定義、画面間遷移、検証用の言語は別の契約として扱う。
 
-```ebnf
-screen = "screen" ID STR "{" member* "}"
-member = model | data | state | rules | view | action
-model = "model" ID "{" field+ "}"
-data = "data" "{" field+ "}" | "draft" "{" field+ "}"
-field = ID type init?
-type = ID array? nullable?
-array = "[" "]"
-nullable = "?"
-init = "=" literal
-state = "state" "{" entry moreState* "}"
-entry = first? ID
-first = "initial"
-moreState = "," entry
-rules = "rules" "{" rule+ "}"
-rule = ID title? "=" expr
-title = STR
-view = container | repeat | input | button | display | label
-container = "group" ID visible? children | "modal" ID STR visible? children
-children = "{" view+ "}"
-repeat = "repeat" ID "in" path "key" path children
-visible = "when" expr
-input = widget ID STR "bind" path visible? options?
-widget = "number" | "text" | "checkbox"
-options = "{" option+ "}"
-option = "range" interval | "change" "->" invoke | "enter" "->" invoke
-button = "button" ID STR "->" invoke visible?
-invoke = ID actual?
-actual = "(" args ")"
-display = "money" ID STR "=" expr visible?
-label = "label" ID STR value? visible?
-value = "=" expr
-action = header transition guard? | header guard? body
-header = "action" ID parameters? ":" sources
-parameters = "(" param moreParam* ")"
-param = ID ":" type
-moreParam = "," param
-sources = ID moreSource*
-moreSource = "," ID
-transition = "->" ID
-guard = "require" expr
-body = effects | "{" effect* call "}"
-effects = "{" effect+ "}"
-effect = path "=" expr | "run" invoke | "show" STR
-call = "call" path "(" args? ")" "{" policy pending? success special* fallback unknown? "}"
-policy = "concurrency" mode scope?
-mode = "latest" | "reject"
-scope = "key" path
-pending = "pending" transition
-success = "success" outcome
-special = "failure" ID outcome
-fallback = "failure" outcome
-unknown = "unknown" outcome
-outcome = transition effects? | effects
-args = expr moreArg*
-moreArg = "," expr
-expr = term orTail*
-orTail = "||" term
-term = comparison andTail*
-andTail = "&&" comparison
-comparison = unary compare?
-compare = op unary | "in" interval
-op = "==" | "!=" | "<" | "<=" | ">" | ">="
-interval = unary ".." unary
-unary = "!" unary | atom
-atom = literal | path | "(" expr ")" | path "." quantifier "(" ID "=>" expr ")"
-quantifier = "all" | "any"
-path = ID access*
-access = "." ID
-literal = NUM | STR | "true" | "false" | "null"
-```
+[文法表の正本（screen.ebnf）](../../crates/screen-model/src/screen.ebnf) をRustのscreenモジュールとNodeの検査から共用する。#154 の複合キーは `repeat row in rows key (row.member, row.week)` と書く。各列は同じ行に属する別々の文字列フィールド。通信の競合範囲は自動で変更しない。
 
 式は強い順に参照・括弧、否定、比較または範囲への所属、論理積、論理和。比較の連鎖は受け付けない。左から短絡評価し、未観測の値を実際に必要としたら判定不能として操作を開始しない。null は既知の値。空配列の all は真になるため、カートの空判定は独立して残す。
 
