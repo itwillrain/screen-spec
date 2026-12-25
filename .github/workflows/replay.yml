@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - "packages/core/src/**"
+      - "apps/viewer/examples/**"
+      - "scripts/react-browser.mjs"
+      - "packages/core/test/fixtures/exchange.generated.ts"
       - "examples/test-generation/**"
       - "examples/pages/users/edit.*"
       - "examples/fixtures/users/edit.fixtures.yaml"
@@ -30,3 +33,7 @@ jobs:
         env:
           REPLAY_CHANNEL: chrome
         run: node examples/test-generation/run.mjs
+      - name: Verify React form interactions and count subscriptions in Chrome
+        env:
+          REPLAY_CHANNEL: chrome
+        run: node scripts/react-browser.mjs

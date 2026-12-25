@@ -56,3 +56,29 @@ it.each([
   expect(apply).toHaveBeenCalledWith(branch, ["画面設計"]);
   expect(store.snapshot().state).toBe("applied");
 });
+
+it("型付きHookで値、編集可能な項目、操作可否をSSRでも購読する", async () => {
+  const { store, read } = setup();
+  const { useValue, useField, useEvent } = await import("./exchange.js");
+  function Probe() {
+    const count = useValue(store, "count");
+    const field = useField(store, "replace");
+    const event = useEvent(store, "apply");
+    return [count, field.value, event.allowed].join("/");
+  }
+  const render = () => renderToStaticMarkup(createElement(Probe));
+  expect(render()).toBe("0/false/false");
+  read.mockResolvedValueOnce(["設計"]);
+  await store.read();
+  store.setReplace(true);
+  expect(render()).toBe("1/true/true");
+  function useInvalid() {
+    // @ts-expect-error 件数は読み取り専用
+    useField(store, "count");
+    // @ts-expect-error 入替は真偽値
+    useField(store, "replace").set("yes");
+    // @ts-expect-error 未定義のイベント
+    useEvent(store, "submit");
+  }
+  expect(typeof useInvalid).toBe("function");
+});

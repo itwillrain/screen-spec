@@ -1,4 +1,5 @@
-import { createElement as h, useSyncExternalStore } from "react";
+import { createElement as h } from "react";
+import { screenHooks } from "./screen-hooks.js";
 import {
   createScreen,
   type Input,
@@ -81,25 +82,55 @@ export function createExchange(ports: Ports) {
   };
 }
 
-export function Exchange({ store }: { store: ReturnType<typeof createExchange> }) {
-  const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+type Props = { store: ReturnType<typeof createExchange> };
+
+export const { useValue, useField, useEvent } = screenHooks<Props["store"]>()(
+  { replace: (store, value) => store.setReplace(value) },
+  {
+    read: { allowed: (view) => view.readEvent !== undefined, run: (store) => store.read() },
+    apply: { allowed: (view) => view.canApply, run: (store) => store.apply() },
+  },
+);
+
+function Read({ store }: Props) {
+  const read = useEvent(store, "read");
+  const state = useValue(store, "state");
   return h(
-    "section",
-    { "aria-label": "CSV取り込み" },
-    h("button", { type: "button", disabled: !view.readEvent, onClick: store.read }, "CSVを読み込む"),
-    view.state === "failed" && h("p", { role: "alert" }, "読み込めませんでした"),
-    h("output", null, view.count, "件"),
-    view.showReplace &&
-      h(
+    "div",
+    null,
+    h("button", { type: "button", disabled: !read.allowed, onClick: read.run }, "CSVを読み込む"),
+    state === "failed" && h("p", { role: "alert" }, "読み込めませんでした"),
+  );
+}
+function Count({ store }: Props) {
+  return h("output", null, useValue(store, "count"), "件");
+}
+function Replace({ store }: Props) {
+  const replace = useField(store, "replace");
+  const visible = useValue(store, "showReplace");
+  return visible
+    ? h(
         "label",
         null,
-        h("input", {
-          type: "checkbox",
-          checked: view.replace,
-          onChange: () => store.setReplace(!view.replace),
-        }),
+        h("input", { type: "checkbox", checked: replace.value, onChange: () => replace.set(!replace.value) }),
         "既存の計画を入れ替える",
-      ),
-    h("button", { type: "button", disabled: !view.canApply, onClick: store.apply }, "計画に反映"),
+      )
+    : null;
+}
+export function Exchange({ store }: Props) {
+  const apply = useEvent(store, "apply");
+  return h(
+    "form",
+    {
+      "aria-label": "CSV取り込み",
+      onSubmit: (event: { preventDefault(): void }) => {
+        event.preventDefault();
+        void apply.run();
+      },
+    },
+    h(Read, { store }),
+    h(Count, { store }),
+    h(Replace, { store }),
+    h("button", { type: "submit", disabled: !apply.allowed }, "計画に反映"),
   );
 }
