@@ -1,4 +1,16 @@
-import { type ComponentProps, Fragment, useEffect, useState, type KeyboardEvent } from "react";
+import { DiagnosticList } from "./DiagnosticList";
+import { Transitions } from "./BehaviorLinks";
+import { relatedApis, transitionEvent } from "./connections";
+import { ScreenOverview } from "./ScreenOverview";
+import { isRestoring, pushLocation } from "./navigation";
+import {
+  type ReactNode,
+  type ComponentProps,
+  Fragment,
+  useEffect,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { FieldReviewWorkspace } from "./FieldReviewWorkspace";
 import { EventFlowDiagram } from "./EventFlowDiagram";
 import { CodeHighlight } from "./CodeHighlight";
@@ -9,12 +21,15 @@ import { BranchCoveragePanel } from "./BranchCoveragePanel";
 import type { AccessControlView, EventOutcomeView, ExpectationView, ScreenView } from "./screen-view";
 
 type Panel = typeof import("./VerificationPanel").default;
+let loadedPanel: Panel | undefined;
 function VerificationPanel(props: ComponentProps<Panel>) {
-  const [panel, setPanel] = useState<Panel | null>();
+  const [panel, setPanel] = useState<Panel | null | undefined>(() => loadedPanel);
   useEffect(() => {
+    if (loadedPanel) return;
     let active = true;
     import("./VerificationPanel").then(
       ({ default: Component }) => {
+        loadedPanel = Component;
         if (active) setPanel(() => Component);
       },
       () => {
@@ -34,26 +49,52 @@ function VerificationPanel(props: ComponentProps<Panel>) {
 interface Props {
   screen: ScreenView;
   /** 読み込み済みの画面 id（遷移先がジャンプ可能か判定） */
-  screenIds: string[];
+  screens: ScreenView[];
   onNavigate: (screenId: string) => void;
   onNavigateField: (screenId: string, fieldId: string) => void;
   onEdit: () => void;
 }
 
-export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, onEdit }: Props) {
-  const tabs = [
-    { id: "fields", label: "項目", show: true },
-    { id: "params", label: "パラメータ", show: !!screen.params },
+function currentTab() {
+  const query = new URLSearchParams(location.search);
+  if (query.has("tab")) return query.get("tab")!;
+  if (["field", "component", "instance", "design"].some((k) => query.has(k))) return "fields";
+  if (query.has("event")) return "states";
+  if (query.has("api")) return "api";
+  return "overview";
+}
+
+export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onEdit }: Props) {
+  const behavior = [
+    { id: "states", label: "操作と状態遷移", show: !!screen.stateMachine || screen.events.length > 0 },
     { id: "access", label: "権限", show: !!screen.accessControl },
-    { id: "states", label: "状態遷移", show: !!screen.stateMachine },
-    { id: "api", label: "API 連携", show: screen.apiBindings.length > 0 || screen.screenData.length > 0 },
-    { id: "transitions", label: "画面遷移", show: screen.transitions.length > 0 },
-    { id: "tests", label: `テスト項目 (${screen.testItems.length})`, show: screen.testItems.length > 0 },
-    { id: "verify", label: "操作検証", show: screen.valid && screen.events.length > 0 },
+  ].filter((item) => item.show);
+  const connections = [
+    { id: "params", label: "パラメータ", show: !!screen.params },
+    {
+      id: "transitions",
+      label: "画面遷移",
+      show:
+        screen.transitions.length > 0 ||
+        screens.some((source) => source.transitions.some((t) => t.to === screen.id)),
+    },
+    { id: "api", label: "API 入出力", show: screen.apiBindings.length > 0 || screen.screenData.length > 0 },
+  ].filter((item) => item.show);
+  const verification = [
+    { id: "verify", label: "操作検証", show: true },
+    { id: "tests", label: "テスト項目 (" + screen.testItems.length + ")", show: screen.testItems.length > 0 },
+    { id: "problems", label: "診断 (" + screen.diagnostics.length + ")", show: true },
+  ].filter((item) => item.show);
+  const tabs = [
+    { id: "overview", label: "概要", show: true },
+    { id: "fields", label: "項目", show: true },
+    { id: "behavior", label: "振る舞い", show: behavior.length > 0 },
+    { id: "connections", label: "連携", show: connections.length > 0 },
+    { id: "verification", label: "検証", show: true },
     { id: "raw", label: "Raw YAML", show: true },
   ].filter((t) => t.show);
 
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") ?? "fields");
+  const [tab, setTab] = useState(currentTab);
   const [selectedEvent, setSelectedEvent] = useState(
     () => new URLSearchParams(window.location.search).get("event") ?? undefined,
   );
@@ -62,16 +103,39 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
   );
   const selectTab = (next: string) => {
     setTab(next);
-    setSelectedEvent(undefined);
+    const keepEvent =
+      verification.some((t) => t.id === next) && (group === "verification" || active === "states");
+    if (!keepEvent) setSelectedEvent(undefined);
     setSelectedApi(undefined);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
-    url.searchParams.delete("event");
+    if (next === "overview")
+      for (const key of ["field", "component", "instance", "instanceField", "design"])
+        url.searchParams.delete(key);
+    if (!keepEvent) url.searchParams.delete("event");
     url.searchParams.delete("api");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
-  const active = tabs.some((t) => t.id === tab) ? tab : "fields";
-  const showEvent = (eventId: string, destination: "states" | "verify") => {
+  const groups = [
+    { id: "behavior", label: "振る舞い", items: behavior },
+    { id: "connections", label: "連携", items: connections },
+    { id: "verification", label: "検証", items: verification },
+  ];
+  const parentOf = (key: string) =>
+    groups.find((g) => g.items.length && (g.id === key || g.items.some((i) => i.id === key)));
+  const parent = parentOf(tab);
+  const sections = parent?.items ?? [];
+  const group = parent?.id ?? (tabs.some((t) => t.id === tab) ? tab : "overview");
+  const active = sections.find((t) => t.id === tab)?.id ?? sections[0]?.id ?? group;
+  const openPanel = (next: string) => {
+    selectTab(next);
+    requestAnimationFrame(() => document.getElementById("panel-" + (parentOf(next)?.id ?? next))?.focus());
+  };
+  const jump = (section: string, id: string) => {
+    if (active !== section) selectTab(section);
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  };
+  const showEvent = (eventId: string, destination: "states" | "verify" | "tests") => {
     setSelectedEvent(eventId);
     setSelectedApi(undefined);
     setTab(destination);
@@ -79,9 +143,18 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("tab", destination);
     url.searchParams.set("event", eventId);
     url.searchParams.delete("api");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
-  const openEvent = (id: string) => showEvent(id, "states");
+  const openEvent = (id: string) => {
+    if (active === "states" && selectedEvent === id) {
+      const card = document.querySelector<HTMLElement>('[data-event-id="' + CSS.escape(id) + '"]');
+      const detail = card?.querySelector<HTMLDetailsElement>(".event-details");
+      if (detail) detail.open = true;
+      card?.focus();
+      return;
+    }
+    showEvent(id, "states");
+  };
   const inspect = (id: string) => showEvent(id, "verify");
   const openField = (id: string) => {
     const url = new URL(window.location.href);
@@ -89,11 +162,19 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("field", id);
     for (const key of ["event", "api", "component", "instance", "instanceField"])
       url.searchParams.delete(key);
-    window.history.pushState(null, "", url);
+    pushLocation(url, active === "verify");
     setSelectedEvent(undefined);
+    setSelectedApi(undefined);
     setTab("fields");
+    requestAnimationFrame(() =>
+      document.getElementById("field-detail-title")?.focus({ preventScroll: true }),
+    );
   };
   const openApi = (apiKey: string) => {
+    if (active === "api" && selectedApi === apiKey) {
+      document.querySelector<HTMLElement>('[data-api-binding="' + CSS.escape(apiKey) + '"]')?.focus();
+      return;
+    }
     setSelectedApi(apiKey);
     setSelectedEvent(undefined);
     setTab("api");
@@ -101,12 +182,12 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("tab", "api");
     url.searchParams.set("api", apiKey);
     url.searchParams.delete("event");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
   useEffect(() => {
     const restoreFromHistory = () => {
       const query = new URLSearchParams(window.location.search);
-      setTab(query.get("tab") ?? "fields");
+      setTab(currentTab());
       setSelectedEvent(query.get("event") ?? undefined);
       setSelectedApi(query.get("api") ?? undefined);
     };
@@ -114,7 +195,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     return () => window.removeEventListener("popstate", restoreFromHistory);
   }, []);
   useEffect(() => {
-    if (active !== "states" || !selectedEvent) return;
+    if (isRestoring() || active !== "states" || !selectedEvent) return;
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>(`[data-event-id="` + CSS.escape(selectedEvent) + `"]`);
       card?.scrollIntoView({ block: "start" });
@@ -122,7 +203,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     });
   }, [active, selectedEvent]);
   useEffect(() => {
-    if (active !== "api" || !selectedApi) return;
+    if (isRestoring() || active !== "api" || !selectedApi) return;
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>(
         `[data-api-binding="` + CSS.escape(selectedApi) + `"]`,
@@ -159,7 +240,16 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
             編集
           </button>
         </div>
-        {screen.description ? <p className="muted screen-description">{screen.description}</p> : null}
+        {screen.description ? (
+          <p className="muted screen-description">
+            {screen.description}{" "}
+            {active === "overview" && (
+              <button className="link" id="overview-source" onClick={() => openPanel("raw")}>
+                原文を見る
+              </button>
+            )}
+          </p>
+        ) : null}
         <dl className="screen-meta">
           <div>
             <dt>id</dt>
@@ -178,7 +268,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
         </dl>
       </header>
 
-      {screen.warnings.length > 0 ? (
+      {active !== "overview" && group !== "verification" && screen.warnings.length > 0 ? (
         <ul className="warnings">
           {screen.warnings.map((w, i) => (
             <li key={i}>⚠ {w}</li>
@@ -192,10 +282,10 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
             key={t.id}
             id={`tab-${t.id}`}
             aria-controls={`panel-${t.id}`}
-            tabIndex={active === t.id ? 0 : -1}
-            className={active === t.id ? "tab active" : "tab"}
+            tabIndex={group === t.id ? 0 : -1}
+            className={group === t.id ? "tab active" : "tab"}
             role="tab"
-            aria-selected={active === t.id}
+            aria-selected={group === t.id}
             onKeyDown={(event) => onTabKeyDown(event, tabs.indexOf(t))}
             onClick={() => selectTab(t.id)}
           >
@@ -204,7 +294,30 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
         ))}
       </nav>
 
-      <div id={`panel-${active}`} role="tabpanel" aria-labelledby={`tab-${active}`} tabIndex={0}>
+      <div id={`panel-${group}`} role="tabpanel" aria-labelledby={`tab-${group}`} tabIndex={0}>
+        {sections.length > 1 && (
+          <nav className="review-nav" aria-label={parent?.label + "の内容"}>
+            {sections.map((item) => (
+              <button
+                key={item.id}
+                id={"section-" + item.id}
+                aria-pressed={item.id === active}
+                onClick={() => selectTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        )}
+        {active === "overview" && (
+          <ScreenOverview
+            screen={screen}
+            onField={openField}
+            onEvent={openEvent}
+            onApi={openApi}
+            onTab={openPanel}
+          />
+        )}
         {active === "fields" ? (
           <FieldReviewWorkspace
             screen={screen}
@@ -214,12 +327,17 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
             onNavigateField={onNavigateField}
           />
         ) : null}
-        {active === "params" && screen.params ? <ParamsTab screen={screen} /> : null}
-        {active === "access" && screen.accessControl ? (
-          <AccessTab screen={screen} accessControl={screen.accessControl} />
-        ) : null}
-        {active === "states" && screen.stateMachine ? (
+        <div className="review-section" hidden={active !== "params" && active !== "access"}>
+          {active === "params" && screen.params ? <ParamsTab screen={screen} onApi={openApi} /> : null}
+          {active === "access" && screen.accessControl ? (
+            <AccessTab onEvent={openEvent} screen={screen} accessControl={screen.accessControl} />
+          ) : null}
+        </div>
+        {active === "states" ? (
           <StatesTab
+            onEvent={openEvent}
+            onField={openField}
+            onTransitions={() => jump("transitions", "routes")}
             onVerify={inspect}
             screen={screen}
             selectedEvent={selectedEvent}
@@ -228,21 +346,72 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
           />
         ) : null}
         {active === "api" ? (
-          <ApiTab screen={screen} selectedApi={selectedApi} onOpenEvent={openEvent} />
-        ) : null}
-        {active === "transitions" ? (
-          <TransitionsTab screen={screen} screenIds={screenIds} onNavigate={onNavigate} />
-        ) : null}
-        {active === "verify" ? (
-          <VerificationPanel
-            screen={screen}
-            selected={selectedEvent}
-            onSelect={inspect}
-            onOpenEvent={openEvent}
+          <ApiTab
             onField={openField}
+            onApi={openApi}
+            onParam={(id) => jump("params", id)}
+            screen={screen}
+            selectedApi={selectedApi}
+            onOpenEvent={openEvent}
           />
         ) : null}
-        {active === "tests" ? <TestItemsTab screen={screen} onOpenEvent={openEvent} /> : null}
+        {active === "transitions" ? (
+          <div tabIndex={-1} id="routes">
+            <Transitions screen={screen} screens={screens} onNavigate={onNavigate} onEvent={openEvent} />
+          </div>
+        ) : null}
+        {group === "verification" && active !== "problems" && screen.diagnostics.length > 0 && (
+          <p className="warnings">
+            エラー {screen.issueCount}件・警告 {screen.warnings.length}件{" "}
+            <button className="link" onClick={() => openPanel("problems")}>
+              診断を確認
+            </button>
+          </p>
+        )}
+        {active === "problems" && (
+          <section aria-label="この画面の診断">
+            <h2>この画面の診断</h2>
+            {!screen.diagnostics.length && (
+              <p>現在の画面に診断はありません。操作の検証結果は「操作検証」で確認してください。</p>
+            )}
+            <DiagnosticList
+              screen={screen}
+              onField={openField}
+              onApi={openApi}
+              onEvent={openEvent}
+              onSource={() => openPanel("raw")}
+            />
+          </section>
+        )}
+        {active === "verify" &&
+          (!screen.valid || !screen.events.length ? (
+            <p role="status">
+              {!screen.valid
+                ? "画面仕様にエラーがあるため操作を検証できません。診断から定義を確認してください。"
+                : "操作が定義されていないため検証できません。"}
+            </p>
+          ) : (
+            <VerificationPanel
+              screen={screen}
+              selected={selectedEvent}
+              onSelect={inspect}
+              onOpenEvent={openEvent}
+              onField={openField}
+              onTests={(id) => {
+                showEvent(id, "tests");
+                requestAnimationFrame(() => document.getElementById("test-scope")?.focus());
+              }}
+            />
+          ))}
+        {active === "tests" && (
+          <TestItemsTab
+            key={selectedEvent}
+            event={selectedEvent}
+            screen={screen}
+            onOpenEvent={openEvent}
+            onVerify={inspect}
+          />
+        )}
         {active === "raw" ? (
           <section>
             <pre className="raw">
@@ -259,15 +428,24 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
 
 function TestItemsTab({
   screen,
+  event,
+  onVerify,
   onOpenEvent,
 }: {
   screen: ScreenView;
+  event?: string;
+  onVerify: (id: string) => void;
   onOpenEvent: (eventId: string) => void;
 }) {
+  const [related, setRelated] = useState(
+    !!event && screen.testItems.some((t) => t.target === event && t.category === "transition"),
+  );
   const [category, setCategory] = useState("all");
-  const categories = Array.from(new Set(screen.testItems.map((item) => item.category)));
-  const items =
-    category === "all" ? screen.testItems : screen.testItems.filter((item) => item.category === category);
+  const candidates = related
+    ? screen.testItems.filter((t) => t.target === event && t.category === "transition")
+    : screen.testItems;
+  const categories = Array.from(new Set(candidates.map((item) => item.category)));
+  const items = category === "all" ? candidates : candidates.filter((item) => item.category === category);
   const download = (format: "markdown" | "csv") => {
     const content =
       format === "csv" ? testItemsToCsv(screen.testItems) : testItemsToMarkdown(screen.testItems);
@@ -282,9 +460,24 @@ function TestItemsTab({
   };
   return (
     <section>
-      <BranchCoveragePanel screen={screen} onOpenEvent={onOpenEvent} />
+      <h2 id="test-scope" tabIndex={-1}>
+        {related ? event + " の関連テスト" : "テスト項目"}
+      </h2>
+      {related && (
+        <button
+          className="link"
+          onClick={() => {
+            setRelated(false);
+            setCategory("all");
+          }}
+        >
+          全操作のテスト項目を見る
+        </button>
+      )}
+      {!related && <BranchCoveragePanel screen={screen} onOpenEvent={onOpenEvent} />}
       <p className="muted">形式化された仕様から機械的に導出したテスト候補です。</p>
       <div className="test-export">
+        全項目を出力
         <button className="test-export-button" onClick={() => download("markdown")}>
           Markdownをダウンロード
         </button>
@@ -299,7 +492,7 @@ function TestItemsTab({
             className={category === value ? "test-filter active" : "test-filter"}
             onClick={() => setCategory(value)}
           >
-            {value === "all" ? `すべて (${screen.testItems.length})` : value}
+            {value === "all" ? `すべて (${candidates.length})` : value}
           </button>
         ))}
       </div>
@@ -325,7 +518,20 @@ function TestItemsTab({
                   <span className="badge badge-region">{item.category}</span>
                 </td>
                 <td>
-                  <code>{item.target}</code>
+                  {item.category === "transition" && screen.events.some((e) => e.key === item.target) ? (
+                    <>
+                      <button className="link" onClick={() => onOpenEvent(item.target)}>
+                        {item.target}
+                      </button>{" "}
+                      {screen.valid && (
+                        <button className="link" onClick={() => onVerify(item.target)}>
+                          検証へ
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <code>{item.target}</code>
+                  )}
                 </td>
                 <td>{item.title}</td>
                 <td>
@@ -365,7 +571,8 @@ function TestItemsTab({
 function stateDisplay(screen: ScreenView, stateId?: string) {
   if (!stateId) return "未定義";
   const state = screen.stateMachine?.states.find((item) => item.key === stateId);
-  return state?.name ? state.name + "（" + stateId + "）" : stateId;
+  if (!state) return stateId + "（状態の定義がありません）";
+  return state.name ? state.name + "（" + stateId + "）" : stateId;
 }
 
 function EventTriggerDescription({
@@ -410,7 +617,20 @@ function eventApiKeys(event: ScreenView["events"][number]): string[] {
   ];
 }
 
+function FlowToggle({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="flow-toggle" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && children}
+    </details>
+  );
+}
+
 function StatesTab({
+  onEvent,
+  onField,
+  onTransitions,
   onVerify,
   screen,
   selectedEvent,
@@ -418,6 +638,9 @@ function StatesTab({
   onOpenApi,
 }: {
   screen: ScreenView;
+  onEvent: (id: string) => void;
+  onField: (id: string) => void;
+  onTransitions: () => void;
   onVerify: (id: string) => void;
   selectedEvent?: string;
   onBackToFields: () => void;
@@ -425,8 +648,33 @@ function StatesTab({
 }) {
   return (
     <section>
-      <p className="muted">states / events から生成した状態遷移図と、分岐ごとの期待結果です。</p>
-      <StateDiagram sm={screen.stateMachine!} />
+      {screen.events.length > 0 && (
+        <nav className="operation-index" aria-label="操作一覧">
+          {screen.events.map((e) => (
+            <button
+              key={e.key}
+              id={"operation-" + e.key}
+              aria-current={selectedEvent === e.key}
+              onClick={() => onEvent(e.key)}
+            >
+              {e.key}
+              {e.from && (
+                <small>
+                  {screen.stateMachine?.states.find((state) => state.key === e.from)?.name ?? e.from} から
+                </small>
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
+      {selectedEvent && !screen.events.some((e) => e.key === selectedEvent) && (
+        <p className="missing-ref">{selectedEvent} — 操作の定義がありません</p>
+      )}
+      {screen.stateMachine && (
+        <FlowToggle title="状態遷移図">
+          <StateDiagram sm={screen.stateMachine} />
+        </FlowToggle>
+      )}
       {screen.events.length > 0 ? (
         <div className="events">
           <div className="detail-section-head events-head">
@@ -456,23 +704,74 @@ function StatesTab({
                       この操作を検証
                     </button>
                   )}
-                  {eventApiKeys(event).map((apiKey) => (
-                    <button key={apiKey} type="button" className="link" onClick={() => onOpenApi(apiKey)}>
-                      API <code>{apiKey}</code> ↗
+                  {event.target && screen.fields.some((f) => f.key === event.target) && (
+                    <button className="link" onClick={() => onField(event.target!)}>
+                      項目 {event.target}
                     </button>
-                  ))}
+                  )}
+                  {screen.transitions.some((t) => transitionEvent(screen, t.trigger) === event.key) && (
+                    <button className="link" onClick={onTransitions}>
+                      画面遷移
+                    </button>
+                  )}
+                  {eventApiKeys(event).map((apiKey) =>
+                    screen.apiBindings.some((b) => b.key === apiKey) ? (
+                      <button key={apiKey} type="button" className="link" onClick={() => onOpenApi(apiKey)}>
+                        API <code>{apiKey}</code> ↗
+                      </button>
+                    ) : (
+                      <span className="missing-ref" key={apiKey}>
+                        {apiKey} — API定義がありません
+                      </span>
+                    ),
+                  )}
                 </div>
               </header>
-              <EventFlowDiagram event={event} onOpenApi={onOpenApi} />
-              <details className="event-details">
+              {screen.accessControl?.roles.length ? (
+                <div className="operation-facts">
+                  <strong>実行権限</strong>
+                  {screen.accessControl.roles.map((r) => (
+                    <span key={r.role}>
+                      {r.role} <AccessCell value={effectiveAccess(r.events, event.key, "execute")} />
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {screen.fields
+                .filter((f) => f.key === event.target && (f.visibleWhen || f.enabledWhen))
+                .map((f) => (
+                  <div key={f.key} className="operation-facts">
+                    {f.visibleWhen && (
+                      <span>
+                        表示条件 <code>{f.visibleWhen}</code>
+                      </span>
+                    )}
+                    {f.enabledWhen && (
+                      <span>
+                        活性条件 <code>{f.enabledWhen}</code>
+                      </span>
+                    )}
+                  </div>
+                ))}
+              {event.target && !screen.fields.some((f) => f.key === event.target) && (
+                <p className="missing-ref">{event.target} — 起点の項目を特定できません</p>
+              )}
+              {eventApiKeys(event).every((key) => screen.apiBindings.some((b) => b.key === key)) && (
+                <FlowToggle title="処理の流れを図で見る">
+                  <EventFlowDiagram event={event} onOpenApi={onOpenApi} />
+                </FlowToggle>
+              )}
+              <details className="event-details" open={selectedEvent === event.key}>
                 <summary>処理の詳細</summary>
                 <div className="event-flow event-detail-content">
-                  <div className="event-flow-step">
-                    <strong>きっかけ</strong>
-                    <p>
-                      <EventTriggerDescription screen={screen} event={event} />
-                    </p>
-                  </div>
+                  {(event.trigger || event.target) && (
+                    <div className="event-flow-step">
+                      <strong>きっかけ</strong>
+                      <p>
+                        <EventTriggerDescription screen={screen} event={event} />
+                      </p>
+                    </div>
+                  )}
                   {event.context.length ? (
                     <div className="event-flow-step">
                       <strong>引き渡す値</strong>
@@ -491,59 +790,65 @@ function StatesTab({
                       </dl>
                     </div>
                   ) : null}
-                  <div className="event-flow-step">
-                    <strong>{event.branches.length ? "条件分岐" : "実行する処理"}</strong>
-                    <p className="event-route">
-                      <span>{stateDisplay(screen, event.from)}</span> から{" "}
+                  {(event.from || event.to || event.apiCall || event.branches.length > 0) && (
+                    <div className="event-flow-step">
+                      <strong>{event.branches.length ? "条件分岐" : "実行する処理"}</strong>
+                      <p className="event-route">
+                        {event.from && <span>起点 {stateDisplay(screen, event.from)} </span>}
+                        {event.branches.length > 0 ? (
+                          <span>{event.branches.length}つの条件に応じて処理</span>
+                        ) : (
+                          event.to && <span>→ {stateDisplay(screen, event.to)}</span>
+                        )}
+                        {event.apiCall ? (
+                          <>
+                            {" "}
+                            · <code>{event.apiCall}</code> APIを実行
+                          </>
+                        ) : null}
+                      </p>
                       {event.branches.length > 0 ? (
-                        <span>{event.branches.length}つの条件に応じて処理</span>
-                      ) : (
-                        <span>{stateDisplay(screen, event.to)}へ変更</span>
-                      )}
-                      {event.apiCall ? (
-                        <>
-                          {" "}
-                          · <code>{event.apiCall}</code> APIを実行
-                        </>
+                        <div className="event-branches">
+                          {event.branches.map((branch) => (
+                            <section key={branch.id} className="event-branch">
+                              <h4>
+                                <code>{branch.id}</code> ·{" "}
+                                {branch.otherwise ? "その他の場合" : <code>{branch.when}</code>}
+                              </h4>
+                              <OutcomeBlock screen={screen} label="この条件で起きること" outcome={branch} />
+                              {branch.apiCall ? (
+                                <p className="muted">
+                                  API <code>{branch.apiCall}</code>
+                                </p>
+                              ) : null}
+                              {branch.onSuccess ? (
+                                <OutcomeBlock
+                                  screen={screen}
+                                  label="成功したとき"
+                                  outcome={branch.onSuccess}
+                                />
+                              ) : null}
+                              {branch.onError ? (
+                                <OutcomeBlock
+                                  screen={screen}
+                                  label="エラーになったとき"
+                                  outcome={branch.onError}
+                                />
+                              ) : null}
+                              {branch.onError?.cases.map((errorCase, index) => (
+                                <OutcomeBlock
+                                  screen={screen}
+                                  key={`${branch.id}:error:${index}`}
+                                  label={`エラー条件 ${errorCase.status ?? "*"} / ${errorCase.code ?? "*"}`}
+                                  outcome={errorCase}
+                                />
+                              ))}
+                            </section>
+                          ))}
+                        </div>
                       ) : null}
-                    </p>
-                    {event.branches.length > 0 ? (
-                      <div className="event-branches">
-                        {event.branches.map((branch) => (
-                          <section key={branch.id} className="event-branch">
-                            <h4>
-                              <code>{branch.id}</code> ·{" "}
-                              {branch.otherwise ? "その他の場合" : <code>{branch.when}</code>}
-                            </h4>
-                            <OutcomeBlock screen={screen} label="この条件で起きること" outcome={branch} />
-                            {branch.apiCall ? (
-                              <p className="muted">
-                                API <code>{branch.apiCall}</code>
-                              </p>
-                            ) : null}
-                            {branch.onSuccess ? (
-                              <OutcomeBlock screen={screen} label="成功したとき" outcome={branch.onSuccess} />
-                            ) : null}
-                            {branch.onError ? (
-                              <OutcomeBlock
-                                screen={screen}
-                                label="エラーになったとき"
-                                outcome={branch.onError}
-                              />
-                            ) : null}
-                            {branch.onError?.cases.map((errorCase, index) => (
-                              <OutcomeBlock
-                                screen={screen}
-                                key={`${branch.id}:error:${index}`}
-                                label={`エラー条件 ${errorCase.status ?? "*"} / ${errorCase.code ?? "*"}`}
-                                outcome={errorCase}
-                              />
-                            ))}
-                          </section>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+                    </div>
+                  )}
                   <OutcomeBlock
                     screen={screen}
                     numbered
@@ -577,6 +882,7 @@ function StatesTab({
                       ))}
                     </>
                   ) : null}
+                  <Recovery screen={screen} event={event} onEvent={onEvent} />
                 </div>
               </details>
             </article>
@@ -584,6 +890,32 @@ function StatesTab({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function Recovery({
+  screen,
+  event,
+  onEvent,
+}: {
+  screen: ScreenView;
+  event: ScreenView["events"][number];
+  onEvent: (id: string) => void;
+}) {
+  const failed = new Set(
+    [event, ...event.branches].flatMap((e) => [e.onError?.to, ...(e.onError?.cases.map((c) => c.to) ?? [])]),
+  );
+  const next = screen.events.filter((e) => e.from && failed.has(e.from));
+  if (!next.length) return null;
+  return (
+    <div className="operation-facts">
+      <strong>失敗後の状態を起点にする操作</strong>
+      {next.map((e) => (
+        <button className="link" key={e.key} onClick={() => onEvent(e.key)}>
+          {screen.stateMachine?.states.find((s) => s.key === e.from)?.name ?? e.from}から {e.key}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -675,7 +1007,7 @@ function formatExpectedValue(value: unknown): string {
   return json === undefined ? String(value) : json;
 }
 
-function ParamsTab({ screen }: { screen: ScreenView }) {
+function ParamsTab({ screen, onApi }: { screen: ScreenView; onApi: (key: string) => void }) {
   return (
     <section>
       {(["path", "query"] as const).map((kind) =>
@@ -691,11 +1023,12 @@ function ParamsTab({ screen }: { screen: ScreenView }) {
                   <th>既定</th>
                   <th>候補</th>
                   <th>説明</th>
+                  <th>関連API</th>
                 </tr>
               </thead>
               <tbody>
                 {screen.params[kind].map((p) => (
-                  <tr key={p.name}>
+                  <tr key={p.name} tabIndex={-1} id={kind + "-" + p.name}>
                     <td>
                       <code>{p.name}</code>
                     </td>
@@ -716,6 +1049,13 @@ function ParamsTab({ screen }: { screen: ScreenView }) {
                       )}
                     </td>
                     <td>{p.description ?? <span className="muted">—</span>}</td>
+                    <td>
+                      {relatedApis(screen, kind, p.name).map((m) => (
+                        <button className="link" key={m.direction + m.name} onClick={() => onApi(m.name)}>
+                          {m.name}
+                        </button>
+                      ))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -742,17 +1082,25 @@ function effectiveAccess(
 function AccessCell({ value }: { value?: boolean }) {
   if (value === true) return <span className="ac-yes">許可</span>;
   if (value === false) return <span className="ac-no">拒否</span>;
-  return <span className="muted">未定義</span>;
+  return <span className="muted">拒否（未指定）</span>;
 }
 
-function AccessTab({ screen, accessControl }: { screen: ScreenView; accessControl: AccessControlView }) {
+function AccessTab({
+  screen,
+  accessControl,
+  onEvent,
+}: {
+  onEvent: (id: string) => void;
+  screen: ScreenView;
+  accessControl: AccessControlView;
+}) {
   const roles = accessControl.roles;
   const fieldKeys = screen.fields.map((f) => f.key);
   const eventKeys = screen.events.map((e) => e.key);
   return (
     <section>
       <p className="muted">
-        role × リソース × 操作。<code>*</code> 既定を解決した実効値です。
+        個別指定を優先し、指定がなければ <code>*</code> の設定を使います。どちらにもない権限は拒否です。
       </p>
 
       <h3>画面（view）</h3>
@@ -834,7 +1182,9 @@ function AccessTab({ screen, accessControl }: { screen: ScreenView; accessContro
               {eventKeys.map((ek) => (
                 <tr key={ek}>
                   <td>
-                    <code>{ek}</code>
+                    <button className="link" onClick={() => onEvent(ek)}>
+                      {ek}
+                    </button>
                   </td>
                   {roles.map((r) => (
                     <td key={r.role}>
@@ -847,38 +1197,6 @@ function AccessTab({ screen, accessControl }: { screen: ScreenView; accessContro
           </table>
         </>
       ) : null}
-    </section>
-  );
-}
-
-function TransitionsTab({
-  screen,
-  screenIds,
-  onNavigate,
-}: {
-  screen: ScreenView;
-  screenIds: string[];
-  onNavigate: (id: string) => void;
-}) {
-  const known = new Set(screenIds);
-  return (
-    <section>
-      <p className="muted">遷移先が読み込み済みならクリックでその仕様書へ移動します。</p>
-      <ul className="rules">
-        {screen.transitions.map((t) => (
-          <li key={t.key}>
-            <code>{t.key}</code> →{" "}
-            {known.has(t.to) ? (
-              <button className="link" onClick={() => onNavigate(t.to)}>
-                <code>{t.to}</code> ↗
-              </button>
-            ) : (
-              <code title="未読み込みの画面">{t.to}</code>
-            )}
-            {t.trigger ? <span className="muted"> （{t.trigger}）</span> : null}
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

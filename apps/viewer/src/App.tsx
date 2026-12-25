@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { DiagnosticList } from "./DiagnosticList";
+import { installNavigation, pushLocation } from "./navigation";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { analyzeProject } from "@screen-spec/core";
 import { loadAllScreens, fetchLoader, type ScreenView } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
@@ -46,6 +48,8 @@ export function App() {
     () => new URLSearchParams(window.location.search).get("screen") ?? "overview",
   );
   const [navFilter, setNavFilter] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const [problems, setProblems] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem("screen-spec-sidebar-collapsed") === "true",
@@ -59,7 +63,7 @@ export function App() {
     setEditing(next);
     const url = new URL(window.location.href);
     next ? url.searchParams.set("mode", "edit") : url.searchParams.delete("mode");
-    window.history.pushState(null, "", url);
+    pushLocation(url);
   };
 
   const toggleSidebar = () => {
@@ -68,38 +72,58 @@ export function App() {
     localStorage.setItem("screen-spec-sidebar-collapsed", String(next));
   };
 
-  const selectScreen = (selection: Selection) => {
+  const selectScreen = (selection: Selection, field?: string, section?: string, reference?: string) => {
+    if (selection === selected && !field && !editing) {
+      setNavOpen(false);
+      mainRef.current?.focus();
+      return;
+    }
     setSelected(selection);
     setEditing(false);
     const url = new URL(window.location.href);
-    url.searchParams.delete("mode");
+    for (const key of [
+      "mode",
+      "tab",
+      "field",
+      "component",
+      "design",
+      "event",
+      "api",
+      "instance",
+      "instanceField",
+    ])
+      url.searchParams.delete(key);
     if (selection === "overview") url.searchParams.delete("screen");
     else url.searchParams.set("screen", selection);
-    url.searchParams.delete("field");
-    url.searchParams.delete("component");
-    url.searchParams.delete("design");
-    url.searchParams.delete("event");
-    url.searchParams.delete("api");
-    window.history.replaceState(null, "", url);
+    if (section) url.searchParams.set("tab", section);
+    if (reference && (section === "states" || section === "api"))
+      url.searchParams.set(section === "states" ? "event" : "api", reference);
+    if (field) {
+      url.searchParams.set("tab", "fields");
+      url.searchParams.set("field", field);
+    }
+    pushLocation(url);
     setNavOpen(false);
-    requestAnimationFrame(() => mainRef.current?.focus());
+    requestAnimationFrame(() => {
+      if (field && document.getElementById("field-detail-title")) {
+        document.getElementById("field-detail-title")?.focus();
+        return;
+      }
+      window.scrollTo(0, 0);
+      mainRef.current?.focus({ preventScroll: true });
+    });
   };
 
-  const navigateField = (screenId: string, fieldId: string) => {
-    setSelected(screenId);
-    const url = new URL(window.location.href);
-    url.searchParams.set("screen", screenId);
-    url.searchParams.set("tab", "fields");
-    url.searchParams.set("field", fieldId);
-    url.searchParams.delete("component");
-    window.history.replaceState(null, "", url);
-  };
-
-  useEffect(() => {
-    const restoreMode = () => setEditing(new URLSearchParams(window.location.search).get("mode") === "edit");
-    window.addEventListener("popstate", restoreMode);
-    return () => window.removeEventListener("popstate", restoreMode);
-  }, []);
+  useLayoutEffect(
+    () =>
+      installNavigation(() => {
+        const params = new URLSearchParams(location.search);
+        setEditing(params.get("mode") === "edit");
+        setSelected(params.get("screen") ?? "overview");
+        setNavOpen(false);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
@@ -137,7 +161,7 @@ export function App() {
   const screens = state.screens;
   const current = selected === "overview" ? undefined : screens.find((s) => s.id === selected);
   const nq = navFilter.trim().toLowerCase();
-  const navScreens = nq
+  const matched = nq
     ? screens.filter(
         (s) =>
           s.id.toLowerCase().includes(nq) ||
@@ -145,6 +169,12 @@ export function App() {
           s.group?.toLowerCase().includes(nq),
       )
     : screens;
+  const navScreens = problems ? matched.filter((s) => s.diagnostics.length) : matched;
+  const clearSearch = () => {
+    setNavFilter("");
+    setProblems(false);
+    search.current?.focus();
+  };
   const navGroups = [
     ...navScreens.reduce((groups, screen) => {
       const group = screen.group?.trim() || "その他";
@@ -187,21 +217,76 @@ export function App() {
           {sidebarCollapsed ? (
             <span
               className="sidebar-current"
-              title={current?.name ?? "概要"}
-              aria-label={`現在の画面: ${current?.name ?? "概要"}`}
+              title={current?.name ?? "画面一覧"}
+              aria-label={`現在の画面: ${current?.name ?? "画面一覧"}`}
             >
               {current?.name?.slice(0, 1) ?? "⌂"}
             </span>
           ) : null}
-          <div id="screen-navigation" className={navOpen ? "sidebar-content open" : "sidebar-content"}>
+          <div
+            id="screen-navigation"
+            onKeyDown={(event) => {
+              if (
+                event.nativeEvent.isComposing ||
+                event.keyCode === 229 ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey
+              )
+                return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                if (navFilter || problems) clearSearch();
+                else if (navOpen) {
+                  setNavOpen(false);
+                  document.querySelector<HTMLButtonElement>(".nav-toggle")?.focus();
+                }
+                return;
+              }
+              if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+              const items = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-nav-id]"),
+              );
+              const index = items.findIndex((item) => item === event.target);
+              if (event.target !== search.current && index < 0) return;
+              if (event.key === "Enter") {
+                if (event.target === search.current && nq && items.length) {
+                  event.preventDefault();
+                  items[0].click();
+                }
+                return;
+              }
+              event.preventDefault();
+              if (event.key === "ArrowDown") items[index + 1]?.focus();
+              else if (index === 0) search.current?.focus();
+              else items[index < 0 ? items.length - 1 : index - 1]?.focus();
+            }}
+            className={navOpen ? "sidebar-content open" : "sidebar-content"}
+          >
             <input
               className="filter"
               type="search"
+              id="screen-search"
+              ref={search}
+              aria-describedby="explorer-help"
               placeholder="画面を検索"
               aria-label="画面を検索"
               value={navFilter}
               onChange={(e) => setNavFilter(e.target.value)}
             />
+            <div className="explorer-tools">
+              <button type="button" aria-pressed={problems} onClick={() => setProblems(!problems)}>
+                問題のある画面
+              </button>
+              {navFilter || problems ? (
+                <button type="button" aria-label="画面検索を解除" onClick={clearSearch}>
+                  解除
+                </button>
+              ) : null}
+            </div>
+            <p id="explorer-help" className="explorer-hint" role="status">
+              {navScreens.length}件　↑↓ 選択・Enter 開く
+            </p>
             <ul className="nav">
               <li>
                 <button
@@ -209,7 +294,7 @@ export function App() {
                   aria-current={selected === "overview" ? "page" : undefined}
                   onClick={() => selectScreen("overview")}
                 >
-                  概要
+                  画面一覧
                 </button>
               </li>
               {navGroups.map(([group, groupScreens]) => (
@@ -222,12 +307,17 @@ export function App() {
                     {groupScreens.map((s) => (
                       <li key={s.id}>
                         <button
+                          data-nav-id={s.id}
                           className={selected === s.id ? "nav-item active" : "nav-item"}
                           aria-current={selected === s.id ? "page" : undefined}
                           onClick={() => selectScreen(s.id)}
                         >
                           {s.name || s.id}
-                          {!s.valid ? (
+                          {problems ? (
+                            <span className="explorer-diagnostics">
+                              エラー {s.issueCount}・警告 {s.warnings.length}
+                            </span>
+                          ) : !s.valid ? (
                             <span className="badge badge-ng nav-badge">エラー {s.issueCount}</span>
                           ) : null}
                         </button>
@@ -246,15 +336,18 @@ export function App() {
         </nav>
 
         <main id="main-content" className="page" ref={mainRef} tabIndex={-1}>
+          {selected !== "overview" && !current ? (
+            <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
+          ) : null}
           {current && editing ? (
             <ScreenEditor screen={current} onClose={() => setEditMode(false)} />
           ) : current ? (
             <ScreenDetail
               key={current.id}
               screen={current}
-              screenIds={screens.map((s) => s.id)}
-              onNavigate={(id) => selectScreen(id)}
-              onNavigateField={navigateField}
+              screens={screens}
+              onNavigate={(id) => selectScreen(id, undefined, "transitions")}
+              onNavigateField={selectScreen}
               onEdit={() => setEditMode(true)}
             />
           ) : (
@@ -265,26 +358,59 @@ export function App() {
                 <p className="muted">{screens.length} 画面。ナビから各画面の詳細を開けます。</p>
               </header>
 
-              {(() => {
-                const crossWarnings = [
-                  ...analyzeProject(
-                    screens.map((s) => ({ id: s.id, screen: s.resolvedScreen })),
-                    screens[0]?.projectTestData ?? [],
-                  ),
-                  ...(screens[0]?.componentGraph.diagnostics ?? []),
-                ];
-                return crossWarnings.length > 0 ? (
-                  <section>
-                    <h2>横断警告</h2>
-                    <ul className="warnings">
-                      {crossWarnings.map((d, i) => (
-                        <li key={i}>⚠ {d.message}</li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null;
-              })()}
-
+              <section aria-label="問題一覧">
+                <h2>問題一覧</h2>
+                {!screens.some((s) => s.diagnostics.length) && (
+                  <p className="muted">各画面のエラー・警告はありません。</p>
+                )}
+                {screens
+                  .filter((s) => s.diagnostics.length)
+                  .map((s) => (
+                    <section key={s.id}>
+                      <h3>
+                        {s.name} <code>{s.id}</code>
+                      </h3>
+                      <DiagnosticList
+                        screen={s}
+                        onField={(key) => selectScreen(s.id, key)}
+                        onApi={(key) => selectScreen(s.id, undefined, "api", key)}
+                        onEvent={(key) => selectScreen(s.id, undefined, "states", key)}
+                        onSource={() => selectScreen(s.id, undefined, "raw")}
+                      />
+                    </section>
+                  ))}
+                {(() => {
+                  const crossWarnings = [
+                    ...analyzeProject(
+                      screens.map((s) => ({ id: s.id, screen: s.resolvedScreen })),
+                      screens[0]?.projectTestData ?? [],
+                    ),
+                    ...(screens[0]?.componentGraph.diagnostics ?? []),
+                  ];
+                  return crossWarnings.length > 0 ? (
+                    <section>
+                      <h2>横断警告</h2>
+                      <ul className="warnings">
+                        {crossWarnings.map((d, i) => (
+                          <li key={i}>
+                            ⚠ {d.message}{" "}
+                            {screens.some((s) => s.id === d.where) ? (
+                              <button
+                                className="link"
+                                onClick={() => selectScreen(d.where!, undefined, "raw")}
+                              >
+                                {d.where} の原文へ
+                              </button>
+                            ) : (
+                              <code>{d.where}</code>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null;
+                })()}
+              </section>
               <section>
                 <h2>画面間遷移</h2>
                 <p className="muted">各画面の transitions を集約した画面遷移図です。</p>

@@ -1,3 +1,4 @@
+import { mappingRef } from "./connections";
 import { useMemo } from "react";
 import { buildApiFlowViews, type ApiFlowMapping, type ApiFlowStatus } from "./api-flow";
 import type { ScreenView } from "./screen-view";
@@ -6,10 +7,52 @@ import "./api-flow.css";
 interface Props {
   screen: ScreenView;
   selectedApi?: string;
+  onParam: (id: string) => void;
+  onField: (id: string) => void;
+  onApi: (id: string) => void;
   onOpenEvent: (eventId: string) => void;
 }
 
-export function ApiTab({ screen, selectedApi, onOpenEvent }: Props) {
+export function ApiTab({ screen, selectedApi, onOpenEvent, onApi, onParam, onField }: Props) {
+  const reference = (text: string, events?: string[]) => {
+    const context = events && /^\{event\.([\w-]+)\}$/.exec(text);
+    if (context) {
+      const sources = screen.events.filter(
+        (e) => events.includes(e.key) && e.context.some((c) => c.name === context[1]),
+      );
+      return (
+        <span>
+          <code>{text}</code>{" "}
+          {sources.length ? (
+            sources.map((e) => (
+              <button className="link" key={e.key} onClick={() => onOpenEvent(e.key)}>
+                {e.key}
+              </button>
+            ))
+          ) : (
+            <span className="missing-ref">引き渡し元を特定できません</span>
+          )}
+        </span>
+      );
+    }
+    const ref = mappingRef(text, events ? "request" : "response");
+    if (!ref) return <code>{text}</code>;
+    const { kind, key } = ref;
+    const target =
+      kind === "fields"
+        ? screen.fields.some((f) => f.key === key) && (() => onField(key))
+        : kind === "data"
+          ? screen.screenData.some((d) => d.key === key) &&
+            (() => document.getElementById("data-" + key)?.focus())
+          : screen.params?.[kind].some((p) => p.name === key) && (() => onParam(kind + "-" + key));
+    return target ? (
+      <button className="link" onClick={target}>
+        <code>{text}</code>
+      </button>
+    ) : (
+      <span className="missing-ref">{text} — 参照先の定義がありません</span>
+    );
+  };
   const flows = useMemo(() => buildApiFlowViews(screen), [screen]);
   const diagnostics = screen.diagnostics.filter(
     (item) =>
@@ -67,6 +110,16 @@ export function ApiTab({ screen, selectedApi, onOpenEvent }: Props) {
         </details>
       ) : null}
 
+      {selectedApi && !flows.some((f) => f.key === selectedApi) && (
+        <p className="missing-ref">{selectedApi} — API定義がありません</p>
+      )}
+      <nav className="operation-index" aria-label="API一覧">
+        {flows.map((flow) => (
+          <button key={flow.key} aria-current={selectedApi === flow.key} onClick={() => onApi(flow.key)}>
+            {flow.key}
+          </button>
+        ))}
+      </nav>
       <div className="api-flow-list">
         {flows.map((flow) => {
           const binding = flow.binding;
@@ -128,7 +181,11 @@ export function ApiTab({ screen, selectedApi, onOpenEvent }: Props) {
                 <FlowArrow />
                 <section className="api-flow-stage">
                   <StageTitle number="2" label="Request" hint="画面の値 → APIへ" />
-                  <ApiMappingList mappings={flow.request} empty="送信Mappingなし" />
+                  <ApiMappingList
+                    source={(text) => reference(text, flow.eventKeys)}
+                    mappings={flow.request}
+                    empty="送信Mappingなし"
+                  />
                 </section>
                 <FlowArrow />
                 <section className="api-flow-stage api-flow-endpoint">
@@ -147,7 +204,7 @@ export function ApiTab({ screen, selectedApi, onOpenEvent }: Props) {
                 <FlowArrow />
                 <section className="api-flow-stage">
                   <StageTitle number="4" label="Response" hint="APIから → Screen Data" />
-                  <ApiMappingList mappings={flow.response} empty="反映Mappingなし" />
+                  <ApiMappingList destination={reference} mappings={flow.response} empty="反映Mappingなし" />
                 </section>
               </div>
 
@@ -223,13 +280,34 @@ export function ApiTab({ screen, selectedApi, onOpenEvent }: Props) {
           </div>
           <ul>
             {screen.screenData.map((data) => (
-              <li key={data.key}>
+              <li key={data.key} tabIndex={-1} id={"data-" + data.key}>
                 <div>
                   <code>data.{data.key}</code>
                   {data.description ? <span>{data.description}</span> : null}
+                  {screen.fields
+                    .filter(
+                      (f) =>
+                        f.binding?.options?.source === "data." + data.key ||
+                        f.binding?.loading?.source === "data." + data.key,
+                    )
+                    .map((f) => (
+                      <button key={f.key} className="link" onClick={() => onField(f.key)}>
+                        参照項目 {f.key}
+                      </button>
+                    ))}
                 </div>
                 {data.producers.length ? (
-                  <span className="api-health api-health-ok">✓ {data.producers.length} API</span>
+                  <span>
+                    {data.producers.map((p) => (
+                      <button
+                        className="link"
+                        key={p.apiBinding + p.responsePath}
+                        onClick={() => onApi(p.apiBinding)}
+                      >
+                        {p.apiBinding}
+                      </button>
+                    ))}
+                  </span>
                 ) : (
                   <span className="api-health api-health-issue">供給元なし</span>
                 )}
@@ -262,16 +340,26 @@ function FlowArrow() {
   );
 }
 
-function ApiMappingList({ mappings, empty }: { mappings: ApiFlowMapping[]; empty: string }) {
+function ApiMappingList({
+  mappings,
+  empty,
+  source,
+  destination,
+}: {
+  mappings: ApiFlowMapping[];
+  empty: string;
+  source?: (s: string) => React.ReactNode;
+  destination?: (s: string) => React.ReactNode;
+}) {
   if (mappings.length === 0) return <p className="api-empty">{empty}</p>;
   return (
     <ul className="api-mapping-list">
       {mappings.map((mapping, index) => (
         <li key={`${mapping.source}:${mapping.destination}:${index}`}>
           <div>
-            <code>{mapping.source}</code>
+            {source ? source(mapping.source) : <code>{mapping.source}</code>}
             <span aria-hidden="true">→</span>
-            <code>{mapping.destination}</code>
+            {destination ? destination(mapping.destination) : <code>{mapping.destination}</code>}
           </div>
           <MappingStatus status={mapping.status} />
         </li>

@@ -1,0 +1,21 @@
+.review-nav, .operation-index, .operation-facts { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; margin:.75rem 0 1rem; overflow-wrap:anywhere; }
+.review-nav button, .operation-index button { font:inherit; font-size:.875rem; color:var(--accent); border:1px solid var(--line); background:transparent; border-radius:6px; padding:.5rem .8rem; cursor:pointer; overflow-wrap:anywhere; }
+.review-nav [aria-pressed=true], .operation-index [aria-current=true], .review-nav button:hover, .operation-index button:hover { background:var(--accent-wash); border-color:var(--accent); }
+.operation-facts { font-size:.88rem; padding:.6rem .85rem; background:var(--panel); border-radius:6px; }
+.route-list { display:grid; gap:1.5rem; overflow-wrap:anywhere; }
+.route-list h2 { font-size:1.05rem; margin:.7rem 0; }
+.route-list section > div { border-top:1px solid var(--line); display:flex; align-items:center; flex-wrap:wrap; gap:.6rem 1rem; padding:.8rem .25rem; }
+.route-list button { text-align:left; }
+.missing-ref { color:var(--warning); overflow-wrap:anywhere; }
+.review-section { min-width:0; overflow-x:auto; }
+.review-section :is(tr,li):focus { outline:2px solid var(--accent); outline-offset:-2px; }
+.review-section .link { overflow-wrap:anywhere; }
+@media (max-width:760px) { .review-nav button,.operation-index button,.route-list button { min-height:44px; } }
+.flow-toggle > summary { padding:.6rem 0; color:var(--accent); cursor:pointer; font-weight:600; }
+.event-card .operation-facts { margin:.4rem 0; }
+.operation-index button { text-align:left; }
+.operation-index button small { display:block; color:var(--muted); }
+@media (max-width:760px) {
+  :is(.event-card,.api-flow-card,.review-section tr,#routes,.api-data-coverage li) { scroll-margin-top:5rem; }
+  .event-card > header { flex-wrap:wrap; }
+}

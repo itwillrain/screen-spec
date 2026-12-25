@@ -139,7 +139,7 @@ export function EventFlowDiagram({
     if (!svg || !container.current) return;
     const cleanups: Array<() => void> = [];
     for (const node of container.current.querySelectorAll<SVGGElement>(".node")) {
-      const apiKey = apiKeys.find((key) => node.textContent?.includes(`API: ${key}`));
+      const apiKey = apiKeys.find((key) => node.textContent?.trim() === `API: ${key}`);
       if (!apiKey) continue;
       const activate = () => onOpenApi(apiKey);
       const onKeyDown = (keyboard: globalThis.KeyboardEvent) => {

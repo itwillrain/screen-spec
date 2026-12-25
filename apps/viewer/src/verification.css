@@ -153,3 +153,18 @@
     display: block;
   }
 }
+.verify-question { font-size: 1.06rem; font-weight: 650; }
+.verify-idle { color: var(--muted); }
+.verify-run { margin-top: 1rem; }
+.verify summary { color: var(--accent); padding-block: .45rem; }
+.verify textarea { box-sizing: border-box; min-width: 0; }
+.verify-grid > div { min-width: 0; }
+.verify-replay { border-left: .2rem solid var(--accent); padding-left: .8rem; }
+.verify-replay button { display: block; margin-top: .7rem; }
+.verify-actions button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+.verify :is(button,summary,textarea,select) { scroll-margin-block: 1rem; }
+@media (max-width: 760px) {
+  .verify :is(button,summary,textarea,select) { scroll-margin-top: 6rem; min-height: 44px; }
+}
+.verify-domain > div { display:flex; justify-content:space-between; align-items:baseline; gap: .75rem; padding:.55rem 0; border-top:1px solid var(--edge); }
+.verify-domain code { flex: 0 0 43%; text-align: right; font-size:.85rem; }

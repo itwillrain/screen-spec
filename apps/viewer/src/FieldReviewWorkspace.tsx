@@ -1,7 +1,11 @@
+import { relatedApis } from "./connections";
+import { activation, displayValueOf, expectationRows, INPUT_FIELD_TYPES } from "./overview-model";
+import { closeReviewField, pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
   Fragment,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -35,7 +39,8 @@ function setQuery(values: Record<string, string | undefined>) {
   Object.entries(values).forEach(([key, value]) =>
     value ? url.searchParams.set(key, value) : url.searchParams.delete(key),
   );
-  window.history.replaceState(null, "", url);
+  if ("design" in values) window.history.replaceState(history.state, "", url);
+  else pushLocation(url);
 }
 
 function displayValue(value: unknown): string {
@@ -188,16 +193,11 @@ function DrawerIconButton({
   );
 }
 
-const INPUT_FIELD_TYPES = new Set([
-  "text",
-  "textarea",
-  "email",
-  "number",
-  "date",
-  "select",
-  "checkbox",
-  "radio",
-]);
+function requirement(field: FieldView) {
+  if (!INPUT_FIELD_TYPES.has(field.type)) return "対象外";
+  if (field.required) return "必須";
+  return field.validations.some((v) => v.rule === "required") ? "必須（入力制約）" : "任意";
+}
 const OPTION_FIELD_TYPES = new Set(["select", "radio"]);
 
 function fieldDiagnostics(screen: ScreenView, field: FieldView, events: EventView[]): DiagnosticView[] {
@@ -283,17 +283,30 @@ export function FieldReviewWorkspace({
   onOpenApi: (apiKey: string) => void;
   onNavigateField: (screenId: string, fieldId: string) => void;
 }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => restoredFilters()?.filter ?? "");
   const [hoveredDesignTarget, setHoveredDesignTarget] = useState<string>();
   const [tourFocusedTarget, setTourFocusedTarget] = useState<string>();
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [eventFilter, setEventFilter] = useState("all");
-  const [conditionFilter, setConditionFilter] = useState(false);
-  const [diagnosticFilter, setDiagnosticFilter] = useState(false);
+  const [typeFilter, setTypeFilter] = useState(() => restoredFilters()?.typeFilter ?? "all");
+  const [eventFilter, setEventFilter] = useState(() => restoredFilters()?.eventFilter ?? "all");
+  const [conditionFilter, setConditionFilter] = useState(() => restoredFilters()?.conditionFilter ?? false);
+  const [diagnosticFilter, setDiagnosticFilter] = useState(
+    () => restoredFilters()?.diagnosticFilter ?? false,
+  );
+  useLayoutEffect(
+    () => trackFilters({ filter, typeFilter, eventFilter, conditionFilter, diagnosticFilter }),
+    [filter, typeFilter, eventFilter, conditionFilter, diagnosticFilter],
+  );
   const [drawerWidth, setDrawerWidth] = useState(() => {
-    const saved = Number(localStorage.getItem(DRAWER_KEY)) || 512;
+    const saved = Number(localStorage.getItem(DRAWER_KEY)) || 360;
     return Math.min(Math.max(360, window.innerWidth - 64), Math.max(320, saved));
   });
+  useLayoutEffect(() => {
+    const page = document.getElementById("main-content");
+    page?.style.setProperty("--inspector-width", drawerWidth + "px");
+    return () => {
+      page?.style.removeProperty("--inspector-width");
+    };
+  }, [drawerWidth]);
   const initialField = queryValue("field");
   const [expandedInstances, setExpandedInstances] = useState<Set<string>>(
     () => new Set(screen.uiInstances.map((instance) => instance.key)),
@@ -311,7 +324,38 @@ export function FieldReviewWorkspace({
         ? [target]
         : [];
   });
+  useEffect(() => {
+    const restore = () => {
+      const previous = restoredFilters();
+      if (previous) {
+        setFilter(previous.filter);
+        setTypeFilter(previous.typeFilter);
+        setEventFilter(previous.eventFilter);
+        setConditionFilter(previous.conditionFilter);
+        setDiagnosticFilter(previous.diagnosticFilter);
+      }
+      const field = queryValue("field");
+      const instance = queryValue("instance");
+      const component = queryValue("component");
+      setSelectedKey(screen.fields.some((item) => item.key === field) ? field : undefined);
+      setSelectedInstanceKey(instance);
+      setSelectedInstanceFieldKey(queryValue("instanceField"));
+      setComponentTrail(
+        component && field
+          ? shortestComponentPath(screen, field, component)
+          : component && instance
+            ? [component]
+            : [],
+      );
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [screen]);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (detailHeading.current && window.matchMedia("(max-width: 1024px)").matches)
+      detailHeading.current.focus({ preventScroll: true });
+  }, []);
   const [panePercent, setPanePercent] = useState(() => Number(localStorage.getItem(PANE_KEY)) || 40);
   const [designCollapsed, setDesignCollapsed] = useState(() => {
     const saved = localStorage.getItem(COLLAPSED_KEY);
@@ -436,7 +480,7 @@ export function FieldReviewWorkspace({
     setSelectedInstanceKey(undefined);
     setSelectedKey(key);
     setComponentTrail([]);
-    setQuery({ field: key, instance: undefined, component: undefined });
+    setQuery({ field: key, instance: undefined, instanceField: undefined, component: undefined });
     if (focusDetail) requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const selectInstance = (key: string, fieldKey?: string, focusDetail = true) => {
@@ -475,6 +519,15 @@ export function FieldReviewWorkspace({
     );
   };
   const closeDetail = () => {
+    if (closeReviewField()) return;
+    if (selectedDesignTarget) {
+      const row = document.querySelector<HTMLElement>(
+        `[data-screen-element="${CSS.escape(selectedDesignTarget)}"]`,
+      );
+      requestAnimationFrame(() =>
+        (row ?? document.getElementById("main-content"))?.focus({ preventScroll: true }),
+      );
+    }
     setSelectedInstanceKey(undefined);
     setSelectedInstanceFieldKey(undefined);
     setSelectedKey(undefined);
@@ -487,11 +540,9 @@ export function FieldReviewWorkspace({
     requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const backDetail = () => {
-    setComponentTrail((trail) => {
-      const next = trail.slice(0, -1);
-      setQuery({ component: next.at(-1) });
-      return next;
-    });
+    const next = componentTrail.slice(0, -1);
+    setComponentTrail(next);
+    setQuery({ component: next.at(-1) });
     requestAnimationFrame(() => detailHeading.current?.focus());
   };
   const navigateDetail = (offset: number) => {
@@ -514,6 +565,7 @@ export function FieldReviewWorkspace({
     key: string,
     fieldKey?: string,
   ) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       kind === "field" ? selectField(key) : selectInstance(key, fieldKey);
@@ -521,12 +573,13 @@ export function FieldReviewWorkspace({
   };
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && componentTrail.length) backDetail();
       else if (event.key === "Escape" && (selectedKey || selectedInstanceKey)) closeDetail();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedKey, selectedInstanceKey, componentTrail]);
+  });
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -762,8 +815,8 @@ export function FieldReviewWorkspace({
                         </td>
                         <td>
                           {isField && INPUT_FIELD_TYPES.has(row.field.type) ? (
-                            row.field.required ? (
-                              "必須"
+                            requirement(row.field) !== "任意" ? (
+                              requirement(row.field)
                             ) : (
                               <span className="muted">任意</span>
                             )
@@ -912,6 +965,7 @@ export function FieldReviewWorkspace({
               />
             ) : (
               <FieldDetail
+                screen={screen}
                 item={selected}
                 section={sections.get(`field:${selected.field.key}`)}
                 headingRef={detailHeading}
@@ -1431,7 +1485,53 @@ function UIInstanceDetail({
   );
 }
 
+function FieldValues({ field, screen }: { field: FieldView; screen: ScreenView }) {
+  const expectations = expectationRows(screen.events).filter((r) => r.expected.field === field.key);
+  const examples = screen.testItems.filter(
+    (t) => t.category === "fixture" && t.expectedFields && Object.hasOwn(t.expectedFields, field.key),
+  );
+  const input = INPUT_FIELD_TYPES.has(field.type);
+  if (!input && !expectations.length && !examples.length) return null;
+  return (
+    <section className="field-values">
+      <h3>値と操作条件</h3>
+      {input && (
+        <p>
+          {field.default === undefined
+            ? "実効値は未確認です。"
+            : "上書きがない場合の実効値は " + displayValueOf(field.default) + " です。"}
+        </p>
+      )}
+      {expectations.map(({ path, expected }, i) => (
+        <div key={i}>
+          <code>{path}</code>
+          <span>
+            {expected.expression !== undefined
+              ? "式 " + expected.expression
+              : expected.value !== undefined
+                ? "期待値 " + displayValueOf(expected.value)
+                : "値未指定"}
+          </span>
+          {expected.enabled !== undefined && <strong>{activation(field.type, expected.enabled)}</strong>}
+          {expected.visible !== undefined && <strong>{expected.visible ? "表示" : "非表示"}</strong>}
+        </div>
+      ))}
+      {examples.length > 0 && (
+        <details>
+          <summary>初期値の期待例（{examples.length}件）</summary>
+          {examples.map((t) => (
+            <p key={t.id}>
+              {t.title}　<code>{displayValueOf(t.expectedFields?.[field.key])}</code>
+            </p>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
 function FieldDetail({
+  screen,
   item,
   section,
   headingRef,
@@ -1444,6 +1544,7 @@ function FieldDetail({
   onResizeStart,
   onResizeKeyDown,
 }: {
+  screen: ScreenView;
   item: { field: FieldView; events: EventView[]; diagnostics: DiagnosticView[] };
   section?: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -1457,6 +1558,7 @@ function FieldDetail({
   onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const { field, events, diagnostics } = item;
+  const apis = relatedApis(screen, "fields", field.key);
   return (
     <section
       className="field-detail"
@@ -1492,9 +1594,7 @@ function FieldDetail({
         {field.text !== undefined || field.type === "button" || field.type === "label" ? (
           <Detail label="文言" value={field.text} copy />
         ) : null}
-        {INPUT_FIELD_TYPES.has(field.type) ? (
-          <Detail label="必須" value={field.required ? "必須" : "任意"} />
-        ) : null}
+        <Detail label="必須" value={requirement(field)} />
         {INPUT_FIELD_TYPES.has(field.type) && field.default !== undefined ? (
           <DefaultValueDetail value={field.default} />
         ) : null}
@@ -1506,9 +1606,22 @@ function FieldDetail({
         {section ? <Detail label="セクション" value={section} /> : null}
         {field.width ? <Detail label="幅" value={field.width} code /> : null}
       </dl>
+      {apis.length > 0 && (
+        <section>
+          <h3>関連API</h3>
+          <div className="operation-index">
+            {apis.map((api) => (
+              <button key={api.direction + api.name} onClick={() => onOpenApi(api.name)}>
+                {api.direction} {api.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <FieldValues field={field} screen={screen} />
       {componentUsages.some((usage) => usage.location === "field-origin") ? (
         <section>
-          <h3>Origin</h3>
+          <h3>定義元</h3>
           <div className="component-links">
             {componentUsages
               .filter((usage) => usage.location === "field-origin")
@@ -1526,12 +1639,12 @@ function FieldDetail({
           </div>
         </section>
       ) : (
-        <p className="muted">Origin: Inline</p>
+        <p className="muted">定義元　この画面</p>
       )}
       {INPUT_FIELD_TYPES.has(field.type) &&
       (field.validations.length || componentUsages.some((usage) => usage.location === "validation")) ? (
         <section>
-          <h3>Validation</h3>
+          <h3>入力制約</h3>
           <div className="component-links">
             {componentUsages
               .filter((usage) => usage.location === "validation")
@@ -1551,7 +1664,10 @@ function FieldDetail({
             <ul className="rules">
               {field.validations.map((validation, index) => (
                 <li key={validation.rule + index}>
-                  <code>{validation.rule}</code>
+                  <code>
+                    {validation.rule}
+                    {validation.value !== undefined ? " " + displayValueOf(validation.value) : ""}
+                  </code>
                   {validation.message ? " — " + validation.message : ""}
                 </li>
               ))}
@@ -2217,7 +2333,7 @@ function RelatedEventsSection({
       <div className="detail-section-head">
         <h3>関連Event</h3>
         <button type="button" className="link" onClick={() => onOpenTab("states")}>
-          状態遷移で開く
+          振る舞いで開く
         </button>
       </div>
       {events.map((event) => (

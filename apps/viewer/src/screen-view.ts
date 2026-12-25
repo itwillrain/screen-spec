@@ -16,6 +16,7 @@ import {
 } from "@screen-spec/core";
 
 interface FieldValidationView {
+  value?: unknown;
   rule: string;
   message?: string;
 }
@@ -296,7 +297,7 @@ interface RawField {
   default?: unknown;
   placeholder?: string;
   design?: RawDesign;
-  validations?: Array<{ rule?: string; message?: string }>;
+  validations?: Array<{ rule?: string; value?: unknown; message?: string }>;
   options?: Array<{ value?: unknown; label?: string }>;
 }
 
@@ -775,6 +776,7 @@ export async function buildScreenView(
       : undefined;
     const validations: FieldValidationView[] = (rf.validations ?? []).map((v) => ({
       rule: String(v.rule ?? ""),
+      value: v.value,
       message: v.message,
     }));
     return {

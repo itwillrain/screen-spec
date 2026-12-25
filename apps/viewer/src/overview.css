@@ -1,0 +1,25 @@
+.screen-overview { display: grid; gap: 1.6rem; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.screen-overview :is(section, .overview-columns) { min-width: 0; overflow-wrap: anywhere; }
+.screen-overview h2 { margin: 0 0 .7rem; font-size: 1.08rem; }
+.screen-overview h2 small { margin-left: .3rem; font-size: .8rem; color: var(--muted); font-weight: 500; }
+.overview-index { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1.2rem; padding: .55rem 1rem; background: var(--panel); border-radius: 6px; font-size: .87rem; }
+.overview-index strong, .overview-index b { margin-left: .25rem; }
+.overview-index button, .overview-entry { border: 0; padding: 0; font: inherit; color: var(--accent); background: transparent; text-align: left; cursor: pointer; min-height: 2.25rem; }
+.overview-index button:hover, .overview-entry:hover strong { text-decoration: underline; }
+.overview-check { margin-left: auto; }
+.overview-notices { border-left: 3px solid var(--warning); padding: .5rem 1rem; background: var(--warning-wash); }
+.overview-notices p { margin: .35rem 0; }
+.overview-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2rem; }
+.overview-entry { width: 100%; border-top: 1px solid var(--line); display:flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .75rem .35rem; }
+.overview-entry:hover { background: var(--accent-wash); }
+.overview-entry strong { display: block; font-size: .93rem; }
+.overview-entry code, .overview-path { font-size: .81rem; color: var(--muted); }
+.overview-path { text-align: right; }
+.overview-path span { color: var(--accent); }
+.overview-more { margin-top: .75rem; }
+.field-values > div { display:flex; flex-wrap:wrap; gap:.35rem .75rem; font-size:.85rem; padding:.6rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.field-values > div code { flex:1 1 7rem; }
+.field-values summary { cursor:pointer; color:var(--accent); }
+.field-values p { font-size:.85rem; margin:.6rem 0; overflow-wrap:anywhere; }
+@media (max-width: 68rem) { .overview-columns { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 760px), (pointer:coarse) { .overview-index button, .overview-entry, .screen-overview .link { min-height: 44px; } }

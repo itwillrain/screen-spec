@@ -38,7 +38,7 @@ for (const count of [180, 300]) {
     await expect(
       page.getByRole("heading", { level: 1, name: new RegExp("比較画面 " + (count - 1)) }),
     ).toBeVisible();
-    const tab = page.getByRole("tab", { name: "操作検証" });
+    const tab = page.getByRole("tab", { name: "検証", exact: true });
     await tab.press("Enter");
     const run = page.getByRole("button", { name: "検証する" });
     await expect(run).toBeVisible();
