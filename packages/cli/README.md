@@ -34,3 +34,29 @@ Cart.screen には[架空ECの画面例](../../docs/domain/action-grammar.md)を
 - 週別では値の選択、未指定と明示0の扱い、編集可否を確認する。
 
 生成した行は定義された分岐のレビュー用。表示項目の網羅、各分岐への到達、後続操作の最終状態は保証しない。独立した期待値や実行テストは別に維持する。旧YAML用の --test-data は .screen では使用できない。
+
+## 週別とCSVの操作を .screen から再生する
+
+リポジトリ直下で上記と同じコンパイラを指定する。次の例では期間外での編集拒否、期間復帰、明示0の反映、空欄への変更を順に確認する。
+
+```sh
+cat > weekly.trace.json <<'JSON'
+{
+  "initial": [{ "member": "m1", "week": "2026-12-14", "standard": 80, "inPeriod": false, "override": 50 }],
+  "observe": ["display", "effective"],
+  "steps": [
+    { "key": ["m1", "2026-12-14"], "edit": 25 },
+    { "key": ["m1", "2026-12-14"], "set": "inPeriod", "value": true },
+    { "key": ["m1", "2026-12-14"], "edit": 0 },
+    { "key": ["m1", "2026-12-14"], "apply": true },
+    { "key": ["m1", "2026-12-14"], "edit": "" }
+  ]
+}
+JSON
+node packages/cli/dist/index.js trace examples/yabane/weekly.screen weekly.trace.json
+node packages/cli/dist/index.js trace examples/yabane/exchange.screen crates/screen-model/examples/exchange.trace.json
+```
+
+週別の key は宣言順の複合キー。key だけのステップで現在値を観測できる。期間判定と反映の成否は外部から渡す。apply は全行に対する結果通知で、true のときだけ反映済みの値を更新する。accepted は通知や編集の受理を示す。最終行は display が未指定で省略され、effective は80、applied は0になる。未指定の applied は null。画面遷移や保存は行わない。
+
+CSVでは received に count がなければ未観測、0なら受信済みの0件。要求の引数は出力しない。[結合テスト](test/screen.e2e.mjs)では既存の週別5件とCSV2件の入力・期待値を読み、画面YAMLを介さず表示値と追加・入替の要求を照合する。CSV解析と計画の更新は実行しない。
