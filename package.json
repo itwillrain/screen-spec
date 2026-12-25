@@ -22,7 +22,7 @@
     "pretestgen": "pnpm run build:packages",
     "pretest": "pnpm run build:packages",
     "pretypecheck": "pnpm run build:packages",
-    "test:unit": "vitest run && node --test .codex/hooks/*.node-test.mjs apps/viewer/scripts/*.node-test.mjs",
+    "test:unit": "vitest run && node --test .codex/hooks/*.node-test.mjs apps/viewer/scripts/*.node-test.mjs experiments/m34-1/semantics.node-test.mjs",
     "format": "oxfmt --write \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "format:check": "oxfmt --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "hooks:install": "lefthook install",
