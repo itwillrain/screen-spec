@@ -2,7 +2,7 @@
 import { resolve as resolvePath } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { EvaluationScreen, ProjectScreen, ProjectTestData } from "@screen-spec/core";
-import { runScreen } from "./compile.js";
+import { compileSource, runScreen } from "./compile.js";
 
 function printUsage(): void {
   console.error(`Usage:
@@ -10,6 +10,7 @@ function printUsage(): void {
   screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
   screen-spec trace <file.screen> <events.json>
   screen-spec validate <file.yaml> [<file.yaml> ...]
+  screen-spec testgen <file.screen> [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
   screen-spec diagnose <screen.yaml> <eventId> <domain.json>
   screen-spec verify <screen.yaml> <eventId> <domain.json>
@@ -19,6 +20,7 @@ function printUsage(): void {
 interface TestgenOptions {
   screen?: string;
   testData?: string;
+  contracts?: string;
   format: "markdown" | "csv";
   output?: string;
 }
@@ -27,9 +29,13 @@ function parseTestgenOptions(args: string[]): TestgenOptions | undefined {
   const options: TestgenOptions = { format: "markdown" };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "--test-data" || arg === "--format" || arg === "--output") {
+    if (arg === "--contracts" || arg === "--test-data" || arg === "--format" || arg === "--output") {
       const value = args[i + 1];
-      if (!value) return undefined;
+      if (!value || value.startsWith("-")) return undefined;
+      if (arg === "--contracts") {
+        if (options.contracts) return undefined;
+        options.contracts = value;
+      }
       if (arg === "--test-data") options.testData = value;
       if (arg === "--output") options.output = value;
       if (arg === "--format") {
@@ -50,30 +56,41 @@ function parseTestgenOptions(args: string[]): TestgenOptions | undefined {
 
 async function runTestgen(args: string[]): Promise<number> {
   const { generateTestItems, testItemsToCsv, testItemsToMarkdown } = await import("@screen-spec/core");
-  const { resolveDocument } = await import("@screen-spec/core/node");
   const options = parseTestgenOptions(args);
-  if (!options?.screen) {
+  if (!options?.screen || (options.screen.endsWith(".screen") ? options.testData : options.contracts)) {
     printUsage();
     return 2;
   }
   try {
-    const screenDocument = (await resolveDocument(resolvePath(options.screen))) as { screen?: unknown };
-    if (!screenDocument.screen) {
-      console.error(`✗ ${options.screen} does not contain a screen document`);
-      return 1;
-    }
-    let testData: unknown;
-    if (options.testData) {
-      const testDataDocument = (await resolveDocument(resolvePath(options.testData))) as {
-        testData?: unknown;
-      };
-      if (!testDataDocument.testData) {
-        console.error(`✗ ${options.testData} does not contain a testData document`);
+    let items;
+    if (options.screen.endsWith(".screen")) {
+      const stdout = compileSource(
+        options.screen,
+        options.contracts ? ["--contracts", options.contracts] : [],
+      );
+      if (typeof stdout === "number") return stdout;
+      const { screenItems } = await import("./screen-items.js");
+      items = screenItems(JSON.parse(stdout));
+    } else {
+      const { resolveDocument } = await import("@screen-spec/core/node");
+      const screenDocument = (await resolveDocument(resolvePath(options.screen))) as { screen?: unknown };
+      if (!screenDocument.screen) {
+        console.error(`✗ ${options.screen} does not contain a screen document`);
         return 1;
       }
-      testData = testDataDocument.testData;
+      let testData: unknown;
+      if (options.testData) {
+        const testDataDocument = (await resolveDocument(resolvePath(options.testData))) as {
+          testData?: unknown;
+        };
+        if (!testDataDocument.testData) {
+          console.error(`✗ ${options.testData} does not contain a testData document`);
+          return 1;
+        }
+        testData = testDataDocument.testData;
+      }
+      items = generateTestItems(screenDocument.screen, testData);
     }
-    const items = generateTestItems(screenDocument.screen, testData);
     const content = options.format === "csv" ? testItemsToCsv(items) : testItemsToMarkdown(items);
     if (options.output) {
       writeFileSync(resolvePath(options.output), content, "utf8");
