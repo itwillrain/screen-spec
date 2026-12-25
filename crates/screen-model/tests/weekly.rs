@@ -112,3 +112,27 @@ fn invalid_references_and_types_have_source_lines() {
         assert_eq!((error.code, error.line), (code, 6));
     }
 }
+
+#[test]
+fn absent_draft_inherits_but_cannot_be_written_as_a_field() {
+    let model = Model::compile(WEEKLY).unwrap();
+    let key = Key::new("a", W1);
+    let record = Record::new(key.clone(), [("standard", Percent(80)), ("inPeriod", Bool(true))]);
+    let mut table = model.bind(vec![record]).unwrap();
+    assert_eq!(table.get(&key, "effective"), Ok(Percent(80)));
+    assert_eq!(table.set_field(&key, "override", Percent(10)), Err("use-edit"));
+    assert_eq!(table.set_field(&key, "effective", Percent(10)), Err("unknown-field"));
+    assert_eq!(table.set_field(&key, "standard", Percent(101)), Err("type"));
+    assert_eq!(table.get(&key, "effective"), Ok(Percent(80)));
+}
+
+#[test]
+fn a_rule_change_updates_effective_value_without_rewriting_the_adapter() {
+    let source = WEEKLY.replace("then chosen else 0", "then chosen else standard");
+    let model = Model::compile(&source).unwrap();
+    let table = model.bind(rows()).unwrap();
+    let key = Key::new("b", W1);
+    assert_eq!(table.get(&key, "effective"), Ok(Percent(60)));
+    assert_eq!(table.get(&key, "display"), Ok(Percent(0)));
+    assert_eq!(table.applied(&key), Ok(Percent(50)));
+}
