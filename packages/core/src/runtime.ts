@@ -45,3 +45,5 @@ export { prepareTransition } from "./transition.js";
 
 /** @experimental Rustで生成した画面IRの操作検証用。 */
 export { createIrRuntime, type ScreenIr } from "./ir-runtime.js";
+export { createCompiledRuntime } from "./compiled-runtime.js";
+export type { FlowIr } from "./flow-runtime.js";
