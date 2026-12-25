@@ -14,7 +14,7 @@ fn id(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
-fn valid_type(s: &str) -> bool {
+pub(super) fn valid_type(s: &str) -> bool {
     let s = s.strip_suffix('?').unwrap_or(s);
     id(s.strip_suffix("[]").unwrap_or(s))
 }

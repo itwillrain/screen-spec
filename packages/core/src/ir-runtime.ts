@@ -13,6 +13,7 @@ type Expr =
 type Invoke = { name: string; args: Expr[] };
 type Outcome = { to: string | null; effects: (["set", Path, Expr] | ["show", string] | ["run", Invoke])[] };
 type Call = {
+  resultType: string;
   api: string;
   args: Expr[];
   mode: "latest" | "reject";
@@ -91,6 +92,9 @@ let sequence = 0;
 /** Trusted compiler output only. Rejected inputs leave the previous snapshot intact. */
 export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
   if (ir.version !== 1) throw new Error("Unsupported screen IR");
+  for (const { call } of ir.actions) {
+    if (call && !call.resultType) throw new Error("Missing API result type. Recompile the screen.");
+  }
   const actions = new Map(ir.actions.map((a) => [a.name, a]));
   const rules = new Map(ir.rules.map((r) => [r.name, r.expr]));
   const models = new Map(ir.models.map((m) => [m.name, m.fields]));
@@ -111,14 +115,14 @@ export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
     }
   }
   index(ir.views, []);
-  function validate(type: string, x: unknown): void {
+  function validate(type: string, x: unknown, external = false): void {
     if (type.endsWith("?")) {
       if (x === null) return;
-      return validate(type.slice(0, -1), x);
+      return validate(type.slice(0, -1), x, external);
     }
     if (type.endsWith("[]")) {
       requireValue(Array.isArray(x));
-      for (const item of x) validate(type.slice(0, -2), item);
+      for (const item of x) validate(type.slice(0, -2), item, external);
       return;
     }
     if (type === "string") requireValue(typeof x === "string");
@@ -126,6 +130,11 @@ export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
     else if (type === "bool") bool(x);
     else {
       const model = models.get(type);
+      // A host-only result such as Receipt has no fields declared in this screen.
+      if (!model && external) {
+        requireValue(record(x) && [Object.prototype, null].includes(Object.getPrototypeOf(x)));
+        return;
+      }
       requireValue(model && record(x));
       for (const f of model) validate(f.type, property(x, f.name));
     }
@@ -339,13 +348,23 @@ export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
       return transaction((out) => {
         const pending = model.pending.get(id)!;
         const c = actions.get(pending.name)!.call!;
+        requireValue(record(response) && Object.hasOwn(response, "kind"));
+        if (response.kind !== "success") requireValue(!Object.hasOwn(response, "result"));
+        if (response.kind !== "failure") requireValue(!Object.hasOwn(response, "code"));
         model.pending.delete(id);
         const locals = pending.locals;
         let branch: Outcome;
         if (response.kind === "success") {
-          locals.result = structuredClone(response.result);
+          const result = property(response, "result");
+          try {
+            locals.result = structuredClone(result);
+          } catch {
+            throw denied;
+          }
+          validate(c.resultType, locals.result, true);
           branch = c.success;
         } else if (response.kind === "failure") {
+          requireValue(response.code === undefined || typeof response.code === "string");
           model.failed.add(pending.name);
           branch = c.errors.find(([code]) => code === response.code)?.[1] ?? c.failure;
         } else {
