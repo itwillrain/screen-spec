@@ -931,29 +931,30 @@ export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader)
   } catch {
     // component manifest は後方互換のため任意。
   }
-  const screenDocuments = await Promise.all(
-    files.map(async (file) => {
-      const uri = new URL(file, specsBaseUri).href;
-      const rawText = await load(uri);
-      return { uri, rawText, document: parseYaml(rawText) as SpecDoc };
-    }),
-  );
-  const componentDocuments = await Promise.all(
-    componentFiles.map(async (file) => ({
-      uri: new URL(file, specsBaseUri).href,
-      document: parseYaml(await load(new URL(file, specsBaseUri).href)),
-    })),
-  );
-  const componentGraph = buildComponentUsageGraph([...screenDocuments, ...componentDocuments]);
-  const screens = await Promise.all(
-    screenDocuments.map(({ uri, rawText, document }) =>
-      buildParsedView(uri, load, testDataDocuments, rawText, document),
+  // 共有定義は各画面の参照解決でも使う。同じ読込キャッシュを先に温める。
+  const [componentDocuments, entries] = await Promise.all([
+    Promise.all(
+      componentFiles.map(async (file) => {
+        const uri = new URL(file, specsBaseUri).href;
+        return { uri, document: parseYaml(await load(uri)) };
+      }),
     ),
-  );
-  screens.forEach((screen) => {
+    Promise.all(
+      files.map(async (file) => {
+        const uri = new URL(file, specsBaseUri).href;
+        const rawText = await load(uri);
+        const document = parseYaml(rawText) as SpecDoc;
+        // 全ファイルの取得を待たず、届いた画面から検証する。結果はmanifest順に揃う。
+        const screen = await buildParsedView(uri, load, testDataDocuments, rawText, document);
+        return { uri, document, screen };
+      }),
+    ),
+  ]);
+  const componentGraph = buildComponentUsageGraph([...entries, ...componentDocuments]);
+  return entries.map(({ screen }) => {
     screen.componentGraph = componentGraph;
+    return screen;
   });
-  return screens;
 }
 
 /** ブラウザ向けの fetch ローダー。 */

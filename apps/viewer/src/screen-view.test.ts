@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildScreenView,
+  loadAllScreens,
   type EventView,
   type FieldView,
   type ScreenView,
@@ -249,4 +250,58 @@ components:
       label: "changePage (pagination.pageChange)",
     });
   });
+});
+
+it("遅い画面を待たずに他画面の参照を解決し、一覧と影響範囲はmanifest順に返す", async () => {
+  const screen = (id: string) => `specVersion: "0.1"
+screen:
+  id: ${id}
+  name: ${id}
+  fields:
+    role: { $ref: "shared.yaml#/components/fields/Role" }
+    name: { $ref: "name.yaml#/components/fields/Name" }
+`;
+  let release!: (text: string) => void;
+  const slow = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  const reads: string[] = [];
+  const result = loadAllScreens("https://example.test/", (uri) => {
+    const file = new URL(uri).pathname;
+    reads.push(file);
+    switch (file) {
+      case "/manifest.json":
+        return '["slow.yaml", "fast.yaml"]';
+      case "/test-data-manifest.json":
+        return "[]";
+      case "/component-manifest.json":
+        return '["shared.yaml"]';
+      case "/slow.yaml":
+        return slow;
+      case "/fast.yaml":
+        return screen("fast");
+      case "/name.yaml":
+        return 'specVersion: "0.1"\ncomponents:\n  fields:\n    Name: { type: text, label: Name }';
+      case "/shared.yaml":
+        return 'specVersion: "0.1"\ncomponents:\n  fields:\n    Role: { type: text, label: Role }';
+      default:
+        throw new Error(file);
+    }
+  });
+  try {
+    await vi.waitFor(() => expect(reads).toContain("/name.yaml"));
+  } finally {
+    release(screen("slow"));
+  }
+  const screens = await result;
+  expect(screens.map((view) => view.id)).toEqual(["slow", "fast"]);
+  expect(screens.map((view) => view.fields[0].label)).toEqual(["Role", "Role"]);
+  expect(reads.filter((file) => file === "/shared.yaml")).toHaveLength(1);
+  expect(screens[0].componentGraph).toBe(screens[1].componentGraph);
+  expect(screens[0].componentGraph.usages.map((usage) => usage.screenId)).toEqual([
+    "slow",
+    "slow",
+    "fast",
+    "fast",
+  ]);
 });
