@@ -1,22 +1,7 @@
 .verify {
   --edge: color-mix(in srgb, currentColor 18%, transparent);
-  --accent: #00674f;
-  --surface: #fff;
-  --wash: #edf8f4;
   overflow-wrap: anywhere;
   font-size: 0.92rem;
-}
-html[data-theme="dark"] .verify {
-  --accent: #80e4c2;
-  --surface: #161f2b;
-  --wash: #183833;
-}
-@media (prefers-color-scheme: dark) {
-  html[data-theme="system"] .verify {
-    --accent: #80e4c2;
-    --surface: #161f2b;
-    --wash: #183833;
-  }
 }
 .verify-grid {
   display: grid;
@@ -25,7 +10,7 @@ html[data-theme="dark"] .verify {
   align-items: start;
 }
 .verify-card {
-  background: var(--surface);
+  background: var(--panel);
   border: 1px solid var(--edge);
   padding: clamp(0.9rem, 2vw, 1.4rem);
   margin-bottom: 1rem;
@@ -52,7 +37,7 @@ html[data-theme="dark"] .verify {
   color: inherit;
   font: inherit;
   border: 1px solid var(--edge);
-  background: var(--surface);
+  background: var(--panel);
   border-radius: 0.45rem;
   padding: 0.55rem 0.8rem;
   max-width: 100%;
@@ -67,8 +52,8 @@ html[data-theme="dark"] .verify {
   cursor: default;
 }
 .verify button.verify-run {
-  background: #00674f;
-  color: white;
+  background: var(--accent);
+  color: var(--canvas);
   width: 100%;
   min-height: 2.75rem;
 }
@@ -119,19 +104,19 @@ html[data-theme="dark"] .verify {
 }
 .verify :is(.verdict, .chosen) {
   display: block;
-  background: var(--wash);
+  background: var(--accent-wash);
   color: var(--accent);
   border-radius: 0.4rem;
   padding: 0.7rem;
 }
 .verify .counterexample,
 .verify [role="alert"] {
-  background: #fff0db;
-  color: #874006;
+  background: var(--warning-wash);
+  color: var(--warning);
 }
 .verify .inconclusive {
-  background: #eeefff;
-  color: #414692;
+  background: var(--violet-wash);
+  color: var(--violet);
 }
 .verify dl {
   display: grid;

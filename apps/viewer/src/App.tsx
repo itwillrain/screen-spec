@@ -13,16 +13,17 @@ type State =
 // 'overview' か画面 id
 type Selection = "overview" | string;
 
-type Theme = "system" | "light" | "dark";
+const themes = ["system", "light", "dark", "dracula", "monokai"] as const;
+type Theme = (typeof themes)[number];
 
 function ThemeControl() {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem("screen-spec-theme") as Theme | null) ?? "system",
-  );
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("screen-spec-theme");
+    return themes.find((value) => value === saved) ?? "system";
+  });
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
     localStorage.setItem("screen-spec-theme", theme);
   }, [theme]);
   return (
@@ -30,8 +31,10 @@ function ThemeControl() {
       <span>テーマ</span>
       <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
         <option value="system">システム</option>
-        <option value="light">ライト</option>
-        <option value="dark">ダーク</option>
+        <option value="light">Catppuccin Latte</option>
+        <option value="dark">Catppuccin Mocha</option>
+        <option value="dracula">Dracula</option>
+        <option value="monokai">Monokai</option>
       </select>
     </label>
   );

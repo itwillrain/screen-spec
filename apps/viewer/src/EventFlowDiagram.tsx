@@ -93,14 +93,6 @@ function toMermaid(event: EventView, direction: "LR" | "TB" = "LR"): string {
   } else {
     completions(trigger, { to: event.to, expects: event.expects }, event.onSuccess, event.onError);
   }
-  lines.push(
-    "  classDef trigger fill:#effbf7,stroke:#00a878,color:#00543f;",
-    "  classDef decision fill:#fff7ed,stroke:#f59e0b,color:#7c2d12;",
-    "  classDef action fill:#eff6ff,stroke:#3b82f6,color:#1e3a8a;",
-    "  classDef result fill:#f8fafc,stroke:#94a3b8,color:#334155;",
-    "  classDef success fill:#ecfdf5,stroke:#22c55e,color:#14532d;",
-    "  classDef error fill:#fef2f2,stroke:#ef4444,color:#7f1d1d;",
-  );
   return lines.join("\n");
 }
 
