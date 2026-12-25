@@ -31,6 +31,7 @@ fn path(n: &Node) -> String {
 fn value(n: &Node) -> String {
     let c = &n.children;
     match n.kind {
+        "literal" if n.text == "null" => arr([q("null")]),
         "literal" => literal(n),
         "path" => arr([q("get"), path(n)]),
         "expr" | "term" if c.len() > 1 => arr([
