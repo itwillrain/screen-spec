@@ -1,3 +1,4 @@
+import { isRestoring, pushLocation } from "./navigation";
 import { type ComponentProps, Fragment, useEffect, useState, type KeyboardEvent } from "react";
 import { FieldReviewWorkspace } from "./FieldReviewWorkspace";
 import { EventFlowDiagram } from "./EventFlowDiagram";
@@ -68,7 +69,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("tab", next);
     url.searchParams.delete("event");
     url.searchParams.delete("api");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
   const active = tabs.some((t) => t.id === tab) ? tab : "fields";
   const showEvent = (eventId: string, destination: "states" | "verify") => {
@@ -79,7 +80,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("tab", destination);
     url.searchParams.set("event", eventId);
     url.searchParams.delete("api");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
   const openEvent = (id: string) => showEvent(id, "states");
   const inspect = (id: string) => showEvent(id, "verify");
@@ -89,7 +90,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("field", id);
     for (const key of ["event", "api", "component", "instance", "instanceField"])
       url.searchParams.delete(key);
-    window.history.pushState(null, "", url);
+    pushLocation(url);
     setSelectedEvent(undefined);
     setTab("fields");
   };
@@ -101,7 +102,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     url.searchParams.set("tab", "api");
     url.searchParams.set("api", apiKey);
     url.searchParams.delete("event");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    pushLocation(url);
   };
   useEffect(() => {
     const restoreFromHistory = () => {
@@ -114,7 +115,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     return () => window.removeEventListener("popstate", restoreFromHistory);
   }, []);
   useEffect(() => {
-    if (active !== "states" || !selectedEvent) return;
+    if (isRestoring() || active !== "states" || !selectedEvent) return;
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>(`[data-event-id="` + CSS.escape(selectedEvent) + `"]`);
       card?.scrollIntoView({ block: "start" });
@@ -122,7 +123,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     });
   }, [active, selectedEvent]);
   useEffect(() => {
-    if (active !== "api" || !selectedApi) return;
+    if (isRestoring() || active !== "api" || !selectedApi) return;
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>(
         `[data-api-binding="` + CSS.escape(selectedApi) + `"]`,

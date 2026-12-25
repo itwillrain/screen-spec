@@ -1213,3 +1213,47 @@ body:has(.field-detail) {
 .coverage-label select { width: fit-content; max-width: 100%; font: inherit; }
 .coverage-label textarea { box-sizing: border-box; width: 100%; font-family: monospace; resize: vertical; }
 .coverage-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+
+.explorer-tools { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.explorer-tools button {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: .8rem;
+  min-height: 2rem;
+  color: var(--muted);
+  cursor: pointer;
+  padding-inline: .55rem;
+}
+.explorer-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.explorer-hint, .explorer-diagnostics { display: block; font-size: .75rem; color: var(--muted); margin: .5rem 0 0; }
+@media (min-width: 761px) {
+  .sidebar { max-height: 100dvh; overflow-y: auto; }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .explorer-tools button { min-height: 44px; }
+}
+
+/* Keep Explorer reachable when the inspector overlays the workspace. */
+@media (min-width: 1025px) {
+  .field-detail-backdrop { left: 16rem; }
+  .sidebar-collapsed .field-detail-backdrop { left: 3.75rem; }
+  .field-detail, .field-detail-navigation { max-width: calc(100vw - 20rem); }
+}
+@media (min-width: 90rem) {
+  html:has(.field-detail), body:has(.field-detail) { overflow: visible; overscroll-behavior: auto; }
+  .field-detail-backdrop { display: none; }
+  .layout .page:has(.field-detail) {
+    margin-right: min(var(--inspector-width), 32vw);
+  }
+  .page:has(.field-detail) .field-review-workspace:not(.design-collapsed) {
+    grid-template-columns: minmax(0, var(--design-pane)) .55rem minmax(0, 1fr);
+  }
+  .field-detail, .field-detail-navigation { max-width: 32vw; }
+  .field-detail { box-shadow: none; }
+}
