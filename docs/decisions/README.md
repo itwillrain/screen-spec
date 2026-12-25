@@ -35,6 +35,9 @@ screen-spec の確定した設計判断を記録する正式なディレクト�
 - [0015 — Storybook連携の検討方針](./0015-storybook-integration.md)
   — ステータス: **Proposed**（規模拡大後に再検討）
 
+- [0016 — 次世代DSLのコンパイラをRustで段階的に導入する](./0016-dsl-compiler.md)
+  — ステータス: **Accepted**（技術選定、移行は未完了）
+
 ## v0.1 決定の一覧
 
 | # | 論点 | 決定 |
