@@ -1,0 +1,9 @@
+count,replace,result
+missing,false,invalid
+missing,true,invalid
+0,false,denied
+0,true,denied
+1,false,append
+1,true,replace
+2,false,append
+2,true,replace
