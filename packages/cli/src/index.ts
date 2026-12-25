@@ -15,9 +15,13 @@ import {
   type ProjectTestData,
 } from "@screen-spec/core";
 import { validateDocument, resolveDocument } from "@screen-spec/core/node";
+import { runScreen } from "./compile.js";
 
 function printUsage(): void {
   console.error(`Usage:
+  screen-spec compile <file.screen> [--contracts <api.tsv>]
+  screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
+  screen-spec trace <file.screen> <events.json>
   screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
   screen-spec diagnose <screen.yaml> <eventId> <domain.json>
@@ -193,7 +197,12 @@ async function runValidate(files: string[]): Promise<number> {
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
+    case "compile":
+    case "trace":
+      return runScreen(command, rest);
     case "validate":
+      if (rest.some((arg) => arg.endsWith(".screen") || arg === "--contracts"))
+        return runScreen(command, rest);
       return runValidate(rest);
     case "testgen":
       return runTestgen(rest);
@@ -213,4 +222,6 @@ async function main(): Promise<number> {
   }
 }
 
-main().then((code) => process.exit(code));
+main().then((code) => {
+  process.exitCode = code;
+});
