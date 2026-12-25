@@ -1,3 +1,4 @@
+import { reviewMemory } from "./review-memory";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,4 +66,14 @@ it("画面一覧の1回の読込では同じ文書を再取得せず、次回の
   expect(requests).toBe(1);
   await loadAllScreens("https://example.test/", read);
   expect(requests).toBe(2);
+});
+
+it("同じ画面IDと原文でも解決済みの版が変われば検証結果を再利用しない", () => {
+  const memory = reviewMemory<string>();
+  memory.write(view, "apply", "result");
+  expect(memory.read(view, "apply")).toBe("result");
+  expect(memory.read(view, "readFirst")).toBeUndefined();
+  expect(memory.read({ ...view, resolvedScreen: { events: {} } }, "apply")).toBeUndefined();
+  for (let n = 0; n < 12; n++) memory.write(view, "other" + n, "sample");
+  expect(memory.read(view, "apply")).toBeUndefined();
 });
