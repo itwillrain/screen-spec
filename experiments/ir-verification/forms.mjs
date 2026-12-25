@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { compareIr, verifyIr } from "../../packages/core/src/verify-ir.ts";
+import { checkRecovery } from "./recovery.mjs";
 const root = process.cwd();
 const compiler = resolve(root, "crates/screen-model/target/debug/examples/check_screen");
 const compile = (source) =>
@@ -106,8 +107,27 @@ function run(label, ir, expected) {
     label === "R3" ? ids.map((id) => [id, 1]) : expected.map((id) => [id, id === "R1" ? 4 : 7]);
   assert.deepEqual(differences, expectedDiff, label);
 }
+assert.deepEqual(checkRecovery(baseline, initial, cases), []);
 run("baseline", baseline, []);
-for (const [, label, a, b] of controls) run(label, compile(edit(source, a, b)), []);
+for (const [, label, a, b] of controls) {
+  const control = compile(edit(source, a, b));
+  run(label, control, []);
+  assert.deepEqual(checkRecovery(control, initial, cases), []);
+}
+
+// These changes keep the original negative checks green. Exercise the missing positive paths.
+for (const [expected, before, after] of [
+  [["S2"], " && stocked", ""],
+  [["R2"], "cancel: reviewing -> ready", "cancel: reviewing -> checking"],
+  [["U1"], "再注文せず履歴をご確認ください", "再注文してください"],
+  [["P1", "P2", "U2"], "success -> completed", "success -> ready"],
+]) {
+  const changed = compile(edit(source, before, after));
+  run("recovery", changed, []);
+  const found = checkRecovery(changed, initial, cases).map((failure) => failure.id);
+  assert.deepEqual(found, expected);
+  console.log("Recovery violation", before, found.join(","));
+}
 for (const [id, , a, b] of violations) {
   const changed = edit(source, a, b);
   if (id === "U2") {
