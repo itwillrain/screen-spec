@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "lint": "oxlint --deny-warnings .",
     "lint:files": "oxlint --deny-warnings",
+    "build:vscode": "pnpm run build:core && pnpm --filter screen-spec-vscode run build",
     "build:core": "pnpm --filter @screen-spec/core run build",
     "build:cli": "pnpm --filter @screen-spec/cli run build",
     "build:packages": "pnpm --filter @screen-spec/cli run build",
@@ -25,11 +26,11 @@
     "format": "oxfmt --write \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "format:check": "oxfmt --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "hooks:install": "lefthook install",
-    "check:deps": "depcruise -T err --config .dependency-cruiser.cjs packages/core/src packages/cli/src apps/viewer/src",
+    "check:deps": "depcruise -T err --config .dependency-cruiser.cjs packages/core/src packages/cli/src packages/vscode/src apps/viewer/src",
     "check:unused": "knip",
     "check:quick": "pnpm run format:check && pnpm run lint",
     "check": "pnpm run check:quick && pnpm run typecheck && pnpm run check:deps && pnpm run check:unused && pnpm run test:unit",
-    "check:ci": "pnpm run check && pnpm run audit:deps",
+    "check:ci": "pnpm run check && pnpm --filter screen-spec-vscode run build && pnpm run audit:deps",
     "audit:deps": "pnpm audit --audit-level high"
   },
   "engines": {

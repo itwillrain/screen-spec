@@ -8,7 +8,7 @@
 - `$ref` によるコンポーネント再利用（純粋参照・OpenAPI 互換）
 - 特定の UI フレームワークに依存しない
 
-[最初の画面仕様を作って直す](docs/domain/quickstart.md) ／ [性能計測と互換性の検査](docs/domain/performance.md)
+[最初の画面仕様を作って直す](docs/domain/quickstart.md) ／ [VS Codeで補完・診断・定義ジャンプを試す](packages/vscode/README.md) ／ [性能計測と互換性の検査](docs/domain/performance.md)
 
 ## 開発計画
 
