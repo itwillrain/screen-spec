@@ -146,8 +146,10 @@ it("遷移元・遷移先を操作と区別し、条件と式の名前を移動�
     expect(doc.completions(shop.indexOf("-> done") + 3)).toEqual(["ready", "checking", "done"]);
     expect(doc.completions(shop.indexOf("item.amount") + 5)).toEqual(["id", "amount"]);
     expect(doc.completions(shop.indexOf("require canBuy") + 8)).toEqual(
-      expect.arrayContaining(["agreed", "canBuy", "ready", "item"]),
+      expect.arrayContaining(["agreed", "canBuy", "ready"]),
     );
+    expect(doc.completions(shop.indexOf("require canBuy") + 8)).not.toContain("item");
+    expect(doc.completions(shop.indexOf("submit(item)") + 7)).toEqual(["item"]);
     expect(doc.completions(shop.indexOf("when ready") + 5)).not.toContain("item");
     expect(doc.completions(shop.indexOf("when ready") + 5)).not.toContain("row");
     expect(doc.definition(shop.indexOf("金額"))).toBeUndefined();
@@ -175,6 +177,59 @@ it("編集中に候補を出してもコメント・文字列・不明なメン�
     expect(model.definition(body.indexOf("missing.amount") + 9)).toBeUndefined();
     expect(model.completions(body.indexOf('when ready"') + 6)).toEqual([]);
     expect(model.completions(body.length)).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});
+
+it("入力・比較・代入・操作引数の期待型で絞り、メンバーの型も見る", async () => {
+  const service = new DslService(dir + "dist");
+  const text = `screen Types "型" {
+ model Product { id string price money stock int active bool }
+ data { product Product items Product[] }
+ draft { count int extra int enabled bool title string }
+ state { initial ready, done }
+ rules { ok = enabled && count > extra }
+ number n "数" bind count
+ text t "名前" bind title
+ checkbox b "可" bind enabled
+ money m "額" = product.price
+ button buy "購入" -> submit(count, title) when product.active
+ action submit(n: int, s: string): ready require ok { count = n }
+ }`;
+  try {
+    const model = await service.inspect(text);
+    expect(model.issue).toBeUndefined();
+    const choices = (str: string) => {
+      const plain = str.replace("|", "");
+      expect(text).toContain(plain);
+      return model.completions(text.indexOf(plain) + str.indexOf("|"));
+    };
+    for (const str of ["bind |count", "&& |count", "count > |extra", "submit(|count"])
+      expect(choices(str)).toEqual(["count", "extra"]);
+    for (const str of ["bind |title", "count, |title"]) expect(choices(str)).toEqual(["title"]);
+    expect(choices("bind |enabled")).toEqual(["enabled"]);
+    expect(choices("product.|price")).toEqual(["price"]);
+    expect(choices("product.|active")).toEqual(["active"]);
+    expect(choices("count = |n")).toEqual(["n", "count", "extra"]);
+    expect(choices("require |ok")).not.toContain("title");
+    expect(choices("require |ok")).toContain("ready");
+  } finally {
+    service.dispose();
+  }
+});
+
+it("call の操作名だけを外部参照として扱う", async () => {
+  const service = new DslService(dir + "dist");
+  try {
+    const text = '// call Store.quote()\nshow "call Store.quote()"\nwhen Store.quote()\ncall Store.quote()';
+    const doc = await service.inspect(text);
+    expect([...text.matchAll(/quote/g)].map((m) => doc.callAt(m.index))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      "Store.quote",
+    ]);
   } finally {
     service.dispose();
   }

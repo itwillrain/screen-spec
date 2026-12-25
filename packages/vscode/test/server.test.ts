@@ -11,6 +11,7 @@ import {
   StreamMessageWriter,
   InitializeRequest,
   DidOpenTextDocumentNotification,
+  DidCloseTextDocumentNotification,
   CompletionRequest,
   DefinitionRequest,
   PublishDiagnosticsNotification,
@@ -33,7 +34,10 @@ it.each(["vim-lsp", "standard"])(
 
     const file = editorDir + "dist/test-" + randomUUID() + ".cjs";
     writeFileSync(file, result.outputFiles[0].contents);
-    const proc = spawn(process.execPath, [file, "--stdio"], { stdio: ["pipe", "pipe", "inherit"] });
+    const proc = spawn(process.execPath, [file, "--stdio"], {
+      stdio: ["pipe", "pipe", "inherit"],
+      env: { ...process.env, SCREEN_SPEC_OPENAPI: JSON.stringify({ Store: "examples/openapi/users.yaml" }) },
+    });
     const client = createProtocolConnection(
       new StreamMessageReader(proc.stdout),
       new StreamMessageWriter(proc.stdin),
@@ -84,6 +88,43 @@ it.each(["vim-lsp", "standard"])(
       await expect
         .poll(() => sent.find((p) => p.uri === uri && p.version === 2)?.diagnostics)
         .toMatchObject([{ code: "action", range: { start: dslPos.position } }]);
+      const api = new URL("examples/openapi/users.yaml", root).href;
+      const contract = '{"openapi":"3.1.0","paths":{"/🛒":{"get":{"operationId":"quote"}}}}';
+      const caller = new URL("Cart.screen", root).href;
+      const call = 'screen Cart "🛒" { action buy: ready { call Store.quote() {';
+      for (const [key, body, languageId] of [
+        [api, contract, "json"],
+        [caller, call, "screen-spec"],
+      ]) {
+        await client.sendNotification(DidOpenTextDocumentNotification.type, {
+          textDocument: { uri: key, text: body, languageId, version: 1 },
+        });
+      }
+      const request = {
+        textDocument: { uri: caller },
+        position: { line: 0, character: column(call.split("quote")[0]) },
+      };
+      expect(await client.sendRequest(DefinitionRequest.type, request)).toMatchObject({
+        uri: api,
+        range: { start: { line: 0, character: column(contract.split("quote")[0]) } },
+      });
+      await client.sendNotification(DidChangeTextDocumentNotification.type, {
+        textDocument: { uri: api, version: 2 },
+        contentChanges: [{ text: contract.replace("quote", "removed") }],
+      });
+      expect(await client.sendRequest(DefinitionRequest.type, request)).toBeNull();
+      await client.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri: api } });
+      const disk = readFileSync(new URL(api), "utf8");
+      await client.sendNotification(DidChangeTextDocumentNotification.type, {
+        textDocument: { uri: caller, version: 2 },
+        contentChanges: [{ text: call.replace("quote", "updateUserById") }],
+      });
+      expect(await client.sendRequest(DefinitionRequest.type, request)).toMatchObject({
+        uri: api,
+        range: {
+          start: TextDocument.create(api, "yaml", 1, disk).positionAt(disk.indexOf("updateUserById")),
+        },
+      });
       if (name === "vim-lsp") return;
       async function open(path: string, transform = (s: string) => s) {
         const uri = new URL(path, root);

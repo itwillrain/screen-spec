@@ -1,3 +1,4 @@
+import { contractDefinition } from "./contract.js";
 import { join } from "node:path";
 import { DslService } from "./dsl.js";
 import { readFile } from "node:fs/promises";
@@ -192,7 +193,17 @@ export function activate(context: vscode.ExtensionContext) {
         const version = doc.version;
         const model = await dsl.source(doc);
         if (doc.isClosed || doc.version !== version) return;
-        const span = model.definition(doc.offsetAt(position));
+        const offset = doc.offsetAt(position);
+        const call = model.callAt(offset);
+        if (call) {
+          const root = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath;
+          const target = await contractDefinition(call, root, async (uri) =>
+            vscode.workspace.openTextDocument(vscode.Uri.file(await local(doc, uri))),
+          );
+          if (!target || doc.isClosed || doc.version !== version) return;
+          return new vscode.Location(target.doc.uri, target.doc.positionAt(target.start));
+        }
+        const span = model.definition(offset);
         if (span) return new vscode.Location(doc.uri, doc.positionAt(span.start));
       },
     }),

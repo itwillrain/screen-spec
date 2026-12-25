@@ -69,6 +69,9 @@ class DslSource {
   completions(offset: number) {
     return this.suggestions(offset).map((x) => x.name);
   }
+  callAt(offset: number) {
+    return this.navigation.callAt(offset);
+  }
   definition(offset: number) {
     if (this.issue) return;
     const b = this.button(offset);

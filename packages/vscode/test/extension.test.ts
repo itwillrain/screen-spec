@@ -154,8 +154,25 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
       expect(await go.provideDefinition(doc, pos)).toMatchObject({ position: doc.text.indexOf(name) });
     }
     await vi.waitFor(() => expect(host.report).toHaveBeenLastCalledWith(doc.uri, []));
+    const api = document("openapi/users.yaml");
+    host.documents.push(api);
+    vi.stubEnv("SCREEN_SPEC_OPENAPI", '{"Store":"openapi/users.yaml"}');
+    doc.text = 'screen Cart "店" { action buy: ready { call Store.updateUserById() {';
+    doc.version++;
+    const at = doc.text.indexOf("Store");
+    expect(await go.provideDefinition(doc, at)).toMatchObject({
+      uri: api.uri,
+      position: api.text.indexOf("updateUserById"),
+    });
+    api.text =
+      "openapi: 3.1.0\npaths:\n  /a: { get: { operationId: updateUserById }, post: { operationId: updateUserById } }";
+    expect(await go.provideDefinition(doc, at)).toBeUndefined();
+    vi.stubEnv("SCREEN_SPEC_OPENAPI", '{"Store":"../package.json"}');
+    api.text = readFileSync(api.uri.fsPath, "utf8");
+    expect(await go.provideDefinition(doc, at)).toBeUndefined();
   } finally {
     for (const item of subscriptions) item?.dispose?.();
+    vi.unstubAllEnvs();
     host.documents.length = 0;
   }
 });
