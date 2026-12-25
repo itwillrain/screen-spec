@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { verifyIr } from "../../packages/core/src/verify-ir.ts";
+import { compareIr, verifyIr } from "../../packages/core/src/verify-ir.ts";
 const root = process.cwd();
 const compiler = resolve(root, "crates/screen-model/target/debug/examples/check_screen");
 const compile = (source) =>
@@ -59,13 +59,22 @@ const scenarios = {
   U1: [...order, { request: 5, reply: { kind: "unknown" } }, next],
   U2: [...order, submit],
 };
+const baseline = compile(source);
 function run(label, ir, expected) {
   const found = [];
+  const differences = [];
   for (const id of ids) {
     const sequence = scenarios[id];
+    const steps = sequence.map((step) => [step]);
+    const delta = compareIr(baseline, ir, { initial, steps });
+    assert.notEqual(delta.status, "inconclusive", JSON.stringify(delta));
+    if (delta.status === "changed") {
+      differences.push([id, delta.path.length]);
+      console.log("DIFF", label, id, delta.path.length, delta.changes.join(","));
+    }
     const report = verifyIr(ir, {
       initial,
-      steps: sequence.map((step) => [step]),
+      steps,
       check(trace) {
         const last = trace.at(-1);
         if (trace.length === sequence.length) return !last.accepted;
@@ -91,8 +100,13 @@ function run(label, ir, expected) {
     } else assert.equal(report.status, "verified", JSON.stringify(report));
   }
   assert.deepEqual(found, expected, label);
+  // R3 sets consent on the first quote, before any user interaction with it.
+  // All six traces diverge, but only two violate the selected end conditions.
+  const expectedDiff =
+    label === "R3" ? ids.map((id) => [id, 1]) : expected.map((id) => [id, id === "R1" ? 4 : 7]);
+  assert.deepEqual(differences, expectedDiff, label);
 }
-run("baseline", compile(source), []);
+run("baseline", baseline, []);
 for (const [, label, a, b] of controls) run(label, compile(edit(source, a, b)), []);
 for (const [id, , a, b] of violations) {
   const changed = edit(source, a, b);
