@@ -5,7 +5,7 @@ on:
       - "crates/screen-model/**"
       - "packages/core/src/ir-runtime.ts"
       - "docs/domain/action-grammar.md"
-      - "experiments/m34-1/handoff.json"
+      - "experiments/m34-1/**"
       - "examples/yabane/weekly.screen"
       - "examples/yabane/exchange.screen"
       - ".github/workflows/model.yml"
@@ -15,7 +15,7 @@ on:
       - "crates/screen-model/**"
       - "packages/core/src/ir-runtime.ts"
       - "docs/domain/action-grammar.md"
-      - "experiments/m34-1/handoff.json"
+      - "experiments/m34-1/**"
       - "examples/yabane/weekly.screen"
       - "examples/yabane/exchange.screen"
       - ".github/workflows/model.yml"
@@ -38,6 +38,9 @@ jobs:
       - run: rustc --version
       - run: cargo test --locked --offline
       - run: cargo build --locked --offline --example check_screen
+      - run: node --test ../../experiments/m34-1/semantics.node-test.mjs
+        env:
+          SCREEN_SPEC_RUST_CHECK: ./target/debug/examples/check_screen
       - run: node tests/handoff.mjs ./target/debug/examples/check_screen
       - run: node --experimental-strip-types tests/behavior.mjs ./target/debug/examples/check_screen
       - run: cargo clippy --locked --offline --all-targets -- -D warnings

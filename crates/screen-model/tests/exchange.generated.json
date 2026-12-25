@@ -1,0 +1,8 @@
+{"format":"flow-v1","initial":"idle","fields":[["candidate",null],["count",0],["error",null]],"rules":[
+{"name":"apply","kind":"input","from":["preview"],"to":"applied","positive":"count","writes":[],"request":{"name":"updatePlan","policy":"notify","args":[["candidate",null],["replace","bool"]]}},
+{"name":"cancelRead","kind":"cancel","from":["reading"],"to":"idle","positive":null,"writes":[],"request":null},
+{"name":"failure","kind":"outcome","from":["reading"],"to":"failed","positive":null,"writes":[["error","copy","text"]],"request":null},
+{"name":"read","kind":"input","from":["idle","preview","failed","reading"],"to":"reading","positive":null,"writes":[["candidate","set",null],["count","set",0],["error","set",null]],"request":{"name":"parseCsv","policy":"reject","args":[["csv","text"]]}},
+{"name":"refresh","kind":"input","from":["reading"],"to":"reading","positive":null,"writes":[],"request":{"name":"parseCsv","policy":"latest","args":[["csv","text"]]}},
+{"name":"success","kind":"outcome","from":["reading"],"to":"preview","positive":null,"writes":[["candidate","copy","text"],["count","copy","count"]],"request":null}
+]}

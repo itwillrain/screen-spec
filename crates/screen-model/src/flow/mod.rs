@@ -1,4 +1,5 @@
 //! One synchronous transition per message. Requests are data; this crate performs no I/O.
+mod ir;
 mod parse;
 mod analysis;
 pub mod order;

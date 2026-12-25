@@ -1,5 +1,5 @@
 //! Lower the validated tree once. The host supplies the external effect contracts.
-use super::{compile, finding, Effect, Finding, Node};
+use super::{checked, finding, Finding, Node, Signature};
 
 // Only grammar-checked identifiers and constant tags pass through q.
 // Source string literals already carry quotes and JSON-compatible escapes.
@@ -219,9 +219,9 @@ fn view(n: &Node) -> String {
 /// Versioned JSON for the Runtime. No file access, network calls or source evaluation.
 pub fn compile_screen_ir(
     source: &str,
-    contract: impl Fn(&str) -> Option<Effect>,
+    contract: impl Fn(&str) -> Option<Signature>,
 ) -> Result<String, Finding> {
-    let (screen, root) = compile(source, contract).map_err(|e| finding(source, e))?;
+    let (screen, root) = checked(source, contract).map_err(|e| finding(source, e))?;
     for token in root.all("NUM") {
         if token
             .text

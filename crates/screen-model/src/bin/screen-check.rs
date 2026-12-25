@@ -14,8 +14,14 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
-    if args[1..] == ["--array-ir"] {
-        return match screen_model::compile_array_ir(&source) {
+    if args[1..] == ["--array-ir"] || args[1..] == ["--ir"] {
+        let result = if args[1] == "--array-ir" {
+            screen_model::compile_array_ir(&source)
+        } else {
+            // No implicit external signatures in the standalone checker.
+            screen_model::compile_ir(&source, |_| None)
+        };
+        return match result {
             Ok(ir) => {
                 println!("{ir}");
                 ExitCode::SUCCESS
@@ -133,6 +139,6 @@ fn query(source: &str, args: &[String]) -> ExitCode {
     })
 }
 fn usage() -> ExitCode {
-    eprintln!("usage: screen-check FILE [--array-ir | reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
+    eprintln!("usage: screen-check FILE [--ir | --array-ir | reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
     ExitCode::from(64)
 }
