@@ -15,16 +15,31 @@ fn main() -> ExitCode {
         }
     };
     let result = if source.split_whitespace().next() == Some("array") {
-        Model::compile(&source).map(|_| ())
+        Model::compile(&source).map(|_| Vec::new())
     } else {
-        Machine::compile(&source).map(|_| ())
+        Machine::compile(&source).map(|machine| machine.diagnostics(4096))
     };
     match result {
         Err(err) => {
             println!("{path}:{}: {} {}", err.line, err.code, err.detail);
             ExitCode::FAILURE
         }
-        Ok(()) => {
+        Ok(findings) if !findings.is_empty() => {
+            let mut status = 2;
+            for d in findings {
+                let reason = match d.code {
+                    "unknown-limit" => "探索上限",
+                    "unknown-state-external" | "unknown-event" => "外部結果に依存",
+                    _ => {
+                        status = 1;
+                        "初期状態から有効な操作列が存在しない"
+                    }
+                };
+                println!("{path}:{}: {} {} ({reason})", d.line, d.code, d.detail);
+            }
+            ExitCode::from(status)
+        }
+        Ok(_) => {
             println!("{path}:1: ok");
             ExitCode::SUCCESS
         }

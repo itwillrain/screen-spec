@@ -63,7 +63,15 @@ impl Rule {
                 if self.effect.is_some() {
                     return Err(error("duplicate-request", line, name));
                 }
-                self.effect = Some(effect(name, policy, args, schema, line)?);
+                let request = effect(name, policy, args, schema, line)?;
+                for (key, source) in &request.arguments {
+                    if let (Some(ty), Some(Write::Copy(copy))) = (source, self.writes.get(key)) {
+                        if ty != copy {
+                            return Err(error("type", line, key));
+                        }
+                    }
+                }
+                self.effect = Some(request);
             }
             ["set", key, _] | ["copy", key] => {
                 let ty = *schema.get(*key).ok_or_else(|| error("unknown-field", line, key))?;
@@ -73,6 +81,13 @@ impl Rule {
                         literal(value, ty).ok_or_else(|| error("type", line, value))?
                     ),
                 };
+                if let Write::Copy(copy) = &write {
+                    if let Some(Some(arg)) = self.effect.as_ref().and_then(|e| e.arguments.get(*key)) {
+                        if copy != arg {
+                            return Err(error("type", line, key));
+                        }
+                    }
+                }
                 if self.writes.insert((*key).into(), write).is_some() {
                     return Err(error("duplicate-write", line, key));
                 }
@@ -144,6 +159,7 @@ impl Machine {
                         }
                     }
                     let rule = Rule {
+                        line,
                         kind: match *tag {
                             "input" => Kind::Input,
                             "cancel" => Kind::Cancel,
@@ -180,6 +196,8 @@ impl Machine {
             }
         }
         Ok(Self {
+            header: index + 1,
+            states: states.iter().map(|s| (*s).into()).collect(),
             routes,
             initial: Snapshot { state: states[0].into(), values },
             rules,

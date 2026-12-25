@@ -31,3 +31,23 @@ fn accepts_deterministic_examples() {
     check(include_str!("../../../examples/yabane/weekly.screen"), 0, "1: ok");
     check(include_str!("../examples/users.screen"), 2, "29: unknown-event failed");
 }
+
+#[test]
+fn a_local_path_overrides_uncertainty_but_not_a_disconnected_state() {
+    let source = "screen a idle waiting done
+input begin from idle -> waiting
+ start fetch reject
+outcome success from waiting -> done
+input direct from idle -> done
+input reset from done -> idle";
+    check(source, 2, "4: unknown-event success");
+    check(&source.replace("waiting done", "waiting done lost"), 1, "1: unreachable-state lost");
+    check("screen a one\nfield n count 0\ninput go from one -> one\n request send n:text\n copy n", 1, "5: type n");
+}
+
+#[test]
+fn budget_exhaustion_is_inconclusive() {
+    let m = screen_model::flow::Machine::compile("screen a one two\ninput go from one -> two").unwrap();
+    assert_eq!(m.diagnostics(1)[0].code, "unknown-limit");
+    assert!(m.diagnostics(2).is_empty());
+}
