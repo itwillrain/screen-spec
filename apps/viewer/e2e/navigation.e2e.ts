@@ -25,7 +25,7 @@ test("検索の0件・IME・矢印とEnter・画面間履歴", async ({ page }) 
 });
 
 test("項目の選択を戻る・進むで復元し、閉じると元の行へ戻る", async ({ page }) => {
-  await page.goto("/?screen=user-list");
+  await page.goto("/?screen=user-list&tab=fields");
   const row = page.locator('[data-screen-element="keyword"]');
   await row.press("Enter");
   await expect(page.locator("#field-detail-title")).toBeFocused();
