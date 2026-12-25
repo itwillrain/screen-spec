@@ -1,0 +1,113 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+import { build } from "esbuild";
+import {
+  createProtocolConnection,
+  StreamMessageReader,
+  StreamMessageWriter,
+  InitializeRequest,
+  DidOpenTextDocumentNotification,
+  CompletionRequest,
+  DefinitionRequest,
+  PublishDiagnosticsNotification,
+  DidChangeTextDocumentNotification,
+  type PublishDiagnosticsParams,
+} from "vscode-languageserver/node.js";
+import { TextDocument } from "vscode-languageserver-textdocument";
+
+it("stdio 経由で補完・診断・未保存の参照先を共有する", { timeout: 15000 }, async () => {
+  const root = new URL("../../../", import.meta.url);
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("../src/server.ts", import.meta.url))],
+    bundle: true,
+    platform: "node",
+    write: false,
+  });
+
+  const dir = mkdtempSync(fileURLToPath(new URL("dist-test-", import.meta.url)));
+  const file = dir + "/server.cjs";
+  writeFileSync(file, result.outputFiles[0].contents);
+  const proc = spawn(process.execPath, [file, "--stdio"], { stdio: ["pipe", "pipe", "inherit"] });
+  const client = createProtocolConnection(
+    new StreamMessageReader(proc.stdout),
+    new StreamMessageWriter(proc.stdin),
+    console,
+  );
+  const sent: PublishDiagnosticsParams[] = [];
+  client.onNotification(PublishDiagnosticsNotification.type, (p) => sent.push(p));
+  client.listen();
+  try {
+    const init = await client.sendRequest(InitializeRequest.type, {
+      processId: null,
+      rootUri: root.href,
+      capabilities: {},
+    });
+    expect(init.capabilities.definitionProvider).toBe(true);
+    async function open(path: string, transform = (s: string) => s) {
+      const uri = new URL(path, root);
+      const text = transform(readFileSync(uri, "utf8"));
+      const doc = TextDocument.create(uri.href, "yaml", 1, text);
+      await client.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri: uri.href, text, version: 1, languageId: "yaml" },
+      });
+      return {
+        textDocument: { uri: uri.href },
+        text,
+        at: (needle: string) => doc.positionAt(text.indexOf(needle)),
+      };
+    }
+    const weekly = await open(
+      "examples/yabane/weekly.screen.yaml",
+      (s) => "# 週📅\r\n" + s.replaceAll("\n", "\r\n").replace("eventId: applyPlan", "eventId: badEvent"),
+    );
+    const pos = { textDocument: weekly.textDocument, position: weekly.at("badEvent") };
+    expect(await client.sendRequest(CompletionRequest.type, pos)).toEqual([
+      expect.objectContaining({ label: "applyPlan" }),
+    ]);
+    await expect
+      .poll(() =>
+        sent
+          .at(-1)
+          ?.diagnostics.some(
+            (d) => d.range.start.line === pos.position.line && d.message.includes("badEvent"),
+          ),
+      )
+      .toBe(true);
+    await client.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { ...weekly.textDocument, version: 2 },
+      contentChanges: [{ text: weekly.text.replace("badEvent", "applyPlan") }],
+    });
+    await expect.poll(() => sent.at(-1)?.version).toBe(2);
+    expect(sent.at(-1)?.diagnostics).toEqual([]);
+    const edit = await open("examples/pages/users/edit.screen.yaml");
+    const fields = await open("examples/components/fields.yaml", (s) => "\n\n" + s);
+    expect(
+      await client.sendRequest(DefinitionRequest.type, {
+        textDocument: edit.textDocument,
+        position: edit.at("EmailField"),
+      }),
+    ).toMatchObject({ ...fields.textDocument, range: { start: fields.at("EmailField") } });
+    await expect.poll(() => sent.find((p) => p.uri === edit.textDocument.uri)?.diagnostics).toEqual([]);
+    await client.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { ...fields.textDocument, version: 2 },
+      contentChanges: [{ text: fields.text.replace("EmailField", "Removed") }],
+    });
+    await expect
+      .poll(() => sent.some((p) => p.uri === edit.textDocument.uri && p.diagnostics.length > 0))
+      .toBe(true);
+    await client.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { ...fields.textDocument, version: 3 },
+      contentChanges: [{ text: fields.text }],
+    });
+    await expect
+      .poll(() => sent.filter((p) => p.uri === edit.textDocument.uri).at(-1)?.diagnostics)
+      .toEqual([]);
+    expect(sent.some((p) => p.uri === fields.textDocument.uri)).toBe(false);
+  } finally {
+    client.dispose();
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

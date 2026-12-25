@@ -22,13 +22,15 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs",
+    "build": "esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs && esbuild src/server.ts --bundle --platform=node --target=node22 --outfile=dist/screen-spec-lsp.cjs",
     "vscode:prepublish": "pnpm run build"
   },
   "devDependencies": {
     "@screen-spec/core": "workspace:*",
     "@types/vscode": "1.95.0",
     "esbuild": "0.28.1",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-textdocument": "1.0.16",
     "yaml": "2.9.1"
   }
 }
