@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { compareIr, verifyIr } from "../../packages/core/src/verify-ir.ts";
+import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.ts";
 import { checkRecovery } from "./recovery.mjs";
-const root = process.cwd();
-const compiler = resolve(root, "crates/screen-model/target/debug/examples/check_screen");
-const compile = (source) =>
-  JSON.parse(execFileSync(compiler, ["--ir"], { input: source, encoding: "utf8", stdio: "pipe" }));
+import { cartSource, compile } from "./compile.mjs";
 const { cases, violations, controls } = JSON.parse(
   readFileSync(process.argv[2] ?? "experiments/m34-evaluation/cases.json", "utf8"),
 );
@@ -25,8 +21,7 @@ function edit(source, before, after) {
   assert.equal(source.split(before).length, 2, before);
   return source.replace(before, after);
 }
-const doc = readFileSync(resolve(root, "docs/domain/action-grammar.md"), "utf8").replaceAll("\r\n", "\n");
-const cart = doc.split("```screen\n")[1].split("\n```")[0];
+const cart = cartSource();
 const draft = edit(cart, "agreed bool = false", "agreed bool = false\n    routeChecked bool = false");
 const form = edit(
   draft,
@@ -34,7 +29,21 @@ const form = edit(
   '    checkbox route "搬入経路を確認した" bind routeChecked\n    button next',
 );
 const source = edit(form, "&& agreed", "&& agreed && routeChecked");
-const initial = { items: [{ id: "chair", quantity: 2, limit: 3 }] };
+function selectChair(ir) {
+  const list = createCompiledRuntime(ir, {
+    products: [
+      { id: "desk", quantity: 1, limit: 1 },
+      { id: "chair", quantity: 1, limit: 3 },
+    ],
+  });
+  const key = ["chair"];
+  assert.deepEqual(list.send("product.quantity", { key, value: 2 }), []);
+  assert.deepEqual(list.send("product.add", { key }), []);
+  return { items: [list.snapshot().data.selected] };
+}
+const catalog = readFileSync(new URL("./catalog.screen", import.meta.url), "utf8");
+const initial = selectChair(compile(catalog));
+assert.deepEqual(initial, { items: [{ id: "chair", quantity: 2, limit: 3 }] });
 const next = { send: "CartBody.next" };
 const submit = { send: "Review.submit" };
 const success = (request, id, total) => ({ request, reply: { kind: "success", result: { id, total } } });
@@ -108,6 +117,11 @@ function run(label, ir, expected) {
   assert.deepEqual(differences, expectedDiff, label);
 }
 assert.deepEqual(checkRecovery(baseline, initial, cases), []);
+const lostQuantity = compile(edit(catalog, "selected = product", "product.quantity = 1 selected = product"));
+assert.deepEqual(
+  checkRecovery(baseline, selectChair(lostQuantity), cases).map((f) => f.id),
+  ["S1", "S2"],
+);
 run("baseline", baseline, []);
 for (const [, label, a, b] of controls) {
   const control = compile(edit(source, a, b));

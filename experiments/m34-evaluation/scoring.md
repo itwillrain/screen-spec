@@ -2,7 +2,7 @@
 
 [課題票](review.md) と、[従来の設計書](cart-design.md) または同一仕様のViewerだけを配布する。採点表・リポジトリの解説・期待値は回答提出まで見せない。
 
-設計書は [Cart](https://github.com/itwillrain/screen-spec/blob/6c676a149267cdd99e62e67df8c2d51fe336ad1e/docs/domain/action-grammar.md) に [搬入確認の3変更](https://github.com/itwillrain/screen-spec/blob/1723eac436b6ec0921a262016200b4a0fb000c43/experiments/ir-verification/forms.mjs) を適用した比較用の固定資料。製品仕様の同期対象にはしない。採点の正本は [独立した期待値](cases.json)。
+設計書は [Cart](https://github.com/itwillrain/screen-spec/blob/6c676a149267cdd99e62e67df8c2d51fe336ad1e/docs/domain/action-grammar.md) に [搬入確認の3変更](https://github.com/itwillrain/screen-spec/blob/1723eac436b6ec0921a262016200b4a0fb000c43/experiments/ir-verification/forms.mjs) を適用し、[商品一覧](../ir-verification/catalog.screen) と [明細の受け渡し](../ir-verification/forms.mjs) を加えた比較用の固定資料。製品仕様の同期対象にはしない。採点の正本は [独立した期待値](cases.json)。
 
 ## 配布前の照合
 
@@ -10,7 +10,7 @@
 
 | ID | 設計書の根拠と採点に必要な要素 | #172 の操作列で確認できない点 |
 | --- | --- | --- |
-| S1 | 対象外。一覧からの引き継ぎは1節の開始前。見積なしの判定だけでは正答にしない | 取得済み明細から開始 |
+| S1 | 1・3節。選択した椅子2脚を引き継ぎ、見積前は確認不可。Viewerで受け渡しが追えなければ両群から除外 | 取得済み明細から開始 |
 | S2 | 1・3節。上限超過のまま確認不可 | 範囲外入力 |
 | Q1 | 2節。3脚の金額が残り、古い失敗の表示なし | 旧要求の失敗応答 |
 | Q2 | 1〜3節。金額なし、再計算の案内、成功後も同意が必要。搬入未確認なら確認も必要 | 見積失敗からの復帰 |
@@ -23,6 +23,8 @@
 | U2 | 4節。要求は1件、最初の成功後に完了表示 | 連打後の成功応答と完了表示 |
 
 [#172 の固定版](https://github.com/itwillrain/screen-spec/blob/1723eac436b6ec0921a262016200b4a0fb000c43/experiments/ir-verification/forms.mjs) では重大な変更6件のうち5件に反例があり、U2の変更はコンパイル時に拒否される。R3の変更によるデータ差分は6列、禁止条件違反は2列。差分数、検出した変更数、設問の正答数を別々に集計する。
+
+[Runtimeでの追試](../ir-verification/README.md) は11問の期待値を検査する。上表の右列は #172 時点の範囲。人が資料から読み取れるかは別に確認する。
 
 ## 記録
 
