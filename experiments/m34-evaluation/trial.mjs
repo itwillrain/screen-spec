@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deliveryChange, edit } from "../ir-verification/delivery.mjs";
 import { pathToFileURL } from "node:url";
 import { acceptance } from "./acceptance.mjs";
 import { cartSource, compile } from "../ir-verification/compile.mjs";
 import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.ts";
 
 const [phase, path] = process.argv.slice(2);
-if (phase === "source" && !path) {
+if (phase === "rehearse" && !path) {
+  await rehearse();
+} else if (phase === "source" && !path) {
   console.log(cartSource());
 } else {
   assert.ok(
@@ -48,4 +53,37 @@ function compiled(ir) {
       },
     };
   };
+}
+
+// Keep the participant's starting files untouched. The evaluator alone sees the fixes.
+async function rehearse() {
+  const { cart, form, source } = deliveryChange();
+  const manual = readFileSync(new URL("./manual.mjs", import.meta.url), "utf8");
+  const field = edit(manual, "consent: false", "consent: false, route: false");
+  const fixed = edit(field, "quote && fields.consent", "quote && fields.consent && fields.route");
+  const dir = mkdtempSync(join(tmpdir(), "forms-"));
+  try {
+    async function pair(name, js, screen) {
+      const file = join(dir, name + ".mjs");
+      writeFileSync(file, js);
+      return [(await import(pathToFileURL(file).href)).open, compiled(compile(screen))];
+    }
+    for (const open of await pair("before", manual, cart)) {
+      acceptance(open, false);
+      assert.throws(() => acceptance(open, true), /搬入確認の初期値/);
+    }
+    for (const open of await pair("field", field, form)) {
+      assert.throws(() => acceptance(open, true), /R1 搬入未確認/);
+    }
+    const broken = await pair(
+      "stale",
+      edit(fixed, "fields.consent = false;", ""),
+      edit(source, "agreed = false\n    call Store.quote", "call Store.quote"),
+    );
+    for (const open of broken) assert.throws(() => acceptance(open, true), /R3 再同意/);
+    for (const open of await pair("fixed", fixed, source)) acceptance(open, true);
+    console.log("PASS manual + DSL: before, missing field, R1, R3, fixed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

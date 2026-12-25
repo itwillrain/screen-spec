@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // Only compare the delivery check change. Browser rendering and networking are outside this trial.
 export function acceptance(open, after) {
   const cart = open();
-  assert.equal(cart.read("route"), after ? false : undefined);
+  assert.equal(cart.read("route"), after ? false : undefined, "搬入確認の初期値");
   assert.equal(cart.next(), false);
   cart.quote();
   if (after) {
