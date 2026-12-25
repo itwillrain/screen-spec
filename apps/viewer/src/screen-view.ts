@@ -698,7 +698,16 @@ export async function buildScreenView(
   testDataDocuments: Array<{ document: SpecDoc; source?: string }> = [],
 ): Promise<ScreenView> {
   const rawText = await load(entryUri);
-  const raw = parseYaml(rawText) as SpecDoc;
+  return buildParsedView(entryUri, load, testDataDocuments, rawText, parseYaml(rawText) as SpecDoc);
+}
+
+async function buildParsedView(
+  entryUri: string,
+  load: DocumentLoader,
+  testDataDocuments: Array<{ document: SpecDoc; source?: string }>,
+  rawText: string,
+  raw: SpecDoc,
+): Promise<ScreenView> {
   const result = await validateSpec(rawText, entryUri, load);
   // 不正な画面でも表示できるよう、解決に失敗したら未解決の raw にフォールバックする。
   let resolved: SpecDoc = raw;
@@ -923,10 +932,11 @@ export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader)
     // component manifest は後方互換のため任意。
   }
   const screenDocuments = await Promise.all(
-    files.map(async (file) => ({
-      uri: new URL(file, specsBaseUri).href,
-      document: parseYaml(await load(new URL(file, specsBaseUri).href)),
-    })),
+    files.map(async (file) => {
+      const uri = new URL(file, specsBaseUri).href;
+      const rawText = await load(uri);
+      return { uri, rawText, document: parseYaml(rawText) as SpecDoc };
+    }),
   );
   const componentDocuments = await Promise.all(
     componentFiles.map(async (file) => ({
@@ -936,7 +946,9 @@ export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader)
   );
   const componentGraph = buildComponentUsageGraph([...screenDocuments, ...componentDocuments]);
   const screens = await Promise.all(
-    files.map((file) => buildScreenView(new URL(file, specsBaseUri).href, load, testDataDocuments)),
+    screenDocuments.map(({ uri, rawText, document }) =>
+      buildParsedView(uri, load, testDataDocuments, rawText, document),
+    ),
   );
   screens.forEach((screen) => {
     screen.componentGraph = componentGraph;
