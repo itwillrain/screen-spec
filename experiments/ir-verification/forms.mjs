@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { compareIr, verifyIr } from "../../packages/core/src/verify-ir.ts";
 import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.ts";
 import { checkRecovery } from "./recovery.mjs";
-import { cartSource, compile } from "./compile.mjs";
+import { compile } from "./compile.mjs";
+import { deliveryChange, edit } from "./delivery.mjs";
 const { cases, violations, controls } = JSON.parse(
   readFileSync(process.argv[2] ?? "experiments/m34-evaluation/cases.json", "utf8"),
 );
@@ -17,18 +18,7 @@ assert.deepEqual(
   ids,
 );
 assert.equal(controls.length, 3);
-function edit(source, before, after) {
-  assert.equal(source.split(before).length, 2, before);
-  return source.replace(before, after);
-}
-const cart = cartSource();
-const draft = edit(cart, "agreed bool = false", "agreed bool = false\n    routeChecked bool = false");
-const form = edit(
-  draft,
-  "    button next",
-  '    checkbox route "搬入経路を確認した" bind routeChecked\n    button next',
-);
-const source = edit(form, "&& agreed", "&& agreed && routeChecked");
+const { source } = deliveryChange();
 function selectChair(ir) {
   const list = createCompiledRuntime(ir, {
     products: [
