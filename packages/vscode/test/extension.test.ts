@@ -1,3 +1,4 @@
+import { dir } from "./analyzer.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
@@ -18,8 +19,8 @@ vi.mock("vscode", () => ({
     createDiagnosticCollection: () => ({ set: host.report, delete: host.remove }),
     registerCompletionItemProvider: host.completion,
     registerDefinitionProvider: host.definition,
-    match: (_: unknown, doc: { uri: { fsPath: string } }) =>
-      doc.uri.fsPath.endsWith(".screen.yaml") ? 10 : 0,
+    match: (selector: { pattern: string }, doc: { uri: { fsPath: string } }) =>
+      doc.uri.fsPath.endsWith(selector.pattern === "**/*.screen" ? ".screen" : ".screen.yaml") ? 10 : 0,
   },
   workspace: {
     textDocuments: host.documents,
@@ -76,7 +77,7 @@ it("拡張が補完・F12を登録し、参照元は未保存の変更で再診�
   const shared = document("components/fields.yaml");
   host.documents.push(screen, shared);
   const subscriptions: ExtensionContext["subscriptions"] = [];
-  activate({ subscriptions } as ExtensionContext);
+  activate({ subscriptions, extensionPath: dir } as ExtensionContext);
   try {
     const completion = host.completion.mock.calls[0][1];
     const definition = host.definition.mock.calls[0][1];
@@ -111,5 +112,43 @@ it("拡張が補完・F12を登録し、参照元は未保存の変更で再診�
     expect(host.remove).toHaveBeenCalledWith(screen.uri);
   } finally {
     for (const item of subscriptions) item?.dispose?.();
+  }
+});
+
+it("VS Code の .screen で修正、補完、定義移動が同じ解析結果を使う", async () => {
+  vi.clearAllMocks();
+  const doc = document("yabane/weekly.screen.yaml");
+  doc.uri.fsPath += ".screen";
+  doc.text =
+    'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> checout action checkout: ready -> done }';
+  host.documents.splice(0, host.documents.length, doc);
+  const subscriptions: ExtensionContext["subscriptions"] = [];
+  activate({ subscriptions, extensionPath: dir } as ExtensionContext);
+  try {
+    const provider = (calls: unknown[][]) =>
+      calls.find(([s]) => (s as { pattern: string }).pattern === "**/*.screen")!;
+    const complete = provider(host.completion.mock.calls)[1] as {
+      provideCompletionItems(d: typeof doc, p: number): Promise<unknown[]>;
+    };
+    const go = provider(host.definition.mock.calls)[1] as {
+      provideDefinition(d: typeof doc, p: number): Promise<unknown>;
+    };
+    const offset = doc.text.indexOf("checout");
+    expect(await complete.provideCompletionItems(doc, offset)).toMatchObject([{ label: "checkout" }]);
+    await vi.waitFor(() =>
+      expect(host.report).toHaveBeenCalledWith(doc.uri, [
+        expect.objectContaining({ code: "action", range: expect.objectContaining({ start: offset }) }),
+      ]),
+    );
+    doc.text = doc.text.replace("checout", "checkout");
+    doc.version++;
+    host.change.mock.calls[0][0]({ document: doc, contentChanges: [{}] });
+    expect(await go.provideDefinition(doc, offset)).toMatchObject({
+      position: doc.text.lastIndexOf("checkout"),
+    });
+    await vi.waitFor(() => expect(host.report).toHaveBeenLastCalledWith(doc.uri, []));
+  } finally {
+    for (const item of subscriptions) item?.dispose?.();
+    host.documents.length = 0;
   }
 });
