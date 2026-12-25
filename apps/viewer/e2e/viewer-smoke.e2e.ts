@@ -107,7 +107,7 @@ test("Viewerで画面要素とComponent内部Fieldを確認できる", async ({ 
   const eventLink = page.locator(".review-fields .event-id").first();
   const eventId = (await eventLink.textContent())!;
   await eventLink.click();
-  await expect(page.getByRole("tab", { name: "状態遷移", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "振る舞い", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -117,7 +117,7 @@ test("Viewerで画面要素とComponent内部Fieldを確認できる", async ({ 
   await page.goBack();
   await expect(page.getByRole("tab", { name: "項目", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goForward();
-  await expect(page.getByRole("tab", { name: "状態遷移", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "振る舞い", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );

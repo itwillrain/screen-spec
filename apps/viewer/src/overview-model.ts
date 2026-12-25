@@ -58,7 +58,7 @@ export function diagnosticTarget(screen: ScreenView, path: string) {
     const api = (!group || group === "apiBindings") && screen.apiBindings.some((a) => a.key === key);
     if ([field, event, api].filter(Boolean).length === 1) {
       if (field) return { kind: "field", key } as const;
-      if (event && screen.stateMachine) return { kind: "event", key } as const;
+      if (event) return { kind: "event", key } as const;
       if (api) return { kind: "api", key } as const;
     }
   }

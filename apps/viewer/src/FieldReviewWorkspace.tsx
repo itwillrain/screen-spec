@@ -1,3 +1,4 @@
+import { relatedApis } from "./connections";
 import { activation, displayValueOf, expectationRows, INPUT_FIELD_TYPES } from "./overview-model";
 import { pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
@@ -1556,6 +1557,7 @@ function FieldDetail({
   onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const { field, events, diagnostics } = item;
+  const apis = relatedApis(screen, "fields", field.key);
   return (
     <section
       className="field-detail"
@@ -1603,6 +1605,18 @@ function FieldDetail({
         {section ? <Detail label="セクション" value={section} /> : null}
         {field.width ? <Detail label="幅" value={field.width} code /> : null}
       </dl>
+      {apis.length > 0 && (
+        <section>
+          <h3>関連API</h3>
+          <div className="operation-index">
+            {apis.map((api) => (
+              <button key={api.direction + api.name} onClick={() => onOpenApi(api.name)}>
+                {api.direction} {api.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <FieldValues field={field} screen={screen} />
       {componentUsages.some((usage) => usage.location === "field-origin") ? (
         <section>
@@ -2318,7 +2332,7 @@ function RelatedEventsSection({
       <div className="detail-section-head">
         <h3>関連Event</h3>
         <button type="button" className="link" onClick={() => onOpenTab("states")}>
-          状態遷移で開く
+          振る舞いで開く
         </button>
       </div>
       {events.map((event) => (
