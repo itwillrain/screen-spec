@@ -31,7 +31,7 @@ function toMermaid(screens: ScreenView[]): string {
       lines.push(`  ${safeId(s.id)} -->${label} ${safeId(t.to)}`);
     }
   }
-  lines.push("  classDef unknown stroke-dasharray: 4 4,fill:#f9fafb,color:#9ca3af;");
+  lines.push("  classDef unknown stroke-dasharray: 4 4;");
   return lines.join("\n");
 }
 

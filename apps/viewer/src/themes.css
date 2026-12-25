@@ -1,0 +1,81 @@
+/* Catppuccin Latte / Mocha follow the selected browser color scheme.
+   Some foregrounds are adjusted for contrast on tinted panels. */
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#eff1f5, #1e1e2e);
+  --panel: light-dark(#e6e9ef, #181825);
+  --raised: light-dark(#dce0e8, #313244);
+  --line: light-dark(#bcc0cc, #585b70);
+  --text: light-dark(#4c4f69, #cdd6f4);
+  --muted: light-dark(#54576f, #bac2de);
+  --accent: light-dark(#6526ac, #cba6f7);
+  --success: light-dark(#236525, #a6e3a1);
+  --warning: light-dark(#854607, #f9e2af);
+  --error: light-dark(#a41343, #f38ba8);
+  --info: light-dark(#174bb0, #89b4fa);
+  --violet: light-dark(#6526ac, #cba6f7);
+  --number: light-dark(#934807, #fab387);
+  --accent-wash: color-mix(in srgb, var(--accent) 8%, var(--canvas));
+  --success-wash: color-mix(in srgb, var(--success) 8%, var(--canvas));
+  --warning-wash: color-mix(in srgb, var(--warning) 8%, var(--canvas));
+  --error-wash: color-mix(in srgb, var(--error) 8%, var(--canvas));
+  --info-wash: color-mix(in srgb, var(--info) 8%, var(--canvas));
+  --violet-wash: color-mix(in srgb, var(--violet) 8%, var(--canvas));
+  --selected: color-mix(in srgb, var(--accent) 15%, var(--canvas));
+  --accent-line: color-mix(in srgb, var(--accent) 48%, var(--canvas));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dracula"] {
+  color-scheme: dark;
+  --canvas: #282a36;
+  --panel: #21222c;
+  --raised: #343746;
+  --line: #565970;
+  --text: #f8f8f2;
+  --muted: #c4c7df;
+  --accent: #bd93f9;
+  --success: #50fa7b;
+  --warning: #ffbb65;
+  --error: #ff8585;
+  --info: #8be9fd;
+  --violet: #ff79c6;
+  --number: #ffb86c;
+}
+:root[data-theme="monokai"] {
+  color-scheme: dark;
+  --canvas: #272822;
+  --panel: #1e1f1c;
+  --raised: #383930;
+  --line: #5b5c50;
+  --text: #f8f8f2;
+  --muted: #c8c8b9;
+  --accent: #a6e22e;
+  --success: #a6e22e;
+  --warning: #e6db74;
+  --error: #ff739e;
+  --info: #66d9ef;
+  --violet: #ae81ff;
+  --number: #fd971f;
+}
+
+/* Override Mermaid's embedded styles without re-rendering SVG on theme changes. */
+.diagram .node { --node-color: var(--muted); --node-fill: var(--canvas); }
+.diagram .trigger { --node-color: var(--accent); --node-fill: var(--accent-wash); }
+.diagram .decision { --node-color: var(--warning); --node-fill: var(--warning-wash); }
+.diagram .action { --node-color: var(--info); --node-fill: var(--info-wash); }
+.diagram .success { --node-color: var(--success); --node-fill: var(--success-wash); }
+.diagram .error { --node-color: var(--error); --node-fill: var(--error-wash); }
+.diagram .node > :is(rect, polygon, path, circle, ellipse),
+.diagram .node .label-container {
+  fill: var(--node-fill) !important;
+  stroke: var(--node-color) !important;
+}
+.diagram svg :is(.nodeLabel, .edgeLabel, .edgeLabel p, text, tspan) {
+  background-color: transparent !important;
+  fill: var(--text) !important;
+  color: var(--text) !important;
+}
+.diagram svg .edgeLabel p { background-color: var(--panel) !important; }
+.diagram svg :is(.flowchart-link, .transition, .edge-thickness-normal) { stroke: var(--muted) !important; }
+.diagram svg marker path { fill: var(--muted) !important; stroke: var(--muted) !important; }
