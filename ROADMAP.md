@@ -1,5 +1,9 @@
 # 画面仕様の検証ロードマップ
 
+## M19　言語仕様の再設計
+
+[Issue #58](https://github.com/itwillrain/screen-spec/issues/58) では、同じ規則で検証と実行ができるかを比較する。[1操作の意味と中間表現の案](docs/domain/semantics.md) に3画面の判定例と検証範囲を記載した。
+
 [M12 の型と変換境界・比較結果](docs/domain/screen-values.md) ／ [M13 の実行規則](docs/domain/transitions.md) ／ [M14 の探索と反例](docs/domain/sequence-search.md) ／ [M15 の API 契約照合](docs/domain/api-contract.md) ／ [M16 の生成と実行](docs/domain/typescript-runtime.md) ／ [M17 の React 連携](docs/domain/react-exchange.md) ／ [M18 の性能と互換性](docs/domain/performance.md)
 
 ## M11〜M18　画面の振る舞いを仕様から実行する
