@@ -90,3 +90,30 @@ it("生成時に未知のイベントとJSONで変質する代入を拒否する
     /Non-finite/,
   );
 });
+
+it("M31.5: Yabane の再読込失敗と再試行を独立した期待値で照合する", () => {
+  const runtime = createScreen();
+  for (const replace of [false, true]) {
+    const trace = [
+      ["idle", 0, "readFirst", "reading"],
+      ["reading", 0, "readSucceeded", "preview"],
+      ["preview", 1, "readAgain", "reading"],
+      ["reading", 0, "readFailed", "failed"],
+      ["failed", 0, "apply", null],
+      ["failed", 0, "retryRead", "reading"],
+      ["reading", 0, "readSucceeded", "preview"],
+      ["preview", 1, "apply", "applied"],
+    ] as const;
+    for (const [state, candidateTaskCount, event, to] of trace) {
+      const input = { state, fields: { candidateTaskCount, replace } };
+      const result = runtime.evaluate(event, input);
+      assert.deepEqual(result, prepareOperation(screen, event).evaluate(input));
+      if (to === null) assert.deepEqual(result, { kind: "denied", reason: "state" });
+      else {
+        assert.equal(result.kind, "selected");
+        assert.equal(result.to, to);
+        if (event === "apply") assert.equal(result.branch, replace ? "replace" : "append");
+      }
+    }
+  }
+});

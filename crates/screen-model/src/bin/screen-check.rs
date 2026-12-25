@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [path] = args.as_slice() else {
+    let Some(path) = args.first() else {
         eprintln!("usage: screen-check FILE");
         return ExitCode::from(64);
     };
@@ -14,6 +14,9 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
+    if args.len() > 1 {
+        return query(&source, &args[1..]);
+    }
     let result = if source.split_whitespace().next() == Some("array") {
         Model::compile(&source).map(|_| Vec::new())
     } else {
@@ -44,4 +47,80 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+// Identifiers are restricted to ASCII letters, digits and underscores by
+// the compiler. Only synthetic message values are emitted, never snapshots.
+fn steps(items: &[screen_model::flow::paths::Step]) -> String {
+    use screen_model::flow::Scalar;
+    let mut rows = Vec::new();
+    for item in items {
+        let fields = item
+            .values
+            .iter()
+            .map(|(key, value)| {
+                let v = match value {
+                    Scalar::Text(_) => "\"x\"".to_owned(),
+                    Scalar::Bool(v) => v.to_string(),
+                    Scalar::Count(v) => v.to_string(),
+                    Scalar::Null => "null".to_owned(),
+                };
+                format!(r#""{key}":{v}"#)
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        rows.push(format!(
+            r#"{{"event":"{}","kind":"{}","line":{},"values":{{{fields}}}}}"#,
+            item.event, item.kind, item.line
+        ));
+    }
+    format!("[{}]", rows.join(","))
+}
+fn query(source: &str, args: &[String]) -> ExitCode {
+    let (from, goals, limit) = match args {
+        [cmd, goals, rest @ ..] if cmd == "reach" => (None, goals, rest),
+        [cmd, from, goals, rest @ ..] if cmd == "recover" => (Some(from.as_str()), goals, rest),
+        _ => return usage(),
+    };
+    let budget = match limit {
+        [] => 10000,
+        [value] => match value.parse::<usize>() {
+            Ok(n @ 1..=100000) => n,
+            _ => return usage(),
+        },
+        _ => return usage(),
+    };
+    let machine = match Machine::compile(source) {
+        Ok(machine) => machine,
+        Err(err) => {
+            println!(
+                r#"{{"status":"invalid","line":{},"reason":"{}"}}"#,
+                err.line, err.code
+            );
+            return ExitCode::from(64);
+        }
+    };
+    let r = machine.paths(from, &goals.split(',').collect::<Vec<_>>(), budget);
+    println!(
+        r#"{{"status":"{}","reason":"{}","line":{},"budget":{budget},"visited":{},"evaluated":{},"sources":{},"complete":{},"trace":{},"recovery":{}}}"#,
+        r.status,
+        r.reason,
+        r.line,
+        r.visited,
+        r.evaluated,
+        r.sources,
+        r.complete,
+        steps(&r.trace),
+        steps(&r.recovery)
+    );
+    ExitCode::from(match r.status {
+        "reached" | "verified" => 0,
+        "unreachable" | "counterexample" => 1,
+        "inconclusive" => 2,
+        _ => 64,
+    })
+}
+fn usage() -> ExitCode {
+    eprintln!("usage: screen-check FILE [reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
+    ExitCode::from(64)
 }
