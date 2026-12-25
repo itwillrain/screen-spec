@@ -4,6 +4,15 @@ use std::io::{self, Read};
 fn main() -> io::Result<()> {
     let mut source = String::new();
     io::stdin().read_to_string(&mut source)?;
+    if std::env::args().nth(1).as_deref() == Some("--flow-ir") {
+        let ir = screen_model::flow::Machine::compile(&source)
+            .and_then(|m| m.to_ir())
+            .map_err(|e| {
+                io::Error::new(io::ErrorKind::InvalidData, format!("{} {}", e.code, e.line))
+            })?;
+        println!("{ir}");
+        return Ok(());
+    }
     let contract = |path: &str| {
         let (effect, arguments, result): (Effect, &'static [&'static str], _) = match path {
             "Store.createOrder" => (Effect::Change, &["string"], "Receipt"),
