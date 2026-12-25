@@ -1,5 +1,6 @@
+import { DiagnosticList } from "./DiagnosticList";
 import type { ScreenView } from "./screen-view";
-import { activation, diagnosticTarget, displayValueOf } from "./overview-model";
+import { activation, displayValueOf } from "./overview-model";
 import "./overview.css";
 
 interface Props {
@@ -48,31 +49,15 @@ export function ScreenOverview({ screen, onField, onEvent, onApi, onTab }: Props
         </span>
       </div>
       {screen.diagnostics.length > 0 && (
-        <section className="overview-notices">
+        <section>
           <h2>診断</h2>
-          {screen.diagnostics.map((d, i) => {
-            const target = diagnosticTarget(screen, d.path);
-            const open = () => {
-              switch (target.kind) {
-                case "field":
-                  return onField(target.key);
-                case "api":
-                  return onApi(target.key);
-                case "event":
-                  return onEvent(target.key);
-                case "source":
-                  return onTab("raw");
-              }
-            };
-            return (
-              <p key={i}>
-                <strong>{d.severity === "error" ? "エラー" : "警告"}</strong> {d.message}{" "}
-                <button className="link" onClick={open}>
-                  {target.kind === "source" ? "原文" : "定義"}へ <code>{d.path}</code>
-                </button>
-              </p>
-            );
-          })}
+          <DiagnosticList
+            screen={screen}
+            onField={onField}
+            onApi={onApi}
+            onEvent={onEvent}
+            onSource={() => onTab("raw")}
+          />
         </section>
       )}
       {initial.map((event) => (

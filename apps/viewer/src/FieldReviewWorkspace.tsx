@@ -1,6 +1,6 @@
 import { relatedApis } from "./connections";
 import { activation, displayValueOf, expectationRows, INPUT_FIELD_TYPES } from "./overview-model";
-import { pushLocation, trackFilters, restoredFilters } from "./navigation";
+import { closeReviewField, pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
   Fragment,
   useEffect,
@@ -519,6 +519,7 @@ export function FieldReviewWorkspace({
     );
   };
   const closeDetail = () => {
+    if (closeReviewField()) return;
     if (selectedDesignTarget) {
       const row = document.querySelector<HTMLElement>(
         `[data-screen-element="${CSS.escape(selectedDesignTarget)}"]`,

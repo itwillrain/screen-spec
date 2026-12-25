@@ -1,3 +1,4 @@
+import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { analyzeProject } from "@screen-spec/core";
@@ -71,7 +72,7 @@ export function App() {
     localStorage.setItem("screen-spec-sidebar-collapsed", String(next));
   };
 
-  const selectScreen = (selection: Selection, field?: string, section?: string) => {
+  const selectScreen = (selection: Selection, field?: string, section?: string, reference?: string) => {
     if (selection === selected && !field && !editing) {
       setNavOpen(false);
       mainRef.current?.focus();
@@ -95,6 +96,8 @@ export function App() {
     if (selection === "overview") url.searchParams.delete("screen");
     else url.searchParams.set("screen", selection);
     if (section) url.searchParams.set("tab", section);
+    if (reference && (section === "states" || section === "api"))
+      url.searchParams.set(section === "states" ? "event" : "api", reference);
     if (field) {
       url.searchParams.set("tab", "fields");
       url.searchParams.set("field", field);
@@ -102,6 +105,10 @@ export function App() {
     pushLocation(url);
     setNavOpen(false);
     requestAnimationFrame(() => {
+      if (field && document.getElementById("field-detail-title")) {
+        document.getElementById("field-detail-title")?.focus();
+        return;
+      }
       window.scrollTo(0, 0);
       mainRef.current?.focus({ preventScroll: true });
     });
@@ -351,26 +358,59 @@ export function App() {
                 <p className="muted">{screens.length} 画面。ナビから各画面の詳細を開けます。</p>
               </header>
 
-              {(() => {
-                const crossWarnings = [
-                  ...analyzeProject(
-                    screens.map((s) => ({ id: s.id, screen: s.resolvedScreen })),
-                    screens[0]?.projectTestData ?? [],
-                  ),
-                  ...(screens[0]?.componentGraph.diagnostics ?? []),
-                ];
-                return crossWarnings.length > 0 ? (
-                  <section>
-                    <h2>横断警告</h2>
-                    <ul className="warnings">
-                      {crossWarnings.map((d, i) => (
-                        <li key={i}>⚠ {d.message}</li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null;
-              })()}
-
+              <section aria-label="問題一覧">
+                <h2>問題一覧</h2>
+                {!screens.some((s) => s.diagnostics.length) && (
+                  <p className="muted">各画面のエラー・警告はありません。</p>
+                )}
+                {screens
+                  .filter((s) => s.diagnostics.length)
+                  .map((s) => (
+                    <section key={s.id}>
+                      <h3>
+                        {s.name} <code>{s.id}</code>
+                      </h3>
+                      <DiagnosticList
+                        screen={s}
+                        onField={(key) => selectScreen(s.id, key)}
+                        onApi={(key) => selectScreen(s.id, undefined, "api", key)}
+                        onEvent={(key) => selectScreen(s.id, undefined, "states", key)}
+                        onSource={() => selectScreen(s.id, undefined, "raw")}
+                      />
+                    </section>
+                  ))}
+                {(() => {
+                  const crossWarnings = [
+                    ...analyzeProject(
+                      screens.map((s) => ({ id: s.id, screen: s.resolvedScreen })),
+                      screens[0]?.projectTestData ?? [],
+                    ),
+                    ...(screens[0]?.componentGraph.diagnostics ?? []),
+                  ];
+                  return crossWarnings.length > 0 ? (
+                    <section>
+                      <h2>横断警告</h2>
+                      <ul className="warnings">
+                        {crossWarnings.map((d, i) => (
+                          <li key={i}>
+                            ⚠ {d.message}{" "}
+                            {screens.some((s) => s.id === d.where) ? (
+                              <button
+                                className="link"
+                                onClick={() => selectScreen(d.where!, undefined, "raw")}
+                              >
+                                {d.where} の原文へ
+                              </button>
+                            ) : (
+                              <code>{d.where}</code>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null;
+                })()}
+              </section>
               <section>
                 <h2>画面間遷移</h2>
                 <p className="muted">各画面の transitions を集約した画面遷移図です。</p>

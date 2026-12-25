@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { reviewMemory, useReview } from "./review-memory";
+import type { ScreenView } from "./screen-view";
 import sample from "../../../examples/yabane/exchange.recovery.json";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -40,18 +41,28 @@ function parseReport(value: unknown) {
     items: [...trace, ...steps(value.recovery)],
   };
 }
-export function TracePlayer({ csv }: { csv: boolean }) {
-  const [report, setReport] = useState(() => (csv ? parseReport(sample) : undefined));
-  const [source, setSource] = useState("Yabane • exchange.screen");
-  const [index, setIndex] = useState(0);
-  const [error, setError] = useState("");
+const traces = reviewMemory<{
+  report?: ReturnType<typeof parseReport>;
+  source: string;
+  index: number;
+  error: string;
+  open: boolean;
+}>();
+export function TracePlayer({ csv, screen, event }: { csv: boolean; screen: ScreenView; event: string }) {
+  const [{ report, source, index, error, open }, update] = useReview(traces, screen, event, () => ({
+    report: csv ? parseReport(sample) : undefined,
+    source: "Yabane • exchange.screen",
+    index: 0,
+    error: "",
+    open: false,
+  }));
   const step = report?.items[index];
   return (
-    <details className="verify-card">
+    <details className="verify-card" open={open} onToggle={(e) => update({ open: e.currentTarget.open })}>
       <summary>復帰経路・反例の再生（screen-check）</summary>
       <p>
-        Rust の .screen モデルで記録した手順を表示します。上の YAML
-        の判定とは別の検証です。ファイルは送信しません。
+        Rust の .screen モデルで記録した手順を表示します。上の操作検証
+        とは別の記録です。ファイルは送信しません。
       </p>
       <label>
         CLI結果を開く（JSON）
@@ -62,19 +73,16 @@ export function TracePlayer({ csv }: { csv: boolean }) {
             const file = e.currentTarget.files?.[0];
             if (!file) return;
             const input = e.currentTarget;
-            setReport(undefined);
-            setError("");
-            setIndex(0);
+            update({ report: undefined, error: "", index: 0, source: "" });
             try {
               if (file.size > 1024 * 1024) throw Error("1 MB以内のJSONを選択してください。");
               const result = parseReport(JSON.parse(await file.text()));
               if (input.files?.[0] === file) {
-                setSource(file.name);
-                setReport(result);
+                update({ source: file.name, report: result });
               }
             } catch (err) {
               if (input.files?.[0] === file)
-                setError(err instanceof Error ? err.message : "ファイルを確認してください");
+                update({ error: err instanceof Error ? err.message : "ファイルを確認してください" });
             }
           }}
         />
@@ -88,13 +96,16 @@ export function TracePlayer({ csv }: { csv: boolean }) {
           {step ? (
             <>
               <div className="verify-actions">
-                <button disabled={index === 0} onClick={() => setIndex(index - 1)}>
+                <button disabled={index === 0} onClick={() => update({ index: index - 1 })}>
                   前の操作
                 </button>
                 <span>
                   {index + 1} / {report.items.length}
                 </span>
-                <button disabled={index + 1 === report.items.length} onClick={() => setIndex(index + 1)}>
+                <button
+                  disabled={index + 1 === report.items.length}
+                  onClick={() => update({ index: index + 1 })}
+                >
                   次の操作
                 </button>
               </div>
@@ -105,7 +116,10 @@ export function TracePlayer({ csv }: { csv: boolean }) {
                 <p>
                   {step.kind} · 定義 {step.line} 行目
                 </p>
-                <pre>{JSON.stringify(step.values, null, 2)}</pre>
+                <details>
+                  <summary>この手順の入力</summary>
+                  <pre>{JSON.stringify(step.values, null, 2)}</pre>
+                </details>
               </div>
             </>
           ) : (

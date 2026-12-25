@@ -52,14 +52,25 @@ function capture() {
 function remember() {
   if (!current || restoring) return;
   visits.set(current, capture());
-  if (visits.size > 100) visits.delete(visits.keys().next().value!);
+  if (visits.size > 100) {
+    const oldest = visits.keys().next().value!;
+    visits.delete(oldest);
+    fromReview.delete(oldest);
+  }
 }
 
-export function pushLocation(url: URL) {
+const fromReview = new Set<string>();
+export function closeReviewField() {
+  if (!fromReview.has(current)) return false;
+  history.back();
+  return true;
+}
+export function pushLocation(url: URL, reviewField = false) {
   if (url.href === location.href) return;
   remember();
   restoring = false;
   current = entryId();
+  if (reviewField) fromReview.add(current);
   history.pushState({ viewer: current }, "", url);
 }
 
