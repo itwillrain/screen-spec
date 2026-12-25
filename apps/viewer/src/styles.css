@@ -614,7 +614,10 @@ ul.warnings {
     z-index: 20;
     top: 0;
     width: 100%;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
+    max-height: 100dvh;
     padding: 0.7rem 1rem;
     border-right: 0;
     border-bottom: 1px solid var(--line);
@@ -625,7 +628,9 @@ ul.warnings {
   }
   .sidebar-content {
     display: none;
-    max-height: calc(100vh - 4rem);
+    /* Reserve the actual height of the navigation header and theme picker. */
+    min-height: 0;
+    scroll-padding-block: 0.4rem;
     overflow-y: auto;
     padding-bottom: 0.4rem;
   }
@@ -701,6 +706,10 @@ ul.warnings {
   .binding-cols {
     grid-template-columns: 1fr;
   }
+  .event-card.event-flow {
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .binding,
   .event-card,
   .diagram,
@@ -729,6 +738,17 @@ ul.warnings {
   .test-context {
     min-width: 10rem;
   }
+}
+
+@media (max-width: 760px) and (max-height: 30rem) {
+  .sidebar {
+    position: static;
+    max-height: none;
+  }
+  .sidebar-content {
+    max-height: 60dvh;
+  }
+  html:has(.sidebar) { scroll-padding-top: 0; }
 }
 
 @media (min-width: 761px) {
