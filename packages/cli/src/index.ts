@@ -64,14 +64,16 @@ async function runTestgen(args: string[]): Promise<number> {
     return 2;
   }
   try {
-    const screenDocument = await resolveDocument(resolvePath(options.screen)) as { screen?: unknown };
+    const screenDocument = (await resolveDocument(resolvePath(options.screen))) as { screen?: unknown };
     if (!screenDocument.screen) {
       console.error(`✗ ${options.screen} does not contain a screen document`);
       return 1;
     }
     let testData: unknown;
     if (options.testData) {
-      const testDataDocument = await resolveDocument(resolvePath(options.testData)) as { testData?: unknown };
+      const testDataDocument = (await resolveDocument(resolvePath(options.testData))) as {
+        testData?: unknown;
+      };
       if (!testDataDocument.testData) {
         console.error(`✗ ${options.testData} does not contain a testData document`);
         return 1;
@@ -95,7 +97,10 @@ async function runTestgen(args: string[]): Promise<number> {
 
 async function runEvaluation(args: string[], command: "diagnose" | "verify" | "coverage"): Promise<number> {
   const [path, eventId, domainPath, ...fixturePaths] = args;
-  if ((command === "coverage" ? args.length < 4 : args.length !== 3) || args.some((arg) => !arg || arg.startsWith("-"))) {
+  if (
+    (command === "coverage" ? args.length < 4 : args.length !== 3) ||
+    args.some((arg) => !arg || arg.startsWith("-"))
+  ) {
     printUsage();
     return 2;
   }
@@ -106,12 +111,14 @@ async function runEvaluation(args: string[], command: "diagnose" | "verify" | "c
       for (const issue of validation.issues) console.error(`✗ [${issue.stage}] ${issue.message}`);
       return 1;
     }
-    const document = await resolveDocument(absolutePath) as { screen?: EvaluationScreen & { id: string } };
+    const document = (await resolveDocument(absolutePath)) as { screen?: EvaluationScreen & { id: string } };
     if (!document.screen) throw new Error("Expected a screen document");
     const domain: unknown = JSON.parse(readFileSync(resolvePath(domainPath), "utf8"));
     if (command === "coverage") {
       // Fixture の given の明示値だけを読み、Viewer と同じ射影規則で評価する。
-      const testData = fixturePaths.map((file) => (parseYaml(readFileSync(resolvePath(file), "utf8")) as { testData?: unknown })?.testData);
+      const testData = fixturePaths.map(
+        (file) => (parseYaml(readFileSync(resolvePath(file), "utf8")) as { testData?: unknown })?.testData,
+      );
       const report = calculateBranchCoverage(document.screen, eventId, domain, testData);
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
       return 0;
@@ -207,5 +214,3 @@ async function main(): Promise<number> {
 }
 
 main().then((code) => process.exit(code));
-
-

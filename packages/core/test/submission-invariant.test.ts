@@ -13,7 +13,9 @@ type SubmitEvent = NonNullable<EvaluationScreen["events"]>[string] & {
 };
 
 async function userEdit(): Promise<EvaluationScreen & { events: { submit: SubmitEvent } }> {
-  return (await resolveDocument(example) as { screen: EvaluationScreen & { events: { submit: SubmitEvent } } }).screen;
+  return (
+    (await resolveDocument(example)) as { screen: EvaluationScreen & { events: { submit: SubmitEvent } } }
+  ).screen;
 }
 
 describe("M9 二重送信の観測点（評価器の基礎契約）", () => {
@@ -36,43 +38,74 @@ describe("M9 二重送信の観測点（評価器の基礎契約）", () => {
     expect([successState, errorState, validationErrorState]).toEqual(["viewing", "error", "editing"]);
     expect(submit.evaluate({ ...input, state: successState! })).toMatchObject({ kind: "denied" });
     expect(submit.evaluate({ ...input, state: errorState! })).toMatchObject({ kind: "denied" });
-    expect(submit.evaluate({ ...input, state: validationErrorState! })).toMatchObject({ kind: "selected", to: "submitting" });
+    expect(submit.evaluate({ ...input, state: validationErrorState! })).toMatchObject({
+      kind: "selected",
+      to: "submitting",
+    });
   });
 
   it("送信中を直接観測することで、再送信を許す誤った契約の反例候補を再現する", async () => {
     const screen = await userEdit();
-    const broken = { ...screen, events: { ...screen.events, submit: { ...screen.events.submit, from: "submitting" } } };
+    const broken = {
+      ...screen,
+      events: { ...screen.events, submit: { ...screen.events.submit, from: "submitting" } },
+    };
     const input = { actor: "admin", fields: {}, state: "submitting" };
-    expect(prepareOperation(broken, "submit").evaluate(input)).toMatchObject({ kind: "selected", to: "submitting" });
+    expect(prepareOperation(broken, "submit").evaluate(input)).toMatchObject({
+      kind: "selected",
+      to: "submitting",
+    });
     expect(prepareOperation(screen, "submit").evaluate(input)).toEqual({ kind: "denied", reason: "state" });
   });
 
   it("操作可否の判定不能を操作不可とみなさない", async () => {
     const screen = await userEdit();
-    const broken = { ...screen, events: { ...screen.events, submit: { ...screen.events.submit, from: "submitting" } } };
-    expect(prepareOperation(broken, "submit").evaluate({ state: "submitting", fields: {} }))
-      .toMatchObject({ kind: "inconclusive", reason: "missing-input", reference: "actor" });
+    const broken = {
+      ...screen,
+      events: { ...screen.events, submit: { ...screen.events.submit, from: "submitting" } },
+    };
+    expect(prepareOperation(broken, "submit").evaluate({ state: "submitting", fields: {} })).toMatchObject({
+      kind: "inconclusive",
+      reason: "missing-input",
+      reference: "actor",
+    });
   });
 });
-
-
 
 describe("M9 ユーザー編集の不変条件検証", () => {
   it("実際の画面契約の遷移先を観測し、反例を修正すると同じ定義域で消える", async () => {
     const screen = await userEdit();
-    const first = prepareOperation(screen, "submit").evaluate({ state: "editing", actor: "admin", fields: {} });
+    const first = prepareOperation(screen, "submit").evaluate({
+      state: "editing",
+      actor: "admin",
+      fields: {},
+    });
     if (first.kind !== "selected") throw new Error("submit was not selected");
     const domain = { state: first.to, actor: "admin", fields: { role: ["admin", "editor", "viewer"] } };
-    const broken = { ...screen, events: { ...screen.events, submit: { ...screen.events.submit, from: first.to, expects: { state: "viewing" } } } };
+    const broken = {
+      ...screen,
+      events: {
+        ...screen.events,
+        submit: { ...screen.events.submit, from: first.to, expects: { state: "viewing" } },
+      },
+    };
     expect(verifyOperationUnavailable(broken, "submit", domain)).toMatchObject({
       status: "counterexample",
-      counterexample: { expected: "denied", actual: "allowed", input: { state: "submitting", actor: "admin", fields: { role: "admin" } }, result: { kind: "selected", to: "submitting" } },
+      counterexample: {
+        expected: "denied",
+        actual: "allowed",
+        input: { state: "submitting", actor: "admin", fields: { role: "admin" } },
+        result: { kind: "selected", to: "submitting" },
+      },
     });
     expect(verifyOperationUnavailable(screen, "submit", domain)).toMatchObject({
-      status: "verified", exhaustive: true, counts: { denied: 3, allowed: 0, inconclusive: 0 },
+      status: "verified",
+      exhaustive: true,
+      counts: { denied: 3, allowed: 0, inconclusive: 0 },
     });
     expect(verifyOperationUnavailable(broken, "submit", { state: first.to, fields: {} })).toMatchObject({
-      status: "inconclusive", inconclusiveExample: { result: { reason: "missing-input", reference: "actor" } },
+      status: "inconclusive",
+      inconclusiveExample: { result: { reason: "missing-input", reference: "actor" } },
     });
   });
 });

@@ -4,8 +4,9 @@ import { createScreen, type Input } from "../../../packages/core/test/fixtures/e
 import { createExchange } from "./exchange.js";
 
 const runtime = createScreen();
-const inputs: Input[] = [false, true].map(replace => ({
-  state: "preview", fields: { candidateTaskCount: 1, replace },
+const inputs: Input[] = [false, true].map((replace) => ({
+  state: "preview",
+  fields: { candidateTaskCount: 1, replace },
 }));
 
 // 比較専用。観測値が揃った preview の正常系に限定する。
@@ -21,7 +22,7 @@ function measure(label: string, operation: (index: number) => boolean) {
     for (let i = 0; i < n; i++) if (operation(i % 2)) matches++;
     const elapsed = performance.now() - start;
     assert.equal(matches, n / 2);
-    return elapsed * 1000 / n;
+    return (elapsed * 1000) / n;
   }
   run(10000);
   const samples = Array.from({ length: 9 }, () => run(100000));
@@ -29,8 +30,8 @@ function measure(label: string, operation: (index: number) => boolean) {
 }
 
 for (const input of inputs) assert.deepEqual(runtime.evaluate("apply", input), handwritten(input));
-measure("handwritten", i => handwritten(inputs[i])?.branch === "replace");
-measure("runtime", i => {
+measure("handwritten", (i) => handwritten(inputs[i])?.branch === "replace");
+measure("runtime", (i) => {
   const result = runtime.evaluate("apply", inputs[i]);
   return result.kind === "selected" && result.branch === "replace";
 });
@@ -38,7 +39,7 @@ measure("runtime", i => {
 const store = createExchange({ read: async () => ["画面設計"], apply: () => {} });
 await store.read();
 const unsubscribe = store.subscribe(() => store.snapshot());
-measure("toggle + notify", i => {
+measure("toggle + notify", (i) => {
   store.setReplace(i === 0);
   return store.snapshot().replace;
 });

@@ -68,7 +68,7 @@ email:
 ## 使い方
 
 ```bash
-npm install
-npm run validate examples/pages/users/edit.screen.yaml
-npm test
+pnpm install --frozen-lockfile
+pnpm run validate examples/pages/users/edit.screen.yaml
+pnpm test
 ```

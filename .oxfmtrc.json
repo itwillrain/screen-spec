@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 110,
+  "semi": true,
+  "singleQuote": false,
+  "ignorePatterns": [
+    "**/*.generated.ts",
+    "**/dist/**",
+    "**/node_modules/**",
+    "apps/docs/.blume/**",
+    "apps/viewer/public/specs/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ]
+}

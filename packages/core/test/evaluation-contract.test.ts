@@ -39,11 +39,14 @@ test("期間と試算の全組み合わせを含み、セルの期待値は期�
     }
     pairs.add(`${input.inPeriod}/${input.previewReady}`);
     const field = input.inPeriod ? "a14" : "b14";
-    expect(matrix).toHaveProperty(
-      ["screen", "events", "openMatrix", "expects", "fields", field],
-      { value: 0, enabled: expected.edit === "allowed" },
-    );
+    expect(matrix).toHaveProperty(["screen", "events", "openMatrix", "expects", "fields", field], {
+      value: 0,
+      enabled: expected.edit === "allowed",
+    });
   }
   expect(pairs.size).toBe(4);
-  expect(example("yabane/weekly.screen.yaml")).toHaveProperty("screen.events.applyPlan.target", "applyButton");
+  expect(example("yabane/weekly.screen.yaml")).toHaveProperty(
+    "screen.events.applyPlan.target",
+    "applyButton",
+  );
 });

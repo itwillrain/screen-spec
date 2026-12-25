@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { parseYaml, stringifyYaml } from "@screen-spec/core";
 
 export function workload(extra) {
-  const doc = parseYaml(readFileSync(new URL("../examples/yabane/exchange.screen.yaml", import.meta.url), "utf8"));
+  const doc = parseYaml(
+    readFileSync(new URL("../examples/yabane/exchange.screen.yaml", import.meta.url), "utf8"),
+  );
   const { fields, events, layout } = doc.screen;
   for (let i = 1; i <= extra; i++) {
     const target = "applyButton" + i;

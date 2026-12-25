@@ -15,12 +15,12 @@ import {
   buildComponentUsageGraph,
 } from "@screen-spec/core";
 
-export interface FieldValidationView {
+interface FieldValidationView {
   rule: string;
   message?: string;
 }
 
-export interface FieldOptionView {
+interface FieldOptionView {
   value: unknown;
   label: string;
 }
@@ -45,7 +45,14 @@ export interface FieldView {
   default?: unknown;
   placeholder?: string;
   binding?: {
-    options?: { source: string; valuePath: string; labelPath: string; apiBinding?: string; responsePath?: string; pathStatus?: "valid" | "invalid" | "unverifiable" };
+    options?: {
+      source: string;
+      valuePath: string;
+      labelPath: string;
+      apiBinding?: string;
+      responsePath?: string;
+      pathStatus?: "valid" | "invalid" | "unverifiable";
+    };
     loading?: { source: string };
   };
   design?: DesignView;
@@ -55,9 +62,12 @@ export interface FieldView {
   origin?: string;
 }
 
-export interface LayoutItemView { kind: "field" | "component"; key: string }
+interface LayoutItemView {
+  kind: "field" | "component";
+  key: string;
+}
 
-export interface LayoutSectionView {
+interface LayoutSectionView {
   id?: string;
   title?: string;
   region?: string;
@@ -66,17 +76,17 @@ export interface LayoutSectionView {
   fieldKeys: string[];
 }
 
-export interface LayoutView {
+interface LayoutView {
   sections: LayoutSectionView[];
 }
 
-export interface StateNode {
+interface StateNode {
   key: string;
   name?: string;
   initial: boolean;
 }
 
-export interface StateEdge {
+interface StateEdge {
   from: string;
   to: string;
   label?: string;
@@ -87,13 +97,13 @@ export interface StateMachineView {
   edges: StateEdge[];
 }
 
-export interface ExpectedMessageView {
+interface ExpectedMessageView {
   kind: string;
   text?: string;
   key?: string;
 }
 
-export interface FieldExpectationView {
+interface FieldExpectationView {
   field: string;
   value?: unknown;
   expression?: string;
@@ -114,7 +124,7 @@ export interface EventOutcomeView {
   expects?: ExpectationView;
 }
 
-export interface ErrorCaseView extends EventOutcomeView {
+interface ErrorCaseView extends EventOutcomeView {
   status?: number;
   code?: string;
 }
@@ -128,7 +138,11 @@ export interface EventBranchView extends EventOutcomeView {
   onError?: EventOutcomeView & { cases: ErrorCaseView[] };
 }
 
-export interface EventContextView { name: string; type: string; description?: string }
+interface EventContextView {
+  name: string;
+  type: string;
+  description?: string;
+}
 
 export interface EventView {
   key: string;
@@ -144,10 +158,14 @@ export interface EventView {
   branches: EventBranchView[];
 }
 
-export interface ScreenDataView {
+interface ScreenDataView {
   key: string;
   description?: string;
-  producers: Array<{ apiBinding: string; responsePath: string; pathStatus?: "valid" | "invalid" | "unverifiable" }>;
+  producers: Array<{
+    apiBinding: string;
+    responsePath: string;
+    pathStatus?: "valid" | "invalid" | "unverifiable";
+  }>;
 }
 
 export interface ApiBindingView {
@@ -155,32 +173,48 @@ export interface ApiBindingView {
   operationId: string;
   specRef: string;
   requestMappings: Array<{ scope: string; key: string; expr: string }>;
-  responseMappings: Array<{ target: string; expr: string; pathStatus?: "valid" | "invalid" | "unverifiable" }>;
+  responseMappings: Array<{
+    target: string;
+    expr: string;
+    pathStatus?: "valid" | "invalid" | "unverifiable";
+  }>;
   /** specRef を解決した絶対 URL（Redoc/Swagger UI 連携用） */
   specUrl?: string;
   /** specRef を解決して得た実 operation（見つかれば） */
   operation?: OpenApiOperation;
 }
 
-export interface TransitionView {
+interface TransitionView {
   key: string;
   to: string;
   trigger?: string;
 }
 
-export interface DesignRegionView { x: number; y: number; width: number; height: number }
+interface DesignRegionView {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
-export interface DesignMappingView { target: string; regions: DesignRegionView[] }
+interface DesignMappingView {
+  target: string;
+  regions: DesignRegionView[];
+}
 
-export interface DesignImageView { url: string; caption?: string; mappings: DesignMappingView[] }
+interface DesignImageView {
+  url: string;
+  caption?: string;
+  mappings: DesignMappingView[];
+}
 
-export interface DesignView {
+interface DesignView {
   figma?: string;
   images: DesignImageView[];
   links: Array<{ label?: string; url: string }>;
 }
 
-export interface ParamView {
+interface ParamView {
   name: string;
   type?: string;
   required?: boolean;
@@ -189,12 +223,12 @@ export interface ParamView {
   enum?: unknown[];
 }
 
-export interface ParamsView {
+interface ParamsView {
   path: ParamView[];
   query: ParamView[];
 }
 
-export interface RoleAccessView {
+interface RoleAccessView {
   role: string;
   screenView?: boolean;
   /** フィールドキー→{view,edit}（"*" 既定を含む） */
@@ -358,7 +392,14 @@ interface RawTransition {
 
 interface RawDesign {
   figma?: string;
-  images?: Array<{ url?: string; caption?: string; mappings?: Array<{ target?: string; regions?: Array<{ x?: number; y?: number; width?: number; height?: number }> }> }>;
+  images?: Array<{
+    url?: string;
+    caption?: string;
+    mappings?: Array<{
+      target?: string;
+      regions?: Array<{ x?: number; y?: number; width?: number; height?: number }>;
+    }>;
+  }>;
   links?: Array<{ label?: string; url?: string }>;
 }
 
@@ -477,9 +518,21 @@ function buildLayout(layout: RawLayout | undefined): LayoutView | undefined {
       region: sec.region,
       columns: typeof sec.columns === "number" && sec.columns >= 1 ? sec.columns : 1,
       items: Array.isArray(sec.items)
-        ? sec.items.map((item): LayoutItemView | undefined => item.field ? { kind: "field", key: item.field } : item.component ? { kind: "component", key: item.component } : undefined).filter((item): item is LayoutItemView => item !== undefined)
+        ? sec.items
+            .map((item): LayoutItemView | undefined =>
+              item.field
+                ? { kind: "field", key: item.field }
+                : item.component
+                  ? { kind: "component", key: item.component }
+                  : undefined,
+            )
+            .filter((item): item is LayoutItemView => item !== undefined)
         : (sec.fields ?? []).map((key): LayoutItemView => ({ kind: "field", key: String(key) })),
-      fieldKeys: Array.isArray(sec.items) ? sec.items.flatMap((item) => item.field ? [item.field] : []) : Array.isArray(sec.fields) ? sec.fields.map(String) : [],
+      fieldKeys: Array.isArray(sec.items)
+        ? sec.items.flatMap((item) => (item.field ? [item.field] : []))
+        : Array.isArray(sec.fields)
+          ? sec.fields.map(String)
+          : [],
     })),
   };
 }
@@ -489,11 +542,18 @@ function buildDesign(design: RawDesign | undefined): DesignView | undefined {
   const images = (design.images ?? [])
     .filter((i) => typeof i.url === "string")
     .map((i) => ({
-      url: String(i.url), caption: i.caption,
-      mappings: (i.mappings ?? []).filter((mapping) => typeof mapping.target === "string").map((mapping) => ({
-        target: String(mapping.target),
-        regions: (mapping.regions ?? []).filter((region) => [region.x, region.y, region.width, region.height].every((value) => typeof value === "number")).map((region) => ({ x: region.x!, y: region.y!, width: region.width!, height: region.height! })),
-      })),
+      url: String(i.url),
+      caption: i.caption,
+      mappings: (i.mappings ?? [])
+        .filter((mapping) => typeof mapping.target === "string")
+        .map((mapping) => ({
+          target: String(mapping.target),
+          regions: (mapping.regions ?? [])
+            .filter((region) =>
+              [region.x, region.y, region.width, region.height].every((value) => typeof value === "number"),
+            )
+            .map((region) => ({ x: region.x!, y: region.y!, width: region.width!, height: region.height! })),
+        })),
     }));
   const links = (design.links ?? [])
     .filter((l) => typeof l.url === "string")
@@ -521,15 +581,23 @@ function buildStateMachine(screen: SpecDoc["screen"]): StateMachineView | undefi
   const edges: StateEdge[] = [];
   for (const [key, ev] of Object.entries(screen?.events ?? {})) {
     const trigger = eventTriggerLabel(ev.trigger);
-    if (ev.from && ev.to) edges.push({ from: ev.from, to: ev.to, label: trigger ? `${key} (${trigger})` : key });
+    if (ev.from && ev.to)
+      edges.push({ from: ev.from, to: ev.to, label: trigger ? `${key} (${trigger})` : key });
     for (const branch of ev.branches ?? []) {
       if (!ev.from || !branch.to) continue;
-      const condition = branch.otherwise === true ? "otherwise" : branch.when ?? "?";
-      edges.push({ from: ev.from, to: branch.to, label: key + "/" + (branch.id ?? "?") + " (" + condition + ")" });
-      if (branch.onSuccess?.to) edges.push({ from: branch.to, to: branch.onSuccess.to, label: (branch.id ?? "?") + ".onSuccess" });
-      if (branch.onError?.to) edges.push({ from: branch.to, to: branch.onError.to, label: (branch.id ?? "?") + ".onError" });
+      const condition = branch.otherwise === true ? "otherwise" : (branch.when ?? "?");
+      edges.push({
+        from: ev.from,
+        to: branch.to,
+        label: key + "/" + (branch.id ?? "?") + " (" + condition + ")",
+      });
+      if (branch.onSuccess?.to)
+        edges.push({ from: branch.to, to: branch.onSuccess.to, label: (branch.id ?? "?") + ".onSuccess" });
+      if (branch.onError?.to)
+        edges.push({ from: branch.to, to: branch.onError.to, label: (branch.id ?? "?") + ".onError" });
       for (const errorCase of branch.onError?.cases ?? []) {
-        if (errorCase.to) edges.push({ from: branch.to, to: errorCase.to, label: (branch.id ?? "?") + ".onError" });
+        if (errorCase.to)
+          edges.push({ from: branch.to, to: errorCase.to, label: (branch.id ?? "?") + ".onError" });
       }
     }
     if (ev.to && ev.onSuccess?.to) edges.push({ from: ev.to, to: ev.onSuccess.to, label: "onSuccess" });
@@ -560,7 +628,9 @@ function buildOutcome(raw: RawEventOutcome | undefined): EventOutcomeView | unde
   return { to: raw.to, navigate: raw.navigate, expects: buildExpectation(raw.expects) };
 }
 
-function buildErrorOutcome(raw: (RawEventOutcome & { cases?: RawErrorCase[] }) | undefined): (EventOutcomeView & { cases: ErrorCaseView[] }) | undefined {
+function buildErrorOutcome(
+  raw: (RawEventOutcome & { cases?: RawErrorCase[] }) | undefined,
+): (EventOutcomeView & { cases: ErrorCaseView[] }) | undefined {
   if (!raw) return undefined;
   return {
     ...buildOutcome(raw),
@@ -579,10 +649,14 @@ function buildEventContext(screen: SpecDoc["screen"], event: RawEvent): EventCon
     if (field) fields = [field];
   } else if (typeof event.trigger === "object" && event.trigger.component && event.trigger.event) {
     const component = screen?.ui?.[event.trigger.component]?.component;
-    fields = Object.values(component?.fields ?? {}).filter((field) => field.eventId === (typeof event.trigger === "object" ? event.trigger.event : undefined));
+    fields = Object.values(component?.fields ?? {}).filter(
+      (field) => field.eventId === (typeof event.trigger === "object" ? event.trigger.event : undefined),
+    );
   }
   const context = new Map<string, EventContextView>();
-  for (const field of fields) for (const [name, value] of Object.entries(field.eventContext ?? {})) context.set(name, { name, type: value.type ?? "unknown", description: value.description });
+  for (const field of fields)
+    for (const [name, value] of Object.entries(field.eventContext ?? {}))
+      context.set(name, { name, type: value.type ?? "unknown", description: value.description });
   return [...context.values()];
 }
 
@@ -656,9 +730,15 @@ export async function buildScreenView(
   const screenData: ScreenDataView[] = Object.entries(resolved.screen?.data ?? {}).map(([key, data]) => ({
     key,
     description: data.description,
-    producers: apiBindings.flatMap((api) => api.responseMappings
-      .filter((mapping) => mapping.target === `data.${key}`)
-      .map((mapping) => ({ apiBinding: api.key, responsePath: mapping.expr, pathStatus: mapping.pathStatus }))),
+    producers: apiBindings.flatMap((api) =>
+      api.responseMappings
+        .filter((mapping) => mapping.target === `data.${key}`)
+        .map((mapping) => ({
+          apiBinding: api.key,
+          responsePath: mapping.expr,
+          pathStatus: mapping.pathStatus,
+        })),
+    ),
   }));
 
   const rawFields = raw.screen?.fields ?? {};
@@ -672,18 +752,27 @@ export async function buildScreenView(
     const fieldBinding = resolved.screen?.fieldBindings?.[key];
     const optionsSource = fieldBinding?.options?.source;
     const dataTarget = optionsSource?.startsWith("data.") ? optionsSource : undefined;
-    const producer = dataTarget ? apiBindings.flatMap((api) => api.responseMappings.map((mapping) => ({ api, mapping }))).find(({ mapping }) => mapping.target === dataTarget) : undefined;
-    const binding = fieldBinding ? {
-      options: fieldBinding.options && optionsSource ? {
-        source: optionsSource,
-        valuePath: String(fieldBinding.options.item?.value ?? ""),
-        labelPath: String(fieldBinding.options.item?.label ?? ""),
-        apiBinding: producer?.api.key,
-        responsePath: producer?.mapping.expr,
-        pathStatus: producer?.mapping.pathStatus,
-      } : undefined,
-      loading: fieldBinding.loading?.source ? { source: fieldBinding.loading.source } : undefined,
-    } : undefined;
+    const producer = dataTarget
+      ? apiBindings
+          .flatMap((api) => api.responseMappings.map((mapping) => ({ api, mapping })))
+          .find(({ mapping }) => mapping.target === dataTarget)
+      : undefined;
+    const binding = fieldBinding
+      ? {
+          options:
+            fieldBinding.options && optionsSource
+              ? {
+                  source: optionsSource,
+                  valuePath: String(fieldBinding.options.item?.value ?? ""),
+                  labelPath: String(fieldBinding.options.item?.label ?? ""),
+                  apiBinding: producer?.api.key,
+                  responsePath: producer?.mapping.expr,
+                  pathStatus: producer?.mapping.pathStatus,
+                }
+              : undefined,
+          loading: fieldBinding.loading?.source ? { source: fieldBinding.loading.source } : undefined,
+        }
+      : undefined;
     const validations: FieldValidationView[] = (rf.validations ?? []).map((v) => ({
       rule: String(v.rule ?? ""),
       message: v.message,
@@ -703,7 +792,10 @@ export async function buildScreenView(
       binding,
       design: buildDesign(rf.design),
       validations,
-      options: (rf.options ?? []).map((option) => ({ value: option.value, label: String(option.label ?? option.value ?? "") })),
+      options: (rf.options ?? []).map((option) => ({
+        value: option.value,
+        label: String(option.label ?? option.value ?? ""),
+      })),
       origin,
     };
   });
@@ -715,18 +807,20 @@ export async function buildScreenView(
   const combinedFixtures = matchingTestData
     .flatMap((testData) => testData?.fixtures ?? [])
     .filter((fixture) => {
-      const id = fixture !== null && typeof fixture === "object"
-        ? (fixture as { id?: unknown }).id
-        : undefined;
+      const id =
+        fixture !== null && typeof fixture === "object" ? (fixture as { id?: unknown }).id : undefined;
       if (typeof id !== "string") return true;
       if (fixtureIds.has(id)) return false;
       fixtureIds.add(id);
       return true;
     });
-  const combinedTestData = matchingTestData.length > 0 ? {
-    screen: resolved.screen?.id,
-    fixtures: combinedFixtures,
-  } : undefined;
+  const combinedTestData =
+    matchingTestData.length > 0
+      ? {
+          screen: resolved.screen?.id,
+          fixtures: combinedFixtures,
+        }
+      : undefined;
 
   return {
     id: String(resolved.screen?.id ?? ""),
@@ -740,8 +834,25 @@ export async function buildScreenView(
     uiInstances: Object.entries(raw.screen?.ui ?? {}).map(([key, instance]) => {
       const componentRef = instance.component?.$ref;
       let componentId: string | undefined;
-      if (componentRef) { const target = new URL(componentRef, entryUri); componentId = `${target.href.split("#")[0]}${target.hash}`; }
-      return { key, componentId, componentRef, bindings: Object.entries(instance.bindings ?? {}).map(([target, binding]) => ({ target, source: binding.source, value: binding.value })), events: Object.entries(instance.events ?? {}).map(([fieldEvent, screenEvent]) => ({ fieldEvent, screenEvent })), visibleWhen: instance.visibleWhen };
+      if (componentRef) {
+        const target = new URL(componentRef, entryUri);
+        componentId = `${target.href.split("#")[0]}${target.hash}`;
+      }
+      return {
+        key,
+        componentId,
+        componentRef,
+        bindings: Object.entries(instance.bindings ?? {}).map(([target, binding]) => ({
+          target,
+          source: binding.source,
+          value: binding.value,
+        })),
+        events: Object.entries(instance.events ?? {}).map(([fieldEvent, screenEvent]) => ({
+          fieldEvent,
+          screenEvent,
+        })),
+        visibleWhen: instance.visibleWhen,
+      };
     }),
     layout: buildLayout(resolved.screen?.layout),
     design: buildDesign(resolved.screen?.design),
@@ -776,10 +887,7 @@ export async function buildScreenView(
  * マニフェスト（spec ファイル名の配列）を読み、全画面のビューモデルを構築する。
  * @param specsBaseUri specs ディレクトリの絶対 URL（末尾スラッシュ）
  */
-export async function loadAllScreens(
-  specsBaseUri: string,
-  load: DocumentLoader,
-): Promise<ScreenView[]> {
+export async function loadAllScreens(specsBaseUri: string, load: DocumentLoader): Promise<ScreenView[]> {
   const manifestText = await load(new URL("manifest.json", specsBaseUri).href);
   const files = JSON.parse(manifestText) as string[];
   let testDataDocuments: Array<{ document: SpecDoc; source?: string }> = [];
@@ -797,15 +905,31 @@ export async function loadAllScreens(
   }
   let componentFiles: string[] = [];
   try {
-    componentFiles = JSON.parse(await load(new URL("component-manifest.json", specsBaseUri).href)) as string[];
+    componentFiles = JSON.parse(
+      await load(new URL("component-manifest.json", specsBaseUri).href),
+    ) as string[];
   } catch {
     // component manifest は後方互換のため任意。
   }
-  const screenDocuments = await Promise.all(files.map(async (file) => ({ uri: new URL(file, specsBaseUri).href, document: parseYaml(await load(new URL(file, specsBaseUri).href)) })));
-  const componentDocuments = await Promise.all(componentFiles.map(async (file) => ({ uri: new URL(file, specsBaseUri).href, document: parseYaml(await load(new URL(file, specsBaseUri).href)) })));
+  const screenDocuments = await Promise.all(
+    files.map(async (file) => ({
+      uri: new URL(file, specsBaseUri).href,
+      document: parseYaml(await load(new URL(file, specsBaseUri).href)),
+    })),
+  );
+  const componentDocuments = await Promise.all(
+    componentFiles.map(async (file) => ({
+      uri: new URL(file, specsBaseUri).href,
+      document: parseYaml(await load(new URL(file, specsBaseUri).href)),
+    })),
+  );
   const componentGraph = buildComponentUsageGraph([...screenDocuments, ...componentDocuments]);
-  const screens = await Promise.all(files.map((file) => buildScreenView(new URL(file, specsBaseUri).href, load, testDataDocuments)));
-  screens.forEach((screen) => { screen.componentGraph = componentGraph; });
+  const screens = await Promise.all(
+    files.map((file) => buildScreenView(new URL(file, specsBaseUri).href, load, testDataDocuments)),
+  );
+  screens.forEach((screen) => {
+    screen.componentGraph = componentGraph;
+  });
   return screens;
 }
 

@@ -10,7 +10,7 @@ description: screen-spec のインストールと検証コマンド。
 ```bash
 git clone git@github.com:itwillrain/screen-spec.git
 cd screen-spec
-npm install
+pnpm install --frozen-lockfile
 ```
 
 ## 検証する
@@ -18,14 +18,14 @@ npm install
 `screen-spec validate` は YAML の設計書を検証します。
 
 ```bash
-npm run validate examples/pages/users/edit.screen.yaml
+pnpm run validate examples/pages/users/edit.screen.yaml
 ```
 
 複数のscreenとtestDataを同時に渡すと、画面遷移先、`testData.screen`、fixtureのparam・field、
 文書間のfixture ID重複も横断検証します。
 
 ```bash
-npm run validate examples/pages/users/edit.screen.yaml examples/pages/users/list.screen.yaml examples/fixtures/users/edit.fixtures.yaml
+pnpm run validate examples/pages/users/edit.screen.yaml examples/pages/users/list.screen.yaml examples/fixtures/users/edit.fixtures.yaml
 ```
 
 妥当な場合:
@@ -45,14 +45,14 @@ npm run validate examples/pages/users/edit.screen.yaml examples/pages/users/list
 ## テスト
 
 ```bash
-npm test        # vitest
-npm run typecheck
+pnpm test        # vitest
+pnpm run typecheck
 ```
 
 ## テスト項目を出力する
 
 ```bash
-npm run testgen -- examples/pages/users/edit.screen.yaml \
+pnpm run testgen examples/pages/users/edit.screen.yaml \
   --test-data examples/fixtures/users/edit.fixtures.yaml \
   --format markdown
 ```
@@ -62,6 +62,6 @@ npm run testgen -- examples/pages/users/edit.screen.yaml \
 ## ドキュメントサイト（このサイト）
 
 ```bash
-npm install
-npm run dev --workspace @screen-spec/docs   # ローカルプレビュー
+pnpm install --frozen-lockfile
+pnpm --filter @screen-spec/docs run dev   # ローカルプレビュー
 ```

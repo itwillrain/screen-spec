@@ -39,7 +39,10 @@ it("読込中の再選択を拒否し、再読込失敗時は古い候補を反�
   expect(changed).toHaveBeenCalledTimes(4);
 });
 
-it.each([[false, "append"], [true, "replace"]] as const)("入替 %s で %s を一度だけ要求する", async (replace, branch) => {
+it.each([
+  [false, "append"],
+  [true, "replace"],
+] as const)("入替 %s で %s を一度だけ要求する", async (replace, branch) => {
   const { read, apply, store, render } = setup();
   read.mockResolvedValueOnce(["画面設計"]);
   await store.read();

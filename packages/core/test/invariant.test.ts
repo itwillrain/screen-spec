@@ -7,7 +7,15 @@ const screen: EvaluationScreen = {
   states: { editing: {}, submitting: {} },
   fields: { submit: { type: "button", eventId: "submit", enabledWhen: "fields.ready == true" } },
   events: { submit: { from: "editing", to: "submitting" } },
-  accessControl: { roles: { admin: { screen: { view: true }, fields: { submit: { view: true } }, events: { submit: { execute: true } } } } },
+  accessControl: {
+    roles: {
+      admin: {
+        screen: { view: true },
+        fields: { submit: { view: true } },
+        events: { submit: { execute: true } },
+      },
+    },
+  },
 };
 const broken: EvaluationScreen = { ...screen, events: { submit: { from: "submitting", to: "submitting" } } };
 const domain = { state: "submitting", actor: "admin", fields: { ready: [false, true] } };
@@ -26,22 +34,43 @@ it("同じ有限定義域で反例を再現し、修正後は確認済みにな�
 });
 
 it("操作可だがNo Matchである入力を操作不可と混同しない", () => {
-  const branched = { ...broken, events: { submit: { from: "submitting", branches: [{ id: "send", when: "fields.send == true", to: "submitting" }] } } };
-  const result = verifyOperationUnavailable(branched, "submit", { ...domain, fields: { ready: [true], send: [false] } });
+  const branched = {
+    ...broken,
+    events: {
+      submit: {
+        from: "submitting",
+        branches: [{ id: "send", when: "fields.send == true", to: "submitting" }],
+      },
+    },
+  };
+  const result = verifyOperationUnavailable(branched, "submit", {
+    ...domain,
+    fields: { ready: [true], send: [false] },
+  });
   assert.equal(result.status, "counterexample");
   assert.deepEqual(result.counterexample?.result, { kind: "no-match" });
 });
 
 it("選択したBranch IDと遷移先も反例に含める", () => {
-  const branched = { ...broken, events: { submit: { from: "submitting", branches: [{ id: "send", otherwise: true, to: "submitting" }] } } };
+  const branched = {
+    ...broken,
+    events: { submit: { from: "submitting", branches: [{ id: "send", otherwise: true, to: "submitting" }] } },
+  };
   const result = verifyOperationUnavailable(branched, "submit", { ...domain, fields: { ready: [true] } });
   assert.deepEqual(result.counterexample?.result, { kind: "selected", branch: "send", to: "submitting" });
 });
 
 it("操作可否の判定不能を確認済みとしない", () => {
-  const result = verifyOperationUnavailable(broken, "submit", { state: "submitting", fields: { ready: [true] } });
+  const result = verifyOperationUnavailable(broken, "submit", {
+    state: "submitting",
+    fields: { ready: [true] },
+  });
   assert.equal(result.status, "inconclusive");
-  assert.deepEqual(result.inconclusiveExample?.result, { kind: "inconclusive", reason: "missing-input", reference: "actor" });
+  assert.deepEqual(result.inconclusiveExample?.result, {
+    kind: "inconclusive",
+    reason: "missing-input",
+    reference: "actor",
+  });
   const missing = verifyOperationUnavailable(broken, "submit", { ...domain, fields: {} });
   assert.equal(missing.status, "inconclusive");
   assert.equal(missing.inconclusiveExample?.result.reason, "missing-input");
@@ -53,7 +82,11 @@ it("探索上限では既知の反例は保持し、反例なしでも確認済�
   assert.equal(partial.exhaustive, false);
   assert.equal(partial.totalInputs, "2");
   assert.equal(partial.evaluatedInputs, 1);
-  const found = verifyOperationUnavailable(broken, "submit", { ...domain, fields: { ready: [true, false] }, maxInputs: 1 });
+  const found = verifyOperationUnavailable(broken, "submit", {
+    ...domain,
+    fields: { ready: [true, false] },
+    maxInputs: 1,
+  });
   assert.equal(found.status, "counterexample");
   assert.equal(found.exhaustive, false);
 });

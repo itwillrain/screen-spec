@@ -1,4 +1,9 @@
-import { prepareOperation, type EvaluationInput, type EvaluationScreen, type OperationResult } from "./evaluate.js";
+import {
+  prepareOperation,
+  type EvaluationInput,
+  type EvaluationScreen,
+  type OperationResult,
+} from "./evaluate.js";
 import { checkValue, type ValueContract } from "./screen-value.js";
 
 type Scalar = string | number | boolean | null;
@@ -21,7 +26,12 @@ export interface EffectRequest {
   readonly arguments: Readonly<Record<string, Scalar>>;
 }
 
-type InvalidValue = { kind: "invalid-value"; at: readonly [string, string]; reason: string; expected: string };
+type InvalidValue = {
+  kind: "invalid-value";
+  at: readonly [string, string];
+  reason: string;
+  expected: string;
+};
 export type TransitionResult =
   | Exclude<OperationResult, { kind: "selected" }>
   | { kind: "invalid-message"; expected: TransitionMessage["kind"] }
@@ -32,8 +42,10 @@ function bindings(shape: Shape = {}) {
   return Object.entries(shape).map(([key, type]) => ({ key, contract: { role: "input", type } as const }));
 }
 
-function project(message: TransitionMessage, entries: ReturnType<typeof bindings>):
-  { kind: "values"; fields: Record<string, Scalar> } | InvalidValue {
+function project(
+  message: TransitionMessage,
+  entries: ReturnType<typeof bindings>,
+): { kind: "values"; fields: Record<string, Scalar> } | InvalidValue {
   const source = { role: "input", fields: message.fields } as const;
   const fields: Record<string, Scalar> = Object.create(null);
   for (const { key, contract } of entries) {
@@ -48,7 +60,12 @@ function project(message: TransitionMessage, entries: ReturnType<typeof bindings
 }
 
 /** 検証・参照解決済みの画面と固定の規則から、I/O を行わない1操作を準備する。 */
-export function prepareTransition(screen: EvaluationScreen, eventId: string, rule: TransitionRule, targetId?: string) {
+export function prepareTransition(
+  screen: EvaluationScreen,
+  eventId: string,
+  rule: TransitionRule,
+  targetId?: string,
+) {
   const operation = prepareOperation(screen, eventId, targetId);
   const copy = bindings(rule.copy);
   const args = bindings(rule.request?.arguments);
@@ -59,7 +76,8 @@ export function prepareTransition(screen: EvaluationScreen, eventId: string, rul
     if (Object.hasOwn(set, key)) throw new Error("Duplicate transition assignment: " + key);
   }
   for (const [key, value] of Object.entries(set)) {
-    if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Non-finite assignment: " + key);
+    if (typeof value === "number" && !Number.isFinite(value))
+      throw new Error("Non-finite assignment: " + key);
   }
 
   return (current: EvaluationInput, message: TransitionMessage): TransitionResult => {
@@ -76,6 +94,11 @@ export function prepareTransition(screen: EvaluationScreen, eventId: string, rul
       requests.push({ name: request, arguments: { ...payload.fields } });
     }
     const fields = { ...current.fields, ...set, ...values.fields };
-    return { kind: "transition", next: { ...current, state: selected.to, fields }, branch: selected.branch, requests };
+    return {
+      kind: "transition",
+      next: { ...current, state: selected.to, fields },
+      branch: selected.branch,
+      requests,
+    };
   };
 }

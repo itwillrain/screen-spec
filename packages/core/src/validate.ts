@@ -91,7 +91,8 @@ async function checkOpenApiRefs(
       response?: { mapping?: Record<string, unknown> };
     };
     const specRef = typeof typed.openapi?.specRef === "string" ? typed.openapi.specRef : undefined;
-    const operationId = typeof typed.openapi?.operationId === "string" ? typed.openapi.operationId : undefined;
+    const operationId =
+      typeof typed.openapi?.operationId === "string" ? typed.openapi.operationId : undefined;
     if (!specRef || !operationId) continue;
 
     const targetUri = new URL(specRef, entryUri).href;
@@ -105,25 +106,37 @@ async function checkOpenApiRefs(
     const document = documentCache.get(targetUri);
     const path = `/screen/apiBindings/${key}`;
     if (document === null) {
-      warnings.push({ stage: "openapi", path, message: `apiBinding "${key}" の specRef を取得できません: ${specRef}` });
+      warnings.push({
+        stage: "openapi",
+        path,
+        message: `apiBinding "${key}" の specRef を取得できません: ${specRef}`,
+      });
       continue;
     }
     const ids = collectOperationIds(document);
     if (!ids.has(operationId)) {
-      warnings.push({ stage: "openapi", path, message: `apiBinding "${key}" の operationId "${operationId}" が ${specRef} に見つかりません。` });
+      warnings.push({
+        stage: "openapi",
+        path,
+        message: `apiBinding "${key}" の operationId "${operationId}" が ${specRef} に見つかりません。`,
+      });
       continue;
     }
     for (const [target, source] of Object.entries(typed.response?.mapping ?? {})) {
       if (typeof source !== "string") continue;
       const exists = hasResponsePath(document, operationId, source);
-      if (exists === false) issues.push({
-        stage: "openapi", path: `${path}/response/mapping/${target}`,
-        message: `apiBinding "${key}" のresponse path "${source}" がoperation "${operationId}"の2xx JSONレスポンスに存在しません。`,
-      });
-      else if (exists === undefined) warnings.push({
-        stage: "openapi", path: `${path}/response/mapping/${target}`,
-        message: `apiBinding "${key}" のresponse path "${source}" はOpenAPIから検証できません。`,
-      });
+      if (exists === false)
+        issues.push({
+          stage: "openapi",
+          path: `${path}/response/mapping/${target}`,
+          message: `apiBinding "${key}" のresponse path "${source}" がoperation "${operationId}"の2xx JSONレスポンスに存在しません。`,
+        });
+      else if (exists === undefined)
+        warnings.push({
+          stage: "openapi",
+          path: `${path}/response/mapping/${target}`,
+          message: `apiBinding "${key}" のresponse path "${source}" はOpenAPIから検証できません。`,
+        });
     }
   }
   return { issues, warnings };
@@ -162,8 +175,19 @@ export async function validateSpec(
     return { valid: false, warnings: [], issues: toIssues(validate.errors, "raw") };
   }
 
-  const componentAliases = buildComponentUsageGraph([{ uri: entryUri, document: raw }]).diagnostics.filter((diagnostic) => diagnostic.code === "component-alias");
-  if (componentAliases.length) return { valid: false, warnings: [], issues: componentAliases.map((diagnostic) => ({ stage: "analyze" as const, path: diagnostic.where ?? "/components", message: diagnostic.message })) };
+  const componentAliases = buildComponentUsageGraph([{ uri: entryUri, document: raw }]).diagnostics.filter(
+    (diagnostic) => diagnostic.code === "component-alias",
+  );
+  if (componentAliases.length)
+    return {
+      valid: false,
+      warnings: [],
+      issues: componentAliases.map((diagnostic) => ({
+        stage: "analyze" as const,
+        path: diagnostic.where ?? "/components",
+        message: diagnostic.message,
+      })),
+    };
 
   // 段2: 解決
   let resolved: unknown;
@@ -181,7 +205,11 @@ export async function validateSpec(
     return {
       valid: false,
       warnings: [],
-      issues: residual.map((p) => ({ stage: "resolve", path: p, message: `Unresolved $ref remains at ${p}` })),
+      issues: residual.map((p) => ({
+        stage: "resolve",
+        path: p,
+        message: `Unresolved $ref remains at ${p}`,
+      })),
     };
   }
 
@@ -194,16 +222,16 @@ export async function validateSpec(
   const screen = (resolved as { screen?: unknown } | null)?.screen;
   const testData = (resolved as { testData?: unknown } | null)?.testData;
   const diagnostics =
-    screen !== undefined
-      ? analyzeScreen(screen)
-      : testData !== undefined
-        ? analyzeTestData(testData)
-        : [];
+    screen !== undefined ? analyzeScreen(screen) : testData !== undefined ? analyzeTestData(testData) : [];
   const issues: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
   const scope = screen !== undefined ? "/screen" : "/testData";
   for (const d of diagnostics) {
-    const item: ValidationIssue = { stage: "analyze", path: d.where ? `${scope}/${d.where}` : scope, message: d.message };
+    const item: ValidationIssue = {
+      stage: "analyze",
+      path: d.where ? `${scope}/${d.where}` : scope,
+      message: d.message,
+    };
     if (d.severity === "error") issues.push(item);
     else warnings.push(item);
   }

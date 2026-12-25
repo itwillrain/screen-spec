@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "react", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": true },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "apps/docs/.blume/**",
+    "apps/viewer/public/specs/**",
+    "apps/viewer/playwright-report/**",
+    "apps/viewer/test-results/**"
+  ],
+  "overrides": [
+    { "files": ["**/*.{js,cjs,mjs}"], "rules": { "no-undef": "error" } }
+  ],
+  "rules": {
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "no-unused-expressions": ["error", { "allowTernary": true, "allowShortCircuit": true }],
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "react/exhaustive-deps": "error",
+    "react/rules-of-hooks": "error",
+    "unicorn/no-new-array": "error",
+    "unicorn/no-instanceof-builtins": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-string-starts-ends-with": "error",
+    "unicorn/no-useless-spread": "error"
+  }
+}

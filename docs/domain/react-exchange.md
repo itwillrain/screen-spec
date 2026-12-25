@@ -23,7 +23,7 @@ return <Exchange store={store} />;
 
 ## 計測
 
-ルートで npm run build:core の後、`node --import tsx apps/viewer/examples/measure-exchange.ts` を実行。Node v24.24.0、1万回のウォームアップ後、10万回ずつ9組の中央値。
+ルートで pnpm run build:core の後、`node --import tsx apps/viewer/examples/measure-exchange.ts` を実行。Node v24.24.0、1万回のウォームアップ後、10万回ずつ9組の中央値。
 
 | 操作 | 1回あたり |
 | --- | ---: |
