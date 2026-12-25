@@ -93,3 +93,16 @@ test("trace exposes observations and availability, never CSV contents", (t) => {
   cli(["trace", weekly, file], 2);
   cli(["trace", exchange, save("bad.json", JSON.stringify({ steps: [{ reply: "success", to: 1 }] }))], 2);
 });
+
+test("documented replay clears observed values on failed reload", () => {
+  const rows = JSON.parse(cli(["trace", exchange, model + "/examples/exchange.trace.json"]).stdout);
+  assert.deepEqual(
+    rows.map((r) => r.received),
+    [{}, { count: 0 }, {}, { count: 2 }, {}, {}],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.available.apply),
+    [false, false, false, true, false, false],
+  );
+  assert.equal(rows.at(-1).state, "failed");
+});
