@@ -152,15 +152,18 @@ export function prepareOperation(
     return unsupported;
   }
   // 共通 Event の複数の Field のうちどれを操作するかは、呼び出し元が明示する。
-  const linkedFields = Object.keys(screen.fields ?? {}).filter(
-    (key) => own(screen.fields, key)?.eventId === eventId,
-  );
-  const target = targetId ?? event.target ?? (linkedFields.length === 1 ? linkedFields[0] : undefined);
+  let target = targetId ?? event.target;
+  if (target === undefined) {
+    for (const key of Object.keys(screen.fields ?? {})) {
+      if (own(screen.fields, key)?.eventId !== eventId) continue;
+      if (target !== undefined) return unsupported;
+      target = key;
+    }
+  }
   const field = target === undefined ? undefined : own(screen.fields, target);
   if (
     (target !== undefined && !field) ||
     (targetId !== undefined && (event.target ? targetId !== event.target : field?.eventId !== eventId)) ||
-    (target === undefined && linkedFields.length > 1) ||
     field?.permission !== undefined
   ) {
     return unsupported;
