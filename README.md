@@ -8,6 +8,8 @@
 - `$ref` によるコンポーネント再利用（純粋参照・OpenAPI 互換）
 - 特定の UI フレームワークに依存しない
 
+[最初の画面仕様を作って直す](docs/domain/quickstart.md) ／ [性能計測と互換性の検査](docs/domain/performance.md)
+
 ## 開発計画
 
 [Yabane の週別アサイン](examples/yabane/README.md) と [ドメイン整理](docs/domain/yabane.md) で、入力値・実効値・反映済みの値の違いを検討しています。
