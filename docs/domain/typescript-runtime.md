@@ -50,3 +50,47 @@ Yabane の CSV 取込1画面。Node v24.24.0 で各処理を1,000回準備後、
 ## 境界
 
 入力は M7 の観測値。出力は操作可否と選択された遷移先であり、M13 の値更新や外部要求、React 描画は含まない。共通イベントの対象を明示する必要がある場合や未対応の条件は M7 の判定不能を引き継ぐ。生成時に式を JavaScript として評価せず、画面データは JSON 文字列として埋め込む。権限による表示制御はサーバー側の認可を代替しない。
+
+## M29　値更新と外部要求
+
+[Issue #68](https://github.com/itwillrain/screen-spec/issues/68) で第3引数にイベントごとの M13 の TransitionRule を追加した。上の生成例で source を次のように置き換える。
+
+```ts
+const source = generateScreenModule(screen, { candidateTaskCount: "number" }, {
+  readFirst: {
+    kind: "input",
+    set: { candidateTaskCount: 0, candidate: null },
+    request: { name: "parseCsv", arguments: { csv: "string" } },
+  },
+  readSucceeded: { kind: "outcome", copy: { candidateTaskCount: "number" } },
+});
+```
+
+```ts
+import { createTransitions } from "./exchange.generated.js";
+const flow = createTransitions();
+const result = flow.readFirst({ state: "idle", fields: {} }, {
+  kind: "input", fields: { csv: "task,days\nUI,5" },
+});
+if (result.kind === "transition") {
+  // ホストが result.requests を処理した後、ここでは成功例を渡す
+  flow.readSucceeded(result.next, { kind: "outcome", fields: { candidateTaskCount: 1 } });
+}
+```
+
+生成時にイベントの存在と代入の重複・非有限数を検査する。規則が空なら従来の出力を維持する。操作名は生成型で制限し、メッセージの値は実行時に検査する。検証器と同じ prepareTransition を使い、[8手順の照合](../../packages/core/test/transition.test.ts) では拒否時に入力を進めない。規則は呼び出し側が与える。Rust 試作の要求 ID や取消は対象外。
+
+### バンドルと性能
+
+ルートで `pnpm --filter @screen-spec/core run build` 後に `node scripts/runtime-performance.mjs` を実行する。Node v24.24.0、M18 の CSV 画面と apply を300件増やした画面。各 apply に値更新と updatePlan 要求を指定した。Vite の ESM 出力を gzip で比較し、判定のみを import した場合のコードが規則なしと完全一致することを検査する。
+
+| 規模・利用機能 | 生成 µs | gzip B | 初期化 µs | 操作 µs | peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 小・規則なし | 11 | 3154 | 16.5 | 0.155 | 48.4 |
+| 小・規則あり判定のみ | 41 | 3154 | 13.6 | 0.154 | 48.5 |
+| 小・更新と要求 | 37 | 3736 | 12.3 | 0.813 | 48.0 |
+| 大・規則なし | 842 | 7462 | 2470 | 0.172 | 182.6 |
+| 大・規則あり判定のみ | 4180 | 7462 | 2189 | 0.155 | 181.6 |
+| 大・更新と要求 | 3124 | 10321 | 2688 | 0.988 | 257.5 |
+
+生成20回、初期化100回、操作10万回を各1組準備後、9組の1回あたり中央値。生成は解決後から TS 文字列まで。初期化は判定側で全イベント、更新側で規則のあるイベントだけを準備する。更新側の操作は引数検査・次状態・要求の作成を含み、通信と描画は含まない。未使用時も生成時の規則検査と出力コストは残る。RSS は各バンドルを実行した子プロセス全体の最大値。大規模の更新側は別の実行で187.6 MiB と変動が大きく、常駐メモリの増分は未確定。

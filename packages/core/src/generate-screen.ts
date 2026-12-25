@@ -1,5 +1,6 @@
 import type { EvaluationScreen } from "./evaluate.js";
 import type { ValueContract } from "./screen-value.js";
+import { prepareTransition, type TransitionRule } from "./transition.js";
 
 function union(keys: string[]) {
   return keys.map((key) => JSON.stringify(key)).join(" | ") || "never";
@@ -27,6 +28,7 @@ function project(screen: EvaluationScreen): EvaluationScreen {
 export function generateScreenModule(
   screen: EvaluationScreen,
   types: Readonly<Record<string, ValueContract["type"]>> = {},
+  rules: Readonly<Record<string, TransitionRule>> = {},
 ): string {
   const fields = screen.fields ?? {};
   for (const [key, type] of Object.entries(types)) {
@@ -37,6 +39,21 @@ export function generateScreenModule(
   const members = Object.keys(fields).map((key) => {
     const type = Object.hasOwn(types, key) ? types[key] : "unknown";
     return "    " + JSON.stringify(key) + "?: " + type + ";";
+  });
+  const entries = Object.entries(rules);
+  const methods = entries.map(([id, rule]) => {
+    if (!Object.hasOwn(screen.events ?? {}, id)) throw new TypeError("Unknown transition event: " + id);
+    prepareTransition(screen, id, rule);
+    const key = JSON.stringify(id);
+    return (
+      "    [" +
+      key +
+      "]: prepareTransition(screen, " +
+      key +
+      ", JSON.parse(" +
+      JSON.stringify(JSON.stringify(rule)) +
+      ")),"
+    );
   });
   const payload = JSON.stringify(JSON.stringify(project(screen)));
   return [
@@ -60,5 +77,17 @@ export function generateScreenModule(
     "  return createScreenRuntime(JSON.parse(" + payload + ") as EvaluationScreen);",
     "}",
     "",
+    ...(methods.length
+      ? [
+          'import { prepareTransition } from "@screen-spec/core/runtime";',
+          "export function createTransitions() {",
+          "  const screen = JSON.parse(" + payload + ") as EvaluationScreen;",
+          "  return {",
+          ...methods,
+          "  };",
+          "}",
+          "",
+        ]
+      : []),
   ].join("\n");
 }

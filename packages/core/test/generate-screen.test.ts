@@ -82,3 +82,11 @@ it("visibleWhen を操作可否とは独立に評価し、値の欠落は判定�
     value: true,
   });
 });
+
+it("生成時に未知のイベントとJSONで変質する代入を拒否する", () => {
+  assert.throws(() => generateScreenModule(screen, types, { bogus: { kind: "input" } }), /bogus/);
+  assert.throws(
+    () => generateScreenModule(screen, types, { apply: { kind: "input", set: { count: NaN } } }),
+    /Non-finite/,
+  );
+});
