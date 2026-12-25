@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Detect Markdown-only pull requests
+      - name: Detect Markdown-only and app dependency changes
         id: changes
         if: github.event_name == 'pull_request'
         run: |
@@ -27,6 +27,12 @@ jobs:
           if git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude,icase)*.md'; then
             git -c core.whitespace=-blank-at-eol diff --check HEAD^1 HEAD
             echo "markdown=true" >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet HEAD^1 HEAD -- pnpm-lock.yaml; then
+            for app in docs viewer; do
+              if ! git diff --quiet HEAD^1 HEAD -- "apps/$app/package.json"; then
+                echo "$app=true" >> "$GITHUB_OUTPUT"
+              fi
+            done
           fi
 
       - name: Setup pnpm
@@ -67,11 +73,13 @@ jobs:
           NODE
 
       - name: Build docs
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || steps.changes.outputs.docs == 'true'
         run: pnpm --filter @screen-spec/docs run build
 
       - name: Build viewer
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || steps.changes.outputs.viewer == 'true'
+        env:
+          VIEWER_BASE: ${{ github.event_name == 'pull_request' && '/screen-spec/viewer/' || '/' }}
         run: pnpm --filter @screen-spec/viewer run build
 
       - name: Install Playwright browser
