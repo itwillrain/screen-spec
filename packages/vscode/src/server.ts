@@ -1,3 +1,4 @@
+import { contractDefinition } from "./contract.js";
 import { DslService } from "./dsl.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -99,7 +100,17 @@ connection.onDefinition(async ({ textDocument: { uri }, position }) => {
     const version = doc.version;
     const model = await dsl.source(doc);
     if (doc.version !== version || documents.get(uri) !== doc) return null;
-    const span = model.definition(offsetAt(doc, position));
+    const offset = offsetAt(doc, position);
+    const call = model.callAt(offset);
+    if (call) {
+      const target = await contractDefinition(call, root, load);
+      if (!target || doc.version !== version || documents.get(uri) !== doc) return null;
+      return {
+        uri: target.doc.uri,
+        range: { start: positionAt(target.doc, target.start), end: positionAt(target.doc, target.end) },
+      };
+    }
+    const span = model.definition(offset);
     return span
       ? { uri, range: { start: positionAt(doc, span.start), end: positionAt(doc, span.end) } }
       : null;

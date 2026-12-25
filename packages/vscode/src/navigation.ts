@@ -1,7 +1,7 @@
 // Cursor-only index. The Rust model remains the authority for acceptance and diagnostics.
 type Token = { name: string; start: number; end: number };
 type Local = { symbol: Token; type?: string; from: number; until: number };
-type Value = Token & { type?: string; array?: boolean };
+type Value = Token & { type?: string; rule?: boolean };
 const identifier = (s?: string) => !!s && /^[a-zA-Z_]\w*$/.test(s);
 const expression = new Set([
   "when",
@@ -45,6 +45,7 @@ const memberStarts = new Set([
 ]);
 
 export class Navigation {
+  private parameters = new Map<string, string[]>();
   private tokens: Token[] = [];
   private pairs = new Map<number, number>();
   private states: Token[] = [];
@@ -109,7 +110,7 @@ export class Navigation {
       } else if (kind === "rules") {
         for (let j = brace + 1; j < end; j++)
           if (identifier(this.word(j)) && this.word(j + (this.word(j + 1).startsWith('"') ? 2 : 1)) === "=")
-            this.values.push(t[j]);
+            this.values.push({ ...t[j], type: "bool", rule: true });
       } else if (kind === "model" || kind === "data" || kind === "draft") {
         const fields: Value[] = [];
         for (let j = brace + 1; j < end;) {
@@ -117,7 +118,7 @@ export class Navigation {
             j++;
             continue;
           }
-          fields.push({ ...t[j], type: this.word(j + 1), array: this.word(j + 2) === "[" });
+          fields.push({ ...t[j], type: this.declaredType(j + 1) });
           this.decl.add(t[j].start);
           j += 2;
           if (this.word(j) === "[") j += 2;
@@ -150,13 +151,20 @@ export class Navigation {
         )
           j++;
         const until = this.word(j) === "{" ? this.end(j) : j;
+        const types: string[] = [];
+        this.parameters.set(this.word(i + 1), types);
         for (let k = params + 1; k < colon - 1; k++)
-          if (this.word(k + 1) === ":") this.local(k, this.word(k + 2), colon, until);
+          if (this.word(k + 1) === ":") {
+            const type = this.declaredType(k + 2);
+            types.push(type);
+            this.local(k, type, colon, until);
+          }
       }
       if (kind === "repeat" && this.word(i + 2) === "in") {
         let j = i + 3;
         while (j < t.length && this.word(j) !== "{" && this.word(j) !== "}") j++;
-        if (this.word(j) === "{") this.local(i + 1, this.lookup(i + 3)?.type, i + 4, this.end(j));
+        if (this.word(j) === "{")
+          this.local(i + 1, this.lookup(i + 3)?.type?.replace(/\[\]$/, ""), i + 4, this.end(j));
       }
       if (
         (kind === "all" || kind === "any") &&
@@ -164,7 +172,7 @@ export class Navigation {
         this.word(i + 1) === "(" &&
         this.word(i + 3) === "=>"
       ) {
-        this.local(i + 2, this.lookup(i - 2)?.type, i + 4, this.end(i + 1));
+        this.local(i + 2, this.typeAt(i - 2)?.replace(/\[\]$/, ""), i + 4, this.end(i + 1));
       }
     }
   }
@@ -182,18 +190,98 @@ export class Navigation {
     const name = this.word(i);
     return this.visible(i).find((v) => v.name === name) ?? this.values.find((v) => v.name === name);
   }
-  private members(i: number) {
+  private members(i: number): Value[] {
     let first = i;
     while (this.word(first - 1) === "." && first >= 2) first -= 2;
     const root = this.lookup(first);
     if (!root && i === first && this.actions.some((a) => a.name === this.word(i)))
-      return ["pending", "failed"].map((name) => ({ name, start: -1, end: -1 }));
-    if (root?.array)
-      return first === i ? ["empty", "all", "any"].map((name) => ({ name, start: -1, end: -1 })) : [];
+      return ["pending", "failed"].map((name) => ({ name, type: "bool", start: -1, end: -1 }));
+    if (root?.type?.endsWith("[]"))
+      return first === i
+        ? ["empty", "all", "any"].map((name) => ({ name, type: "bool", start: -1, end: -1 }))
+        : [];
     let type = root?.type;
     for (let j = first + 2; type && j <= i; j += 2)
-      type = this.models.get(type)?.find((v) => v.name === this.word(j))?.type;
-    return type ? (this.models.get(type) ?? []) : [];
+      type = this.models.get(type.replace(/\?$/, ""))?.find((v) => v.name === this.word(j))?.type;
+    return type ? (this.models.get(type.replace(/\?$/, "")) ?? []) : [];
+  }
+  callAt(offset: number) {
+    const i = this.tokens.findIndex((t) => t.start <= offset && offset <= t.end && identifier(t.name));
+    if (i < 0) return;
+    let first = i,
+      last = i;
+    while (this.word(first - 1) === "." && identifier(this.word(first - 2))) first -= 2;
+    while (this.word(last + 1) === "." && identifier(this.word(last + 2))) last += 2;
+    if (this.word(first - 1) === "call" && this.word(last + 1) === "(")
+      return this.tokens
+        .slice(first, last + 1)
+        .map((t) => t.name)
+        .join("");
+  }
+  private declaredType(i: number) {
+    const array = this.word(i + 1) === "[";
+    return this.word(i) + (array ? "[]" : "") + (this.word(i + (array ? 3 : 1)) === "?" ? "?" : "");
+  }
+  private typeAt(i: number) {
+    const word = this.word(i);
+    if (word.startsWith('"')) return "string";
+    if (/^\d+$/.test(word)) return "int";
+    if (["true", "false"].includes(word) || this.states.some((s) => s.name === word)) return "bool";
+    return this.word(i - 1) === "."
+      ? this.members(i - 2).find((m) => m.name === word)?.type
+      : this.lookup(i)?.type;
+  }
+  private equalityType(i: number) {
+    const type = this.typeAt(i)?.replace(/\?$/, "");
+    if (type && ["string", "int", "bool"].includes(type)) return type + "?";
+  }
+  private expected(i: number) {
+    // A comparison produces bool, but its operands have their own types.
+    const next = this.word(i + 1);
+    if (["<", "<=", ">", ">=", "in"].includes(next)) return "int";
+    if (next === "==" || next === "!=") {
+      let right = i + 2;
+      while (this.word(right + 1) === ".") right += 2;
+      return this.equalityType(right);
+    }
+    if (next === ".") return;
+    while (this.word(i - 1) === ".") i -= 2;
+    const prev = this.word(i - 1);
+    if (prev === "bind")
+      return new Map([
+        ["number", "int"],
+        ["text", "string"],
+        ["checkbox", "bool"],
+      ]).get(this.word(i - 4));
+    if (["when", "require", "!", "&&", "||", "=>"].includes(prev)) return "bool";
+    if (["<", "<=", ">", ">=", "range", ".."].includes(prev)) return "int";
+    if (prev === "in") return this.word(i - 3) === "repeat" ? "array" : "int";
+    if (prev === "==" || prev === "!=") return this.equalityType(i - 2);
+    if (prev === "=") {
+      if (this.word(i - 2).startsWith('"')) {
+        if (this.word(i - 4) === "money") return "money";
+        if (this.word(i - 4) === "label") return;
+        return "bool";
+      }
+      return this.typeAt(i - 2);
+    }
+    if (prev === "(" || prev === ",") {
+      let j = i - 1,
+        arg = 0;
+      let depth = 0;
+      for (; j >= 0; j--) {
+        const token = this.word(j);
+        if (token === "{" || token === "}") return;
+        if (token === ")") depth++;
+        if (token === "(") {
+          if (!depth) break;
+          depth--;
+        }
+        if (!depth && token === ",") arg++;
+      }
+      if (this.word(j) === "(" && ["->", "run"].includes(this.word(j - 2)))
+        return this.parameters.get(this.word(j - 1))?.[arg];
+    }
   }
   private context(offset: number) {
     if (this.comments.some((t) => t.start <= offset && offset <= t.end)) return;
@@ -219,7 +307,13 @@ export class Navigation {
       return { token, choices: action ? this.actions : this.states };
     }
     if (prev === "run") return { token, choices: this.actions };
-    if (prev === ".") return { token, choices: this.members(i - 2) };
+    if (prev === ".") {
+      let root = i - 2;
+      while (this.word(root - 1) === ".") root -= 2;
+      if (this.word(root - 1) === "call") return;
+      const write = this.word(root - 1) === "bind" || this.word(i + 1) === "=";
+      return { token, choices: this.members(i - 2), write, i };
+    }
     if (prev === "call" || nonNames.has(token?.name ?? "")) return;
     if (prev === "(" && this.word(i - 3) === "action") return;
     if (prev === "," && this.word(i + 1) === ":") return;
@@ -228,18 +322,27 @@ export class Navigation {
     const assignment = token && this.word(last + 1) === "=";
     if (!expression.has(prev) && !assignment) return;
     const locals = this.visible(i);
-    const choices: Token[] = [
+    const choices: Value[] = [
       ...locals,
-      ...this.values.filter((v) => !(assignment || prev === "bind") || v.type),
+      ...this.values.filter((v) => !(assignment || prev === "bind") || !v.rule),
     ];
     if (!assignment && prev !== "bind") choices.push(...this.states, ...this.actions);
-    return { token, choices };
+    return { token, choices, i };
   }
   suggestions(offset: number) {
-    const choices = this.context(offset)?.choices ?? [];
-    const unique = new Map(choices.map((x) => [x.name, x]));
+    const ctx = this.context(offset);
+    if (!ctx) return [];
+    const expected = ctx.i === undefined ? undefined : this.expected(ctx.i);
     const states = new Set(this.states),
       actions = new Set(this.actions);
+    const choices = ctx.choices.filter((v: Value) => {
+      if (ctx.write && v.name === "id") return false;
+      if (!expected) return true;
+      const type = states.has(v) ? "bool" : v.type;
+      if (expected === "array") return type?.endsWith("[]");
+      return type === expected || (expected.endsWith("?") && type === expected.slice(0, -1));
+    });
+    const unique = new Map(choices.map((x) => [x.name, x]));
     return Array.from(unique.values(), (symbol) => ({
       name: symbol.name,
       kind: actions.has(symbol) ? "action" : states.has(symbol) ? "state" : "value",
