@@ -12,12 +12,12 @@ module.exports = {
       name: "core-is-independent",
       severity: "error",
       from: { path: core },
-      to: { path: "^(apps/|packages/cli/)" },
+      to: { path: "^(apps/|packages/(cli|vscode)/)" },
     },
     {
       name: "core-public-api-only",
       severity: "error",
-      from: { path: [viewer, "^packages/cli/src/"] },
+      from: { path: [viewer, "^packages/(cli|vscode)/src/"] },
       to: {
         path: "^packages/core/(src/|dist/(?!index[.]js$|runtime[.]js$|node[.]js$|schema/screen[.]schema[.]json$))",
       },

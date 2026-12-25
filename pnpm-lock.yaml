@@ -111,6 +111,21 @@ importers:
         specifier: ^4.3.3
         version: 4.3.3
 
+  packages/vscode:
+    devDependencies:
+      '@screen-spec/core':
+        specifier: workspace:*
+        version: link:../core
+      '@types/vscode':
+        specifier: 1.95.0
+        version: 1.95.0
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
 packages:
 
   '@ai-sdk/gateway@4.0.180':
@@ -2313,6 +2328,9 @@ packages:
 
   '@types/urijs@1.19.26':
     resolution: {integrity: sha512-wkXrVzX5yoqLnndOwFsieJA7oKM8cNkOKJtf/3vVGSUFkWDKZvFHpIl9Pvqb/T9UsawBBFMTTD8xu7sK5MWuvg==}
+
+  '@types/vscode@1.95.0':
+    resolution: {integrity: sha512-0LBD8TEiNbet3NvWsmn59zLzOFu/txSlGxnv5yAFHCrhG9WvAnR3IvfHzMOs2aeWqgvNjq9pO99IUw8d3n+unw==}
 
   '@typescript/typescript-aix-ppc64@7.1.2':
     resolution: {integrity: sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg==}
@@ -7781,6 +7799,8 @@ snapshots:
   '@types/unist@3.0.3': {}
 
   '@types/urijs@1.19.26': {}
+
+  '@types/vscode@1.95.0': {}
 
   '@typescript/typescript-aix-ppc64@7.1.2':
     optional: true
