@@ -62,3 +62,22 @@ cargo build --release --locked --offline
 再現コマンドは `cargo test --locked --offline --test navigation`。例の更新時にも専用CIで検査する。
 
 計測は `cargo run --release --locked --offline --example measure_flow`。navigation_five_steps_ns は初期化、検索、編集開始、確認、保存要求、成功と各操作後の表示先取得を含む。1万組の準備後、1万組ずつ9回の1組あたりの中央値を表示する。I/Oや描画は含まない。
+
+## M24　実行前の検査
+
+このディレクトリで `cargo run --locked --offline --bin screen-check -- examples/users.screen` を実行する。対象は Rust 試作の array と screen。既存の TypeScript CLI は変更しない。
+
+- 終了値 0 は検査範囲内で問題なし。1 は未定義、型の矛盾、到達不能など。2 は外部結果への依存か探索上限。1 と 2 が混在する場合は 1 を優先する。引数やファイルのエラーは 64。
+- 診断はファイル名、1始まりの行番号、理由、対象を返す。例えば users.screen の29行目の failed は保存失敗の応答に依存するため unknown-event になる。array はコンパイル時の検査のみ。
+- screen は初期状態から dispatch で探索する。状態名、要求の有無、各項目の null・0・その他、外部結果への依存を区別する。現在の条件は count > 0 のみで、入力の 0 を正数に替えても通れる経路は減らないため代表値 1 を使う。等値、否定、値に依存する分岐を追加する際はこの前提を見直す。
+- 外部結果なしで通れる経路を優先し、どの経路でも通れない状態と操作を報告する。探索済み状態または待ち行列が上限に達して未検査の経路が残る場合は unknown-limit を返す。CLIの上限は各4096件。
+
+## M25　応答順の検証
+
+`cargo test --locked --offline flow::order` で [検証例](src/flow/order.rs) を実行する。Machine::check_order は入力と取消の順を保ち、発行済み要求の応答を任意の順に差し込む。同じ応答を複数指定すると重複配信になる。各要素の使用は1回まで。拒否された操作は実行可能な列から除外する。
+
+不変条件は「失効した応答は StaleRequest で拒否し、画面、処理中の要求、発行番号を変更しない」。テスト専用の誤ったID付け替えでは read(A) → refresh(B) → success(A) が最短の反例になる。Violation の添字列を元の入力配列に適用して再生できる。通常の実装では同じ4要素から成立する2通りの応答順を検証する。
+
+Report は試行数、完了した列数、最大試行深さを記録する。Verified は指定した有限集合での確認。試行予算や待ち行列4096件の上限による打ち切りは Cutoff、不正な入力値や完了列なしは Unknown。全入力、無限の再試行、実通信は検証範囲に含まない。
+
+measure_flow の static_users_ns はコンパイル済みユーザー例の到達性検査、response_order_ns は4要素の応答順検証。どちらも1万回ずつ9組の中央値。

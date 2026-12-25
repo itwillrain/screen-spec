@@ -44,6 +44,24 @@ fn main() {
         assert_eq!(session.snapshot().values["draft"], Null);
     });
     println!("navigation_five_steps_ns={navigation}");
+
+    let check = median_ns(|| {
+        assert!(!black_box(users.diagnostics(4096)).is_empty());
+    });
+    println!("static_users_ns={check}");
+
+    let schedule = [
+        Message::input("read", [("csv", Text("A".into()))]),
+        Message::input("refresh", [("csv", Text("B".into()))]),
+        Message::outcome("success", 1, [("candidate", Text("A".into())), ("count", Count(1))]),
+        Message::outcome("success", 2, [("candidate", Text("B".into())), ("count", Count(2))]),
+    ];
+    let order = median_ns(|| {
+        let report = black_box(machine.check_order(&schedule, 100));
+        assert_eq!(report.verdict, screen_model::flow::order::Verdict::Verified);
+        assert_eq!(report.complete, 2);
+    });
+    println!("response_order_ns={order}");
 }
 
 fn median_ns(mut run: impl FnMut()) -> u128 {
