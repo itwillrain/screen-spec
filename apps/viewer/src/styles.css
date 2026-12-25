@@ -706,6 +706,10 @@ ul.warnings {
   .binding-cols {
     grid-template-columns: 1fr;
   }
+  .event-card.event-flow {
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .binding,
   .event-card,
   .diagram,

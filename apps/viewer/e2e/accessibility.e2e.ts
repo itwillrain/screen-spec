@@ -27,3 +27,26 @@ for (const [width, height] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+test("320pxで操作の図だけを横スクロールし、API定義に移動できる", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/?screen=user-edit&tab=behavior");
+  await page
+    .getByRole("navigation", { name: "操作一覧" })
+    .getByRole("button", { name: /^submit / })
+    .press("Enter");
+  const submit = page.locator('[data-event-id="submit"]');
+  await submit.getByText("処理の流れを図で見る").tap();
+  const link = submit.locator(".api-node-link");
+  await expect(link).toBeVisible({ timeout: 10000 });
+  const diagram = submit.locator(".event-flow-diagram");
+  expect(
+    await diagram.evaluate((element) => {
+      element.scrollLeft = 100;
+      return element.scrollLeft;
+    }),
+  ).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await link.press("Enter");
+  await expect(page.locator('[data-api-binding="updateUser"]')).toBeFocused();
+});
