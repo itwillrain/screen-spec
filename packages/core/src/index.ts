@@ -107,4 +107,4 @@ export {
   type ReplayCase,
 } from "./generate-replay.js";
 
-export { verifyIr, type IrObservation, type IrPlan, type IrStep } from "./verify-ir.js";
+export { compareIr, verifyIr, type IrObservation, type IrPlan, type IrStep } from "./verify-ir.js";
