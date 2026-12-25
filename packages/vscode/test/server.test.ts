@@ -125,6 +125,28 @@ it.each(["vim-lsp", "standard"])(
           start: TextDocument.create(api, "yaml", 1, disk).positionAt(disk.indexOf("updateUserById")),
         },
       });
+      for (const [sample, token, code] of [
+        ["weekly", "editable inPeriod", "unknown-name"],
+        ["exchange", "copy count", "unknown-field"],
+      ]) {
+        const path = new URL("examples/yabane/" + sample + ".screen", root);
+        const valid = readFileSync(path, "utf8").replace(/\r?\n/g, "\r\n");
+        const broken = valid.replace(token, token.split(" ")[0] + " missingField");
+        const doc = TextDocument.create(path.href, "screen-spec", 1, broken);
+        await client.sendNotification(DidOpenTextDocumentNotification.type, {
+          textDocument: { uri: path.href, text: broken, languageId: doc.languageId, version: 1 },
+        });
+        const diagnostics = (version: number) =>
+          sent.find((p) => p.uri === path.href && p.version === version)?.diagnostics;
+        await expect
+          .poll(() => diagnostics(1))
+          .toMatchObject([{ code, range: { start: doc.positionAt(broken.indexOf("missingField")) } }]);
+        await client.sendNotification(DidChangeTextDocumentNotification.type, {
+          textDocument: { uri: path.href, version: 2 },
+          contentChanges: [{ text: valid }],
+        });
+        await expect.poll(() => diagnostics(2)).toEqual([]);
+      }
       if (name === "vim-lsp") return;
       async function open(path: string, transform = (s: string) => s) {
         const uri = new URL(path, root);
