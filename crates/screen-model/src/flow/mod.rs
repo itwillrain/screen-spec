@@ -1,0 +1,208 @@
+//! One synchronous transition per message. Requests are data; this crate performs no I/O.
+mod parse;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Scalar {
+    Null,
+    Text(Arc<str>),
+    Count(u32),
+    Bool(bool),
+}
+
+type Fields = BTreeMap<String, Scalar>;
+
+fn fields<const N: usize>(values: [(&str, Scalar); N]) -> Fields {
+    values.into_iter().map(|(k, v)| (k.into(), v)).collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Input,
+    Outcome,
+}
+
+pub struct Message {
+    kind: Kind,
+    name: String,
+    values: Fields,
+}
+
+impl Message {
+    pub fn input<const N: usize>(name: &str, values: [(&str, Scalar); N]) -> Self {
+        Self { kind: Kind::Input, name: name.into(), values: fields(values) }
+    }
+
+    pub fn outcome<const N: usize>(name: &str, values: [(&str, Scalar); N]) -> Self {
+        Self { kind: Kind::Outcome, name: name.into(), values: fields(values) }
+    }
+
+    fn read(&self, key: &str, ty: Type) -> Result<&Scalar, Rejection> {
+        self.values.get(key)
+            .filter(|v| ty.accepts(v))
+            .ok_or_else(|| Rejection::InvalidValue(key.into()))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    pub state: String,
+    pub values: Fields,
+}
+
+impl Snapshot {
+    pub fn new<const N: usize>(state: &str, values: [(&str, Scalar); N]) -> Self {
+        Self { state: state.into(), values: fields(values) }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Request {
+    pub name: String,
+    pub arguments: Fields,
+}
+
+impl Request {
+    pub fn new<const N: usize>(name: &str, arguments: [(&str, Scalar); N]) -> Self {
+        Self { name: name.into(), arguments: fields(arguments) }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Rejection {
+    UnknownEvent,
+    InvalidMessage,
+    Denied,
+    InvalidValue(String),
+}
+
+pub type ResultOfStep = Result<Option<Request>, Rejection>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Type {
+    Text,
+    Bool,
+    Count,
+}
+
+impl Type {
+    fn accepts(self, value: &Scalar) -> bool {
+        matches!((self, value),
+            (Self::Text, Scalar::Text(_)) |
+            (Self::Bool, Scalar::Bool(_)) |
+            (Self::Count, Scalar::Count(_)))
+    }
+}
+
+enum Write {
+    Literal(Scalar),
+    Copy(Type),
+}
+
+struct Effect {
+    name: String,
+    // None is a field from the updated snapshot, Some is a typed message argument.
+    arguments: BTreeMap<String, Option<Type>>,
+}
+
+struct Rule {
+    kind: Kind,
+    from: Vec<String>,
+    to: String,
+    positive: Option<String>,
+    writes: BTreeMap<String, Write>,
+    effect: Option<Effect>,
+}
+
+pub struct Machine {
+    initial: Snapshot,
+    rules: BTreeMap<String, Rule>,
+}
+
+pub struct Session<'a> {
+    machine: &'a Machine,
+    current: Snapshot,
+}
+
+impl Session<'_> {
+    pub fn snapshot(&self) -> &Snapshot {
+        &self.current
+    }
+
+    pub fn dispatch(&mut self, message: &Message) -> ResultOfStep {
+        let rule = self.machine.rules.get(&message.name).ok_or(Rejection::UnknownEvent)?;
+        if message.kind != rule.kind {
+            return Err(Rejection::InvalidMessage);
+        }
+        if !rule.from.contains(&self.current.state) {
+            return Err(Rejection::Denied);
+        }
+        if let Some(field) = &rule.positive {
+            if self.current.values[field] == Scalar::Count(0) {
+                return Err(Rejection::Denied);
+            }
+        }
+
+        // Build the entire result before committing. A bad request argument can still fail here.
+        let mut next = self.current.values.clone();
+        for (key, write) in &rule.writes {
+            let value = match write {
+                Write::Literal(v) => v,
+                Write::Copy(ty) => message.read(key, *ty)?,
+            };
+            next.insert(key.clone(), value.clone());
+        }
+        let mut request = None;
+        if let Some(effect) = &rule.effect {
+            let mut arguments = Fields::new();
+            for (key, source) in &effect.arguments {
+                let value = match source {
+                    Some(ty) => message.read(key, *ty)?,
+                    None => &next[key],
+                };
+                if value == &Scalar::Null {
+                    return Err(Rejection::InvalidValue(key.clone()));
+                }
+                arguments.insert(key.clone(), value.clone());
+            }
+            request = Some(Request { name: effect.name.clone(), arguments });
+        }
+        self.current = Snapshot { state: rule.to.clone(), values: next };
+        Ok(request)
+    }
+}
+
+/// Independent oracle for one step. The result is never passed into dispatch.
+pub struct Expected(pub Message, pub Snapshot, pub ResultOfStep);
+
+#[derive(Debug)]
+pub struct Counterexample {
+    pub step: usize,
+    pub event: String,
+    pub actual: Snapshot,
+    pub result: ResultOfStep,
+}
+
+impl Machine {
+    pub fn start(&self) -> Session<'_> {
+        Session { machine: self, current: self.initial.clone() }
+    }
+
+    pub fn verify(&self, trace: &[Expected]) -> Result<(), Box<Counterexample>> {
+        let mut session = self.start();
+        for (index, Expected(message, snapshot, expected)) in trace.iter().enumerate() {
+            let result = session.dispatch(message);
+            if session.snapshot() != snapshot || &result != expected {
+                return Err(Box::new(Counterexample {
+                    step: index + 1,
+                    event: message.name.clone(),
+                    actual: session.current,
+                    result,
+                }));
+            }
+        }
+        Ok(())
+    }
+}

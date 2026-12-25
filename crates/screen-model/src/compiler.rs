@@ -7,7 +7,7 @@ pub struct Diagnostic {
     pub detail: String,
 }
 
-fn error(code: &'static str, line: usize, detail: &str) -> Diagnostic {
+pub(crate) fn error(code: &'static str, line: usize, detail: &str) -> Diagnostic {
     Diagnostic { code, line, detail: detail.into() }
 }
 
@@ -58,7 +58,7 @@ pub struct Model {
     pub(crate) rules: Vec<(String, Expr)>,
 }
 
-fn identifier(s: &str) -> bool {
+pub(crate) fn identifier(s: &str) -> bool {
     s.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
         && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }

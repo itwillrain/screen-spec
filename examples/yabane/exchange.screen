@@ -1,0 +1,21 @@
+screen exchange idle reading preview failed applied
+field candidate text? null
+field count count 0
+field error text? null
+
+input read from idle preview failed -> reading
+  set candidate null
+  set count 0
+  set error null
+  request parseCsv csv:text
+
+outcome success from reading -> preview
+  copy candidate
+  copy count
+
+outcome failure from reading -> failed
+  copy error
+
+input apply from preview -> applied
+  when count > 0
+  request updatePlan candidate replace:bool

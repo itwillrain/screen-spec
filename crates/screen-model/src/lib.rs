@@ -1,5 +1,6 @@
 //! Experimental keyed records for Screen Spec. No filesystem or UI dependencies.
 mod compiler;
+pub mod flow;
 pub use compiler::{Diagnostic, Model};
 use compiler::{Expr, Type};
 use std::collections::BTreeMap;
