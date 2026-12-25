@@ -14,6 +14,18 @@ fn main() -> ExitCode {
             return ExitCode::from(64);
         }
     };
+    if args[1..] == ["--array-ir"] {
+        return match screen_model::compile_array_ir(&source) {
+            Ok(ir) => {
+                println!("{ir}");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{path}:{}: {} {}", err.line, err.code, err.detail);
+                ExitCode::FAILURE
+            }
+        };
+    }
     if args.len() > 1 {
         return query(&source, &args[1..]);
     }
@@ -121,6 +133,6 @@ fn query(source: &str, args: &[String]) -> ExitCode {
     })
 }
 fn usage() -> ExitCode {
-    eprintln!("usage: screen-check FILE [reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
+    eprintln!("usage: screen-check FILE [--array-ir | reach GOALS [BUDGET] | recover SOURCE GOALS [BUDGET]]");
     ExitCode::from(64)
 }

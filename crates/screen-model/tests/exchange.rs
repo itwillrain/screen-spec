@@ -206,3 +206,47 @@ fn only_a_valid_refresh_supersedes_the_pending_read() {
     assert_eq!(session.dispatch(&success(3, "C", 4)), Ok(None));
     assert_eq!(session.snapshot(), &snapshot("preview", text("C"), 4, Null));
 }
+
+#[test]
+fn apply_matches_shared_import_cases() {
+    let machine = Machine::compile(SOURCE).unwrap();
+    let cases = include_str!("exchange-apply.csv");
+    assert_eq!(cases.lines().count(), 9);
+    for row in cases.lines().skip(1) {
+        let mut columns = row.split(',');
+        let count = columns.next().unwrap();
+        let replace = columns.next().unwrap().parse::<bool>().unwrap();
+        let expected = columns.next().unwrap();
+        assert!(columns.next().is_none());
+        let mut session = machine.start();
+        session.dispatch(&read("file")).unwrap();
+        let outcome = match count {
+            "missing" => Message::outcome("success", 1, [("candidate", text("new"))]),
+            n => success(1, "new", n.parse().unwrap()),
+        };
+        let result = session.dispatch(&outcome);
+        if expected == "invalid" {
+            assert_eq!(result, Err(InvalidValue("count".into())), "{row}");
+            assert_eq!(session.snapshot(), &snapshot("reading", Null, 0, Null));
+            assert_eq!(session.dispatch(&apply(replace)), Err(Denied));
+            continue;
+        }
+        assert_eq!(result, Ok(None), "{row}");
+        assert_eq!(session.snapshot().state, "preview");
+        let request = session.dispatch(&apply(replace));
+        match expected {
+            "denied" => {
+                assert_eq!(request, Err(Denied));
+                assert_eq!(session.snapshot().state, "preview");
+            }
+            "append" | "replace" => {
+                let update = Request::new("updatePlan", [
+                    ("candidate", text("new")), ("replace", Bool(expected == "replace")),
+                ]);
+                assert_eq!(request, Ok(Some(update)), "{row}");
+                assert_eq!(session.snapshot().state, "applied");
+            }
+            _ => panic!("unknown case: {row}"),
+        }
+    }
+}

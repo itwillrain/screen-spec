@@ -1,0 +1,12 @@
+{
+  "format": "array-v1",
+  "array": "assignments",
+  "keys": ["member","week"],
+  "fields": [["inPeriod","boolean"],["override","draft"],["standard","percent"]],
+  "editable": "inPeriod",
+  "rules": [
+    ["chosen","fallback","override","standard"],
+    ["display","select","inPeriod","override","0"],
+    ["effective","select","inPeriod","chosen","0"]
+  ]
+}
