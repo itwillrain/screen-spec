@@ -99,3 +99,33 @@ fn external_contracts_are_required_and_checked() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn host_result_types_are_checked_once_before_serialization() {
+    use screen_model::screen::{compile_screen_ir, Contracts, Signature};
+    let md = include_str!("../../../docs/domain/action-grammar.md").replace("\r\n", "\n");
+    let room = md
+        .split("```screen\n")
+        .nth(2)
+        .unwrap()
+        .split("\n```")
+        .next()
+        .unwrap();
+    let table = Contracts::parse(include_str!("../examples/contracts.tsv")).unwrap();
+    let calls = std::cell::Cell::new(0);
+    let ir = compile_screen_ir(room, |api| {
+        calls.set(calls.get() + 1);
+        table.get(api)
+    })
+    .unwrap();
+    assert_eq!(calls.get(), 2);
+    assert!(ir.contains(r#""resultType":"bool""#));
+    let err = compile_screen_ir(room, |api| {
+        Some(Signature {
+            result: "invalid\"",
+            ..table.get(api)?
+        })
+    })
+    .unwrap_err();
+    assert_eq!(err.code, "type");
+}

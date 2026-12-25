@@ -39,7 +39,7 @@ struct Checker<'s> {
     actions: HashMap<&'s str, Vec<&'s str>>,
     calls: Facts<'s>,
     known: HashMap<&'s str, Facts<'s>>,
-    signatures: HashMap<usize, Signature<'s>>,
+    signatures: &'s HashMap<usize, Signature<'s>>,
 }
 impl<'s> Checker<'s> {
     fn bind(&self, env: &mut Scope<'s>, id: &Node<'s>, ty: &'s str) -> Result<()> {
@@ -215,6 +215,9 @@ impl<'s> Checker<'s> {
             }
             "call" => {
                 let sig = self.signatures[&n.start];
+                if !super::contracts::valid_type(sig.result) {
+                    return Err(("type", n.start));
+                }
                 self.args(n, sig.arguments, &env)?;
                 if let Some(scope) = n.get("policy").unwrap().get("scope") {
                     let path = scope.get("path").unwrap();
@@ -286,7 +289,10 @@ impl<'s> Checker<'s> {
         Ok(())
     }
 }
-pub(super) fn check<'s>(root: &Node<'s>, signatures: HashMap<usize, Signature<'s>>) -> Result<()> {
+pub(super) fn check<'s>(
+    root: &Node<'s>,
+    signatures: &'s HashMap<usize, Signature<'s>>,
+) -> Result<()> {
     let mut env = Scope::default();
     let mut checker = Checker {
         models: HashMap::new(),

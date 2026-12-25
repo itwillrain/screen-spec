@@ -247,21 +247,30 @@ pub fn analyze_typed<'s, 'a>(
     contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> std::result::Result<Screen<'s>, Finding> {
     checked(s, contract)
-        .map(|(screen, _)| screen)
+        .map(|checked| checked.screen)
         .map_err(|err| finding(s, err))
+}
+struct Checked<'s, 'a> {
+    screen: Screen<'s>,
+    root: Node<'s>,
+    signatures: HashMap<usize, Signature<'a>>,
 }
 fn checked<'s, 'a>(
     s: &'s str,
     contract: impl Fn(&str) -> Option<Signature<'a>>,
-) -> Result<(Screen<'s>, Node<'s>)> {
+) -> Result<Checked<'s, 'a>> {
     let mut signatures = HashMap::new();
     let (screen, root) = compile(s, |offset, path| {
         let sig = contract(path)?;
         signatures.insert(offset, sig);
         Some(sig.effect)
     })?;
-    check::check(&root, signatures)?;
-    Ok((screen, root))
+    check::check(&root, &signatures)?;
+    Ok(Checked {
+        screen,
+        root,
+        signatures,
+    })
 }
 fn finding(s: &str, (code, byte): Error) -> Finding {
     let prefix = &s[..byte];

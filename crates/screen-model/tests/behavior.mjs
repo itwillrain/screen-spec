@@ -221,3 +221,52 @@ test("A quote and consent cannot survive an out-of-band cart list edit", () => {
   assert.equal(rt.replaceRows("items", [{ ...items[0], quantity: 2 }]), false);
   assert.equal(rt.snapshot().data.items[0].quantity, 1);
 });
+
+test("Room: invalid replies cannot consume the write or trigger the next request", () => {
+  const rt = createIrRuntime(compile(room));
+  const [write] = rt.send("power");
+  const before = rt.snapshot();
+  for (const reply of [
+    { kind: "success", result: "true" },
+    { kind: "success" },
+    null,
+    { kind: "failure", code: 1 },
+    { kind: "unknown", result: true },
+  ]) {
+    assert.equal(rt.reply(write.id, reply), false);
+    assert.deepEqual(rt.snapshot(), before);
+  }
+  const [probe] = success(rt, write, false);
+  assert.equal(probe.api, "Lab.read");
+  assert.equal(success(rt, probe, { temperature: 22 }), false);
+  assert.equal(success(rt, probe, { temperature: 22, powered: "false" }), false);
+  assert.deepEqual(success(rt, probe, { temperature: 22, powered: false }), []);
+  assert.equal(rt.read("current"), false);
+});
+
+test("Cart: an opaque receipt still requires an object before completion", () => {
+  const rt = init();
+  ready(rt);
+  rt.send("CartBody.consent", { value: true });
+  rt.send("CartBody.next");
+  const [write] = rt.send("Review.submit");
+  for (const bad of [null, [], false, "ok", 0, { bad: () => false }])
+    assert.equal(success(rt, write, bad), false);
+  assert.deepEqual(success(rt, write, {}), []);
+  assert.equal(rt.snapshot().state, "completed");
+});
+
+test("Room: replies follow the IR type even if the action ignores the value", () => {
+  const ir = compile(room);
+  const call = ir.actions.find((a) => a.call?.api === "Lab.setPower").call;
+  call.resultType = "Reading[]?";
+  for (const valid of [null, [], [{ temperature: 0, powered: true }]]) {
+    const rt = createIrRuntime(ir);
+    const [write] = rt.send("power");
+    assert.equal(success(rt, write, [{ temperature: 0, powered: 1 }]), false);
+    assert.equal(success(rt, write, {}), false);
+    assert.equal(success(rt, write, valid)[0].api, "Lab.read");
+  }
+  delete call.resultType;
+  assert.throws(() => createIrRuntime(ir), /Recompile/);
+});

@@ -1,5 +1,5 @@
 //! Lower the validated tree once. The host supplies the external effect contracts.
-use super::{checked, finding, Finding, Node, Signature};
+use super::{checked, finding, Checked, Finding, HashMap, Node, Signature};
 
 // Only grammar-checked identifiers and constant tags pass through q.
 // Source string literals already carry quotes and JSON-compatible escapes.
@@ -101,7 +101,7 @@ fn outcome(n: &Node) -> String {
         ),
     ])
 }
-fn call(n: &Node) -> String {
+fn call(n: &Node, sig: &Signature) -> String {
     let policy = n.get("policy").unwrap();
     let branch = |kind| outcome(n.get(kind).unwrap().get("outcome").unwrap());
     obj([
@@ -116,6 +116,7 @@ fn call(n: &Node) -> String {
                 .join(".")),
         ),
         ("args", args(n)),
+        ("resultType", q(sig.result)),
         ("mode", q(policy.get("mode").unwrap().text)),
         (
             "key",
@@ -140,7 +141,7 @@ fn call(n: &Node) -> String {
         ),
     ])
 }
-fn action(n: &Node) -> String {
+fn action(n: &Node, signatures: &HashMap<usize, Signature>) -> String {
     let h = n.get("header").unwrap();
     obj([
         ("name", id(h)),
@@ -159,7 +160,12 @@ fn action(n: &Node) -> String {
             opt(n.get("guard").and_then(|g| g.get("expr")), value),
         ),
         ("start", outcome(n.get("body").unwrap_or(n))),
-        ("call", opt(n.get("body").and_then(|b| b.get("call")), call)),
+        (
+            "call",
+            n.get("body")
+                .and_then(|b| b.get("call"))
+                .map_or_else(|| "null".into(), |c| call(c, &signatures[&c.start])),
+        ),
     ])
 }
 fn view(n: &Node) -> String {
@@ -221,7 +227,11 @@ pub fn compile_screen_ir<'a>(
     source: &str,
     contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> Result<String, Finding> {
-    let (screen, root) = checked(source, contract).map_err(|e| finding(source, e))?;
+    let Checked {
+        screen,
+        root,
+        signatures,
+    } = checked(source, contract).map_err(|e| finding(source, e))?;
     for token in root.all("NUM") {
         if token
             .text
@@ -293,6 +303,12 @@ pub fn compile_screen_ir<'a>(
                 .map(|r| obj([("name", id(r)), ("expr", value(r.get("expr").unwrap()))]))),
         ),
         ("views", arr(root.all("view").into_iter().map(view))),
-        ("actions", arr(root.all("action").into_iter().map(action))),
+        (
+            "actions",
+            arr(root
+                .all("action")
+                .into_iter()
+                .map(|a| action(a, &signatures))),
+        ),
     ]))
 }
