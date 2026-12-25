@@ -42,3 +42,6 @@ export function createScreenRuntime(screen: EvaluationScreen): ScreenRuntime {
 }
 
 export { prepareTransition } from "./transition.js";
+
+/** @experimental Rustで生成した画面IRの操作検証用。 */
+export { createIrRuntime, type ScreenIr } from "./ir-runtime.js";
