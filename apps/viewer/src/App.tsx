@@ -5,7 +5,38 @@ import { analyzeProject } from "@screen-spec/core";
 import { loadAllScreens, fetchLoader, type ScreenView } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
 import { ScreenGraph } from "./ScreenGraph";
-import { ScreenEditor } from "./ScreenEditor";
+
+type Editor = typeof import("./ScreenEditor").ScreenEditor;
+
+function EditorPanel({ screen, onClose }: { screen: ScreenView; onClose: () => void }) {
+  const [Editor, setEditor] = useState<Editor | null>();
+  useEffect(() => {
+    let active = true;
+    import("./ScreenEditor").then(
+      ({ ScreenEditor }) => {
+        if (active) setEditor(() => ScreenEditor);
+      },
+      () => {
+        if (active) setEditor(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (Editor === null) {
+    return (
+      <div role="alert">
+        編集画面を読み込めませんでした。
+        <button type="button" onClick={onClose}>
+          Viewerへ戻る
+        </button>
+      </div>
+    );
+  }
+  if (!Editor) return <p role="status">編集画面を読み込み中…</p>;
+  return <Editor screen={screen} onClose={onClose} />;
+}
 
 type State =
   | { status: "loading" }
@@ -340,7 +371,7 @@ export function App() {
             <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
           ) : null}
           {current && editing ? (
-            <ScreenEditor screen={current} onClose={() => setEditMode(false)} />
+            <EditorPanel screen={current} onClose={() => setEditMode(false)} />
           ) : current ? (
             <ScreenDetail
               key={current.id}
