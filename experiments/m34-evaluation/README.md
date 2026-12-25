@@ -38,6 +38,47 @@ Node.js 24、Git、bash。リポジトリ直下で実行する。固定コミッ
 
 Node 24.24.0 で5回とも既存132件と計測用1件が成功。プロセス起動から終了まで中央値0.982秒、最大1.580秒。成功は計測が成立したことを表す。検出率は出力の Detected と False positives を読む。別の版で測るときは入力の差分を確認してから対象版とハッシュを一緒に更新する。
 
+## 続報　同じ6件をRust・不変条件検証・Runtimeで照合する
+
+**固定した6件中、5件で禁止操作の反例が出た。残る1件はRustが実行前に拒否した。** 基準版と文言変更3件は誤検出なし。先の0/6は M34.1 の意味解析単独の結果。今回は [#161 の固定版](https://github.com/itwillrain/screen-spec/tree/e94a1cc466428413ad824d8c340d24e40c9b81fb) と [既存の不変条件検証](https://github.com/itwillrain/screen-spec/blob/ad03a46ef19c5b371c14c0a30ffd1161bf60c42d/packages/core/src/invariant.ts) を [評価用スクリプト](verify.mjs) でつないだ。#159 の固定セットに限った実験結果であり、公開CLI単独での達成は未判定。
+
+|変更|独立した禁止条件|実際の反例または診断|
+|---|---|---|
+|R1 搬入確認漏れ|金額に同意しても搬入未確認なら確認不可|未確認のまま確認でき、見積Aで注文要求を発行|
+|R3 同意解除漏れ|数量変更後は再同意まで確認不可|3脚の見積Bで同意済み。価格変更後のP1にも波及|
+|P1 再計算漏れ|価格変更時は再計算し再同意まで確認不可|再計算要求が出ず旧見積Aのまま注文可能|
+|P2 確定失敗|不成立直後は再同意まで確認不可|同意が残り同じ見積Aで再送可能|
+|U1 成否不明|履歴確認を案内し再送不可|checking に入らず ready に戻り、確認を経て再送可能|
+|U2 重複要求|変更系の注文に latest を指定しない|Rustが Store.createOrder を変更系と判定し policy 81:18（0始まり）で拒否。実際の二重注文は観測していない|
+
+### 検証の境界
+
+- #162 で事前に固定した [cases.json](cases.json) の変更を毎回同じ基準版に一つだけ適用する。期待値はシナリオごとにテスト側で明記し、生成物から導出しない。基準版、文言変更3版、コンパイルできた違反5版の各6場面、計54観測を照合。R3の波及を別の違反として加算しない。
+- 通信は模擬。各場面を新しいRuntimeで再生する。数量が範囲内、見積あり、再計算・クーポン照会なしの地点に限定し、IRの操作元状態、金額同意、搬入条件の有無を既存の検証器に渡す。搬入条件には externalAvailability を使う。想定外のガード形状、判定不能、不完全な列挙は試験を失敗させる。
+- verifyOperationUnavailable は観測ごとに1入力を検査する。Runtimeの操作結果を渡さず、検査後に実際に操作して一致を確認。5件すべてで注文要求の発行まで追った。基準版では再同意後の再試行、確認から戻った時の保持、連打拒否後の完了も確認。状態空間全体の探索、実決済、サーバー側の一意性は対象外。
+- 次の優先事項は R1 と U1 を共通IRから直接検証できるようにすること。R3 と P1 は同じ再計算処理を通るが、再計算自体が呼ばれない欠落を見つけるため両方残す。
+
+### 再現手順
+
+依存導入済みの評価ブランチのルートで実行する。Rust 1.90、Node 24.24.0、tsx 4.23.1 で確認。固定版は一時ディレクトリに取り出す。既存の通常CIに別PRの取得は追加していない。
+
+```bash
+(
+  set -eu -o pipefail
+  rev=e94a1cc466428413ad824d8c340d24e40c9b81fb
+  git cat-file -e "$rev^{commit}" 2>/dev/null || git fetch origin "$rev"
+  src=$(mktemp -d)
+  trap 'rm -rf "$src"' EXIT
+  git archive "$rev" crates/screen-model docs/domain/action-grammar.md \
+    experiments/m34-1/handoff.json packages/core/src/ir-runtime.ts | tar -x -C "$src"
+  (cd "$src/crates/screen-model" && cargo build --locked --offline --example check_screen --target-dir target &&
+    node tests/behavior.mjs ./target/debug/examples/check_screen)
+  node --import tsx experiments/m34-evaluation/verify.mjs "$src"
+)
+```
+
+既存の実行例11件成功。追加の照合は5回とも同じ結果。ビルドと既存テストを除くプロセス実行時間の中央値0.272秒、最大0.491秒。人のレビュー時間には含めない。
+
 ## M34.8 変更の負担
 
 |実例|変更範囲|手作業・自動処理|CIジョブのログ区間|
