@@ -127,3 +127,7 @@ Editor を AI からも扱いやすくする。例えば、AI が Field や Even
 ## M31.6　到達可能性と復帰可能性
 
 [M25の要求・応答規則を使った有限探索](docs/domain/recovery.md)で失敗からの復帰経路を調べる。M32のViewerは検証結果の操作列と定義行を表示する。
+
+## M32　Viewerで操作の根拠を追う
+
+[入力変更、反例再生、CLI照合、180画面での測定](docs/domain/viewer-verification.md)を参照。

@@ -1,0 +1,170 @@
+.verify {
+  --edge: color-mix(in srgb, currentColor 18%, transparent);
+  --accent: #00674f;
+  --surface: #fff;
+  --wash: #edf8f4;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+html[data-theme="dark"] .verify {
+  --accent: #80e4c2;
+  --surface: #161f2b;
+  --wash: #183833;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] .verify {
+    --accent: #80e4c2;
+    --surface: #161f2b;
+    --wash: #183833;
+  }
+}
+.verify-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.verify-card {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  padding: clamp(0.9rem, 2vw, 1.4rem);
+  margin-bottom: 1rem;
+  border-radius: 0.7rem;
+  min-width: 0;
+}
+.verify h2 {
+  font-size: 1.1rem;
+  margin: 0 0 1rem;
+}
+.verify h3,
+.verify summary {
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+.verify summary {
+  cursor: pointer;
+}
+.verify p {
+  margin: 0.7rem 0;
+  line-height: 1.55;
+}
+.verify :is(select, button, textarea) {
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.8rem;
+  max-width: 100%;
+}
+.verify button {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.verify button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.verify button.verify-run {
+  background: #00674f;
+  color: white;
+  width: 100%;
+  min-height: 2.75rem;
+}
+.verify button:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.verify :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.verify-heading,
+.verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+.verify-heading label {
+  flex: 1;
+  min-width: min(15rem, 100%);
+}
+.verify label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+.verify input {
+  max-width: 100%;
+}
+.verify-heading {
+  align-items: end;
+}
+.verify textarea,
+.verify pre {
+  font:
+    0.88rem/1.65 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  width: 100%;
+  resize: vertical;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  padding: 0.8rem;
+  max-height: 28rem;
+  overflow: auto;
+}
+.verify :is(.verdict, .chosen) {
+  display: block;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 0.4rem;
+  padding: 0.7rem;
+}
+.verify .counterexample,
+.verify [role="alert"] {
+  background: #fff0db;
+  color: #874006;
+}
+.verify .inconclusive {
+  background: #eeefff;
+  color: #414692;
+}
+.verify dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  margin: 1rem 0;
+}
+.verify dl div + div {
+  border-left: 1px solid var(--edge);
+}
+.verify dd {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.verify details {
+  margin-top: 1rem;
+}
+.verify-ref,
+.verify li {
+  padding: 0.45rem 0;
+}
+.verify-ref button {
+  border: none;
+  padding: 0.35rem 0.2rem;
+}
+.verify ol {
+  padding-left: 1.5rem;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .verify-grid {
+    display: block;
+  }
+}

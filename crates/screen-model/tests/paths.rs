@@ -144,3 +144,13 @@ fn external_results_and_terminals_are_distinct() {
         "screen x idle done\nfield k text? null\ninput go from idle -> done\n request send k";
     check(invalid, &["reach", "done"], 2, &["\"invalid-transition\""]);
 }
+
+#[test]
+fn viewer_sample_is_the_recovery_report_from_the_cli() {
+    check(
+        CSV,
+        &["recover", "failed", "preview"],
+        0,
+        &[include_str!("../../../examples/yabane/exchange.recovery.json").trim()],
+    );
+}

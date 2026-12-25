@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type KeyboardEvent } from "react";
+import { type ComponentProps, Fragment, useEffect, useState, type KeyboardEvent } from "react";
 import { FieldReviewWorkspace } from "./FieldReviewWorkspace";
 import { EventFlowDiagram } from "./EventFlowDiagram";
 import { CodeHighlight } from "./CodeHighlight";
@@ -7,6 +7,29 @@ import { StateDiagram } from "./StateDiagram";
 import { ApiTab } from "./ApiTab";
 import { BranchCoveragePanel } from "./BranchCoveragePanel";
 import type { AccessControlView, EventOutcomeView, ExpectationView, ScreenView } from "./screen-view";
+
+type Panel = typeof import("./VerificationPanel").default;
+function VerificationPanel(props: ComponentProps<Panel>) {
+  const [panel, setPanel] = useState<Panel | null>();
+  useEffect(() => {
+    let active = true;
+    import("./VerificationPanel").then(
+      ({ default: Component }) => {
+        if (active) setPanel(() => Component);
+      },
+      () => {
+        if (active) setPanel(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (panel === null) return <p role="alert">検証画面を読み込めません。ページを再読み込みしてください。</p>;
+  if (!panel) return <p role="status">検証を準備中…</p>;
+  const View = panel;
+  return <View {...props} />;
+}
 
 interface Props {
   screen: ScreenView;
@@ -26,6 +49,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     { id: "api", label: "API 連携", show: screen.apiBindings.length > 0 || screen.screenData.length > 0 },
     { id: "transitions", label: "画面遷移", show: screen.transitions.length > 0 },
     { id: "tests", label: `テスト項目 (${screen.testItems.length})`, show: screen.testItems.length > 0 },
+    { id: "verify", label: "操作検証", show: screen.valid && screen.events.length > 0 },
     { id: "raw", label: "Raw YAML", show: true },
   ].filter((t) => t.show);
 
@@ -47,15 +71,27 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
   };
   const active = tabs.some((t) => t.id === tab) ? tab : "fields";
-  const openEvent = (eventId: string) => {
+  const showEvent = (eventId: string, destination: "states" | "verify") => {
     setSelectedEvent(eventId);
     setSelectedApi(undefined);
-    setTab("states");
+    setTab(destination);
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", "states");
+    url.searchParams.set("tab", destination);
     url.searchParams.set("event", eventId);
     url.searchParams.delete("api");
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
+  };
+  const openEvent = (id: string) => showEvent(id, "states");
+  const inspect = (id: string) => showEvent(id, "verify");
+  const openField = (id: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", "fields");
+    url.searchParams.set("field", id);
+    for (const key of ["event", "api", "component", "instance", "instanceField"])
+      url.searchParams.delete(key);
+    window.history.pushState(null, "", url);
+    setSelectedEvent(undefined);
+    setTab("fields");
   };
   const openApi = (apiKey: string) => {
     setSelectedApi(apiKey);
@@ -184,6 +220,7 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
         ) : null}
         {active === "states" && screen.stateMachine ? (
           <StatesTab
+            onVerify={inspect}
             screen={screen}
             selectedEvent={selectedEvent}
             onBackToFields={() => selectTab("fields")}
@@ -195,6 +232,15 @@ export function ScreenDetail({ screen, screenIds, onNavigate, onNavigateField, o
         ) : null}
         {active === "transitions" ? (
           <TransitionsTab screen={screen} screenIds={screenIds} onNavigate={onNavigate} />
+        ) : null}
+        {active === "verify" ? (
+          <VerificationPanel
+            screen={screen}
+            selected={selectedEvent}
+            onSelect={inspect}
+            onOpenEvent={openEvent}
+            onField={openField}
+          />
         ) : null}
         {active === "tests" ? <TestItemsTab screen={screen} onOpenEvent={openEvent} /> : null}
         {active === "raw" ? (
@@ -365,12 +411,14 @@ function eventApiKeys(event: ScreenView["events"][number]): string[] {
 }
 
 function StatesTab({
+  onVerify,
   screen,
   selectedEvent,
   onBackToFields,
   onOpenApi,
 }: {
   screen: ScreenView;
+  onVerify: (id: string) => void;
   selectedEvent?: string;
   onBackToFields: () => void;
   onOpenApi: (apiKey: string) => void;
@@ -403,6 +451,11 @@ function StatesTab({
                   <code>{event.key}</code>
                 </h3>
                 <div className="event-api-links">
+                  {screen.valid && (
+                    <button type="button" className="link" onClick={() => onVerify(event.key)}>
+                      この操作を検証
+                    </button>
+                  )}
                   {eventApiKeys(event).map((apiKey) => (
                     <button key={apiKey} type="button" className="link" onClick={() => onOpenApi(apiKey)}>
                       API <code>{apiKey}</code> ↗

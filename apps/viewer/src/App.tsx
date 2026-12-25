@@ -75,6 +75,8 @@ export function App() {
     url.searchParams.delete("field");
     url.searchParams.delete("component");
     url.searchParams.delete("design");
+    url.searchParams.delete("event");
+    url.searchParams.delete("api");
     window.history.replaceState(null, "", url);
     setNavOpen(false);
     requestAnimationFrame(() => mainRef.current?.focus());
@@ -143,7 +145,9 @@ export function App() {
   const navGroups = [
     ...navScreens.reduce((groups, screen) => {
       const group = screen.group?.trim() || "その他";
-      groups.set(group, [...(groups.get(group) ?? []), screen]);
+      const items = groups.get(group);
+      if (items) items.push(screen);
+      else groups.set(group, [screen]);
       return groups;
     }, new Map<string, ScreenView[]>()),
   ];
