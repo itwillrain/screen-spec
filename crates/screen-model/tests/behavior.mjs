@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -197,7 +197,20 @@ test("IR follows changes to range, guard and target rather than screen names", (
   assert.throws(() => createIrRuntime({ ...compile(room), version: 99 }), /Unsupported/);
 });
 test("Null guards never turn into absent guards; unknown values are short-circuited", () => {
-  const subject = (expr) => init(cart.replace("require canBuy", "require " + expr));
+  const subject = (expr) => {
+    const bad = spawnSync(process.argv[2], ["--ir"], {
+      input: cart.replace("require canBuy", "require " + expr),
+      encoding: "utf8",
+    });
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, expr === "null" ? /type/ : /unbound/);
+    assert.equal(bad.stdout, "");
+    // Check the defensive runtime boundary separately with deliberately malformed IR.
+    const ir = compile(cart);
+    ir.actions.find((a) => a.name === "checkout").guard =
+      expr === "null" ? ["null"] : ["or", [expr.startsWith("true"), ["get", ["missing"]]]];
+    return createIrRuntime(ir, { items });
+  };
   assert.equal(subject("null").send("CartBody.next"), false);
   assert.equal(subject("false || missing").send("CartBody.next"), false);
   assert.deepEqual(subject("true || missing").send("CartBody.next"), []);

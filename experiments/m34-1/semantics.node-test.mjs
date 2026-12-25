@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { editor } from "./editor.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -454,6 +455,13 @@ for (const [source, from, to, code] of mutations)
   test(from + " / " + to, () => {
     const changed = source.replace(from, to);
     assert.notEqual(changed, source);
+    if (process.env.SCREEN_SPEC_RUST_CHECK) {
+      const actual = execFileSync(process.env.SCREEN_SPEC_RUST_CHECK, {
+        input: changed,
+        encoding: "utf8",
+      }).split(" ")[0];
+      assert.equal(actual, code ?? "accept");
+    }
     if (code)
       assert.throws(
         () => check(changed),

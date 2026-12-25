@@ -1,5 +1,7 @@
 //! Structural analysis and lowering for the screen handoff.
+mod check;
 mod ir;
+pub use check::Signature;
 pub use ir::compile_screen_ir;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -220,7 +222,7 @@ impl<'s> Parser<'s> {
     }
 }
 pub fn analyze(s: &str) -> std::result::Result<Screen<'_>, Finding> {
-    analyze_with_contract(s, |_| None)
+    analyze_typed(s, |_| None)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,9 +236,30 @@ pub fn analyze_with_contract(
     s: &str,
     contract: impl Fn(&str) -> Option<Effect>,
 ) -> std::result::Result<Screen<'_>, Finding> {
-    compile(s, contract)
+    compile(s, |_, name| contract(name))
         .map(|(screen, _)| screen)
         .map_err(|err| finding(s, err))
+}
+pub fn analyze_typed(
+    s: &str,
+    contract: impl Fn(&str) -> Option<Signature>,
+) -> std::result::Result<Screen<'_>, Finding> {
+    checked(s, contract)
+        .map(|(screen, _)| screen)
+        .map_err(|err| finding(s, err))
+}
+fn checked(
+    s: &str,
+    contract: impl Fn(&str) -> Option<Signature>,
+) -> Result<(Screen<'_>, Node<'_>)> {
+    let mut signatures = HashMap::new();
+    let (screen, root) = compile(s, |offset, path| {
+        let sig = contract(path)?;
+        signatures.insert(offset, sig);
+        Some(sig.effect)
+    })?;
+    check::check(&root, signatures)?;
+    Ok((screen, root))
 }
 fn finding(s: &str, (code, byte): Error) -> Finding {
     let prefix = &s[..byte];
@@ -247,7 +270,10 @@ fn finding(s: &str, (code, byte): Error) -> Finding {
         character: prefix.rsplit('\n').next().unwrap().encode_utf16().count(),
     }
 }
-fn compile(s: &str, contract: impl Fn(&str) -> Option<Effect>) -> Result<(Screen<'_>, Node<'_>)> {
+fn compile(
+    s: &str,
+    mut contract: impl FnMut(usize, &str) -> Option<Effect>,
+) -> Result<(Screen<'_>, Node<'_>)> {
     let tokens = lex(s)?;
     let mut parser = Parser {
         source: s,
@@ -266,7 +292,7 @@ fn compile(s: &str, contract: impl Fn(&str) -> Option<Effect>) -> Result<(Screen
                     .map(|id| id.text)
                     .collect::<Vec<_>>()
                     .join(".");
-                let effect = contract(&name).ok_or(("api", api.start))?;
+                let effect = contract(call.start, &name).ok_or(("api", api.start))?;
                 let mode = call.get("policy").unwrap().get("mode").unwrap();
                 if effect == Effect::Change && mode.text != "reject" {
                     return Err(("policy", mode.start));

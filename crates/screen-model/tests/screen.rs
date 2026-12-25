@@ -89,3 +89,20 @@ fn external_effect_requires_a_known_contract_and_safe_outcomes() {
         assert_eq!(inspect(&cart.replace(from, to)).unwrap_err().code, code);
     }
 }
+
+#[test]
+fn named_rules_and_synchronous_starts_must_terminate() {
+    for body in [
+        "rules { a = b b = a }",
+        "action a: ready { run b } action b: ready { run a }",
+    ] {
+        assert_eq!(
+            analyze(&format!(
+                "screen X \"x\" {{ state {{ initial ready }} {body} }}"
+            ))
+            .unwrap_err()
+            .code,
+            "cycle"
+        );
+    }
+}
