@@ -17,7 +17,7 @@ screen:
       label: 共有
       type: button
       eventId: share
-      enabledWhen: 'fields.approval != "pending"'
+      enabledWhen: 'fields.approval == "approved"'
   states:
     review: { initial: true }
     confirmInternal: {}
