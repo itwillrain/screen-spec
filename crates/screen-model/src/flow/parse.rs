@@ -1,3 +1,4 @@
+use super::{navigation, Route, Surface};
 use super::{Effect, Fields, Kind, Machine, Policy, Rule, Scalar, Snapshot, Type, Write};
 use crate::compiler::{error, identifier, Diagnostic};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,6 +103,7 @@ impl Machine {
         let mut values = Fields::new();
         let mut schema = Schema::new();
         let mut rules = BTreeMap::new();
+        let mut routes = BTreeMap::new();
         let mut tracked = None;
         let mut current: Option<&str> = None;
         for (i, text) in lines {
@@ -118,12 +120,20 @@ impl Machine {
                     }
                     values.insert((*key).into(), initial);
                 }
+                [kind @ ("page" | "modal"), state, params @ ..] if current.is_none() => {
+                    if !declared.contains(*state) {
+                        return Err(error("unknown-state", line, state));
+                    }
+                    let surface = if *kind == "page" { Surface::Page } else { Surface::Modal };
+                    let route = Route::declare(surface, params, &values, *state == states[0], line)?;
+                    if routes.insert((*state).into(), route).is_some() {
+                        return Err(error("duplicate-destination", line, state));
+                    }
+                }
                 [tag @ ("input" | "outcome" | "cancel"), id, "from", sources @ .., "->", to]
                     if identifier(id) && !sources.is_empty() =>
                 {
-                    if !declared.contains(*to) {
-                        return Err(error("unknown-state", line, to));
-                    }
+                    let destination = navigation::target(to, &routes, &declared, line)?;
                     let mut seen = BTreeSet::new();
                     for &state in sources {
                         if !declared.contains(state) {
@@ -140,7 +150,7 @@ impl Machine {
                             _ => Kind::Outcome,
                         },
                         from: sources.iter().map(|s| (*s).into()).collect(),
-                        to: (*to).into(),
+                        to: destination.into(),
                         positive: None,
                         writes: BTreeMap::new(),
                         effect: None,
@@ -162,7 +172,15 @@ impl Machine {
                 }
             }
         }
+        if !routes.is_empty() {
+            for &state in states {
+                if !routes.contains_key(state) {
+                    return Err(error("unknown-destination", index + 1, state));
+                }
+            }
+        }
         Ok(Self {
+            routes,
             initial: Snapshot { state: states[0].into(), values },
             rules,
         })

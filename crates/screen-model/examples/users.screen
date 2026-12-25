@@ -1,0 +1,32 @@
+screen users list edit confirm
+field filter text ""
+field userId text? null
+field draft text? null
+
+page list filter
+page edit userId
+modal confirm userId draft
+
+input search from list -> list(filter)
+  copy filter
+
+input open from list -> edit(userId)
+  copy userId
+  copy draft
+
+input change from edit -> edit(userId)
+  copy draft
+
+input review from edit -> confirm(userId,draft)
+input dismiss from confirm -> edit(userId)
+input abandon from edit -> list(filter)
+  set userId null
+  set draft null
+
+input save from confirm -> confirm(userId,draft)
+  start saveUser reject userId draft
+
+outcome failed from confirm -> edit(userId)
+outcome saved from confirm -> list(filter)
+  set userId null
+  set draft null

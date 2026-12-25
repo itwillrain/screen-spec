@@ -1,5 +1,8 @@
 //! One synchronous transition per message. Requests are data; this crate performs no I/O.
 mod parse;
+mod navigation;
+pub use navigation::{Destination, Surface};
+use navigation::Route;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -135,6 +138,7 @@ struct Rule {
 
 pub struct Machine {
     initial: Snapshot,
+    routes: BTreeMap<String, Route>,
     rules: BTreeMap<String, Rule>,
 }
 
@@ -180,6 +184,9 @@ impl Session<'_> {
                 Write::Copy(ty) => message.read(key, *ty)?,
             };
             next.insert(key.clone(), value.clone());
+        }
+        if let Some(key) = self.machine.routes.get(&rule.to).and_then(|route| route.missing_value(&next)) {
+            return Err(Rejection::InvalidValue(key.clone()));
         }
         let mut request = None;
         if let Some(effect) = &rule.effect {
