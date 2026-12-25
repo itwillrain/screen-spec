@@ -31,3 +31,4 @@ jobs:
       - run: cargo clippy --locked --offline --all-targets -- -D warnings
       - run: cargo build --release --locked --offline
       - run: cargo run --release --offline --locked --example measure
+      - run: cargo run --release --offline --locked --example measure_flow

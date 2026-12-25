@@ -132,3 +132,30 @@ fn malformed_rules_are_rejected_at_the_source_line() {
         assert!(err.line > 0);
     }
 }
+
+#[test]
+fn request_projects_post_transition_fields_and_only_declared_arguments() {
+    let source = "screen test a b
+field count count 0
+input save from a -> b
+  request notify count
+  set count 2";
+    let machine = Machine::compile(source).unwrap();
+    let mut runtime = machine.start();
+    let input = Message::input("save", [("private", text("ignore")), ("count", Count(9))]);
+    assert_eq!(runtime.dispatch(&input), Ok(Some(Request::new("notify", [("count", Count(2))]))));
+    assert_eq!(runtime.snapshot().values["count"], Count(2));
+}
+
+#[test]
+fn complete_trace_includes_success_and_rejected_duplicate_application() {
+    let mut steps = trace();
+    let applied = snapshot("applied", text("new"), 1, Null);
+    let request = Request::new("updatePlan", [("candidate", text("new")), ("replace", Bool(true))]);
+    steps.extend([
+        Expected(success("new", 1), snapshot("preview", text("new"), 1, Null), Ok(None)),
+        Expected(apply(true), applied.clone(), Ok(Some(request))),
+        Expected(apply(false), applied, Err(Denied)),
+    ]);
+    Machine::compile(SOURCE).unwrap().verify(&steps).unwrap();
+}
