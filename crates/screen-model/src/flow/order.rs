@@ -131,6 +131,7 @@ mod tests {
         assert_eq!(report.verdict, Verdict::Violation(vec![0, 1, 2]));
         let mut replay = machine.start();
         let Verdict::Violation(trace) = report.verdict else { unreachable!() };
+        assert_eq!(format!("{trace:?}"), include_str!("../../tests/stale.trace.json").trim());
         for index in trace {
             broken(&mut replay, &actions[index]).unwrap();
         }

@@ -99,3 +99,10 @@ export {
   type SpecificationImpact,
   type SpecificationRevision,
 } from "./impact.js";
+
+export {
+  branchCandidates,
+  counterexampleCandidate,
+  generateReplayTests,
+  type ReplayCase,
+} from "./generate-replay.js";
