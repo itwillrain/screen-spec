@@ -2,6 +2,8 @@
 
 [最初の仕様を作成・診断・修正する](quickstart.md) ／ [Issue #35](https://github.com/itwillrain/screen-spec/issues/35)
 
+[180・300画面の初回検査、再診断、生成、Viewer、共通項目の影響確認](project-scale.md)もリリース候補で実施する。
+
 ## 固定例と測定範囲
 
 [入力を作る処理](../../scripts/workload.mjs)は [Yabane CSV 取込](../../examples/yabane/exchange.screen.yaml) を読み、小規模ではそのまま、大規模では反映ボタンとイベントの組を300組追加して YAML に出力する。状態と分岐の深さは同じで、画面の横幅だけを増やす。追加と入替は同じ入力を使い、末尾のイベントを評価する。

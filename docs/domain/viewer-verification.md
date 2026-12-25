@@ -15,7 +15,7 @@
 
 ## 測定条件
 
-本番ビルドをローカルで開き、Chromium 143で [Playwrightの合成例](../../apps/viewer/e2e/verification-scale.e2e.ts) を3回実行した。CSV画面のID・画面名を変えた180文書をネットワークのモックで返し、各文書の取得が1回であることも確認する。1回の一覧構築内でのみ取得中のPromiseを共有する。
+本番ビルドをローカルで開き、Chromium 143で [Playwrightの合成例](https://github.com/itwillrain/screen-spec/blob/bff901ce2305a5febc35ea6755a02f43b104498f/apps/viewer/e2e/verification-scale.e2e.ts) を3回実行した。CSV画面のID・画面名を変えた180文書をネットワークのモックで返し、各文書の取得が1回であることも確認する。1回の一覧構築内でのみ取得中のPromiseを共有する。
 
 | 区間 | 中央値 |
 | --- | ---: |
@@ -25,3 +25,5 @@
 | 検証実行から判定表示 | 21.9 ms |
 
 Playwrightの操作と待機を含み、実際のネットワークや多様な画面構成での性能は未測定。検証タブの追加チャンクはgzipでJS 3.90 kB、CSS 1.04 kB。タブを開いたときに取得する。
+
+[M33.6の180・300画面計測](project-scale.md)では、同じ操作手順で1画面あたりの項目とイベントを増やし、共通項目も読み込む。
