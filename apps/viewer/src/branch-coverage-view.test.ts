@@ -14,9 +14,28 @@ const fixtures = url("../../../examples/fixtures/users/edit.fixtures.yaml");
 const extra = url("../../../packages/cli/test/fixtures/viewer-role.fixtures.yaml");
 const cli = fileURLToPath(url("../../../packages/cli/dist/index.js"));
 
-it.each([{ paths: [fixtures] }, { paths: [fixtures, extra] }])(
-  "CLIとViewerの同じ入力に対する全結果が一致する",
-  async ({ paths }) => {
+// CLIとViewerは同じCoreを使うため、両者の一致に加えて分岐の期待値も独立に検証する。
+it.each([
+  {
+    paths: [fixtures],
+    expected: {
+      coveredBranches: 1,
+      selectableBranches: 2,
+      ratio: 0.5,
+      domainComplete: true,
+      branches: [
+        { id: "editable", covered: true },
+        { id: "readOnly", covered: false, missingExample: { fields: { role: "viewer" } } },
+      ],
+    },
+  },
+  {
+    paths: [fixtures, extra],
+    expected: { coveredBranches: 2, selectableBranches: 2, ratio: 1 },
+  },
+])(
+  "user-editの分岐網羅は $expected.coveredBranches/2 でCLIとViewerの全結果が一致する",
+  async ({ paths, expected }) => {
     const view = await buildScreenView(
       screen.href,
       nodeFileLoader,
@@ -40,7 +59,9 @@ it.each([{ paths: [fixtures] }, { paths: [fixtures, extra] }])(
       { encoding: "utf8" },
     );
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(JSON.stringify(report))).toEqual(JSON.parse(result.stdout));
-    expect(report.ratio).toBe(paths.length === 1 ? 0.5 : 1);
+    const cliReport = JSON.parse(result.stdout);
+    expect(cliReport).toMatchObject(expected);
+    expect(JSON.parse(JSON.stringify(report))).toEqual(cliReport);
+    expect(report.ratio).toBe(expected.ratio);
   },
 );
