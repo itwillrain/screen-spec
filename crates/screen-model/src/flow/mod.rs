@@ -22,9 +22,11 @@ fn fields<const N: usize>(values: [(&str, Scalar); N]) -> Fields {
 enum Kind {
     Input,
     Outcome,
+    Cancel,
 }
 
 pub struct Message {
+    id: Option<u64>,
     kind: Kind,
     name: String,
     values: Fields,
@@ -32,11 +34,15 @@ pub struct Message {
 
 impl Message {
     pub fn input<const N: usize>(name: &str, values: [(&str, Scalar); N]) -> Self {
-        Self { kind: Kind::Input, name: name.into(), values: fields(values) }
+        Self { id: None, kind: Kind::Input, name: name.into(), values: fields(values) }
     }
 
-    pub fn outcome<const N: usize>(name: &str, values: [(&str, Scalar); N]) -> Self {
-        Self { kind: Kind::Outcome, name: name.into(), values: fields(values) }
+    pub fn outcome<const N: usize>(name: &str, id: u64, values: [(&str, Scalar); N]) -> Self {
+        Self { id: Some(id), kind: Kind::Outcome, name: name.into(), values: fields(values) }
+    }
+
+    pub fn cancel(name: &str, id: u64) -> Self {
+        Self { id: Some(id), kind: Kind::Cancel, name: name.into(), values: Fields::new() }
     }
 
     fn read(&self, key: &str, ty: Type) -> Result<&Scalar, Rejection> {
@@ -60,18 +66,21 @@ impl Snapshot {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Request {
+    pub id: Option<u64>,
     pub name: String,
     pub arguments: Fields,
 }
 
 impl Request {
     pub fn new<const N: usize>(name: &str, arguments: [(&str, Scalar); N]) -> Self {
-        Self { name: name.into(), arguments: fields(arguments) }
+        Self { id: None, name: name.into(), arguments: fields(arguments) }
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Rejection {
+    StaleRequest,
+    ExhaustedIds,
     UnknownEvent,
     InvalidMessage,
     Denied,
@@ -101,7 +110,15 @@ enum Write {
     Copy(Type),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    Notify,
+    Reject,
+    Latest,
+}
+
 struct Effect {
+    policy: Policy,
     name: String,
     // None is a field from the updated snapshot, Some is a typed message argument.
     arguments: BTreeMap<String, Option<Type>>,
@@ -124,6 +141,8 @@ pub struct Machine {
 pub struct Session<'a> {
     machine: &'a Machine,
     current: Snapshot,
+    issued: u64,
+    pending: Option<u64>,
 }
 
 impl Session<'_> {
@@ -135,6 +154,14 @@ impl Session<'_> {
         let rule = self.machine.rules.get(&message.name).ok_or(Rejection::UnknownEvent)?;
         if message.kind != rule.kind {
             return Err(Rejection::InvalidMessage);
+        }
+        if message.kind != Kind::Input && message.id != self.pending {
+            return Err(Rejection::StaleRequest);
+        }
+        if message.kind == Kind::Input && self.pending.is_some()
+            && !matches!(&rule.effect, Some(effect) if effect.policy == Policy::Latest)
+        {
+            return Err(Rejection::Denied);
         }
         if !rule.from.contains(&self.current.state) {
             return Err(Rejection::Denied);
@@ -167,7 +194,18 @@ impl Session<'_> {
                 }
                 arguments.insert(key.clone(), value.clone());
             }
-            request = Some(Request { name: effect.name.clone(), arguments });
+            let id = match effect.policy {
+                Policy::Notify => None,
+                Policy::Reject | Policy::Latest => {
+                    Some(self.issued.checked_add(1).ok_or(Rejection::ExhaustedIds)?)
+                }
+            };
+            request = Some(Request { id, name: effect.name.clone(), arguments });
+        }
+        // Only a fully validated transition may settle or supersede the pending attempt.
+        self.pending = request.as_ref().and_then(|r| r.id);
+        if let Some(id) = self.pending {
+            self.issued = id;
         }
         self.current = Snapshot { state: rule.to.clone(), values: next };
         Ok(request)
@@ -187,7 +225,7 @@ pub struct Counterexample {
 
 impl Machine {
     pub fn start(&self) -> Session<'_> {
-        Session { machine: self, current: self.initial.clone() }
+        Session { machine: self, current: self.initial.clone(), issued: 0, pending: None }
     }
 
     pub fn verify(&self, trace: &[Expected]) -> Result<(), Box<Counterexample>> {

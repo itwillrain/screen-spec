@@ -8,9 +8,9 @@ fn main() {
     let machine = Machine::compile(SOURCE).unwrap();
     let sequence = [
         Message::input("read", [("csv", Text("first".into()))]),
-        Message::outcome("success", [("candidate", Text("old".into())), ("count", Count(1))]),
+        Message::outcome("success", 1, [("candidate", Text("old".into())), ("count", Count(1))]),
         Message::input("read", [("csv", Text("next".into()))]),
-        Message::outcome("failure", [("error", Text("invalid".into()))]),
+        Message::outcome("failure", 2, [("error", Text("invalid".into()))]),
     ];
     let mut samples = Vec::new();
     for batch in 0..10 {
