@@ -2,7 +2,7 @@
   "$schema": "./node_modules/knip/schema.json",
   "workspaces": {
     ".": {
-      "entry": [".codex/hooks/lint-*.mjs", "scripts/performance.mjs"],
+      "entry": [".codex/hooks/lint-*.mjs", "scripts/performance.mjs", "scripts/runtime-performance.mjs"],
       "project": ["scripts/**/*.mjs", ".codex/hooks/**/*.mjs", "*.ts"]
     },
     "apps/docs": { "entry": ["blume.config.ts"] },

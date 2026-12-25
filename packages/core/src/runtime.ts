@@ -40,3 +40,5 @@ export function createScreenRuntime(screen: EvaluationScreen): ScreenRuntime {
     evaluate: (id: string, input: EvaluationInput) => operations.get(id)?.evaluate(input) ?? unknown,
   };
 }
+
+export { prepareTransition } from "./transition.js";

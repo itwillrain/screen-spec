@@ -191,3 +191,44 @@ it("既知の観測点に戻る遷移も検査する", () => {
     ["readFirst", "readSucceeded", "readAgain"],
   );
 });
+
+it("生成した操作列と検証器で再読込・拒否・引数・全項目が一致する", async () => {
+  const { generateScreenModule } = await import("../src/generate-screen.js");
+  const { readFileSync } = await import("node:fs");
+  const { createTransitions } = await import("./fixtures/flow.generated.js");
+  const rules = {
+    readFirst: start,
+    readAgain: start,
+    readSucceeded: { kind: "outcome", copy: { candidate: "string", candidateTaskCount: "number" } },
+    apply: { kind: "input" },
+  } as const;
+  assert.equal(
+    generateScreenModule(screen, {}, rules),
+    readFileSync(new URL("./fixtures/flow.generated.ts", import.meta.url), "utf8"),
+  );
+  const generated = createTransitions();
+  const verifier = { readFirst: first, readAgain: again, readSucceeded: success, apply };
+  let current: import("../src/evaluate.js").EvaluationInput = initial;
+  for (const [id, message, kind] of [
+    ["apply", file, "denied"],
+    ["readFirst", parsed, "invalid-message"],
+    ["readFirst", file, "transition"],
+    ["readSucceeded", { kind: "outcome", fields: { candidate: "UI" } }, "invalid-value"],
+    ["readSucceeded", parsed, "transition"],
+    ["readAgain", file, "transition"],
+    ["readSucceeded", parsed, "transition"],
+    ["apply", file, "transition"],
+  ] as const) {
+    const result = generated[id](current, message);
+    assert.deepEqual(result, verifier[id](current, message));
+    assert.equal(result.kind, kind);
+    if (result.kind === "transition") {
+      current = result.next;
+      if (id === "readAgain") {
+        assert.deepEqual(current.fields, empty);
+        assert.deepEqual(result.requests, [{ name: "parseCsv", arguments: file.fields }]);
+      }
+    }
+  }
+  assert.equal(current.state, "applied");
+});
