@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { verifyIr } from "../../packages/core/src/verify-ir.ts";
+const root = process.cwd();
+const compiler = resolve(root, "crates/screen-model/target/debug/examples/check_screen");
+const compile = (source) =>
+  JSON.parse(execFileSync(compiler, ["--ir"], { input: source, encoding: "utf8", stdio: "pipe" }));
+const { cases, violations, controls } = JSON.parse(
+  readFileSync(process.argv[2] ?? "experiments/m34-evaluation/cases.json", "utf8"),
+);
+const ids = ["R1", "R3", "P1", "P2", "U1", "U2"];
+assert.deepEqual(
+  violations.map(([id]) => id),
+  ids,
+);
+assert.deepEqual(
+  cases.filter(([id]) => ids.includes(id)).map(([id]) => id),
+  ids,
+);
+assert.equal(controls.length, 3);
+function edit(source, before, after) {
+  assert.equal(source.split(before).length, 2, before);
+  return source.replace(before, after);
+}
+const doc = readFileSync(resolve(root, "docs/domain/action-grammar.md"), "utf8").replaceAll("\r\n", "\n");
+const cart = doc.split("```screen\n")[1].split("\n```")[0];
+const draft = edit(cart, "agreed bool = false", "agreed bool = false\n    routeChecked bool = false");
+const form = edit(
+  draft,
+  "    button next",
+  '    checkbox route "搬入経路を確認した" bind routeChecked\n    button next',
+);
+const source = edit(form, "&& agreed", "&& agreed && routeChecked");
+const initial = { items: [{ id: "chair", quantity: 2, limit: 3 }] };
+const next = { send: "CartBody.next" };
+const submit = { send: "Review.submit" };
+const success = (request, id, total) => ({ request, reply: { kind: "success", result: { id, total } } });
+const consent = { send: "CartBody.consent", input: { value: true } };
+const price = [{ send: "CartBody.retry" }, success(0, "A", 1200), consent];
+const ready = [...price, { send: "CartBody.route", input: { value: true } }];
+const order = [...ready, next, submit];
+const scenarios = {
+  R1: [...price, next],
+  R3: [
+    ...ready,
+    { send: "CartBody.item.quantity", input: { key: ["chair"], value: 3 } },
+    success(4, "B", 1800),
+    next,
+  ],
+  P1: [
+    ...order,
+    { request: 5, reply: { kind: "failure", code: "PRICE_CHANGED" } },
+    success(6, "B", 1800),
+    next,
+  ],
+  P2: [...order, { request: 5, reply: { kind: "failure" } }, next],
+  U1: [...order, { request: 5, reply: { kind: "unknown" } }, next],
+  U2: [...order, submit],
+};
+function run(label, ir, expected) {
+  const found = [];
+  for (const id of ids) {
+    const sequence = scenarios[id];
+    const report = verifyIr(ir, {
+      initial,
+      steps: sequence.map((step) => [step]),
+      check(trace) {
+        const last = trace.at(-1);
+        if (trace.length === sequence.length) return !last.accepted;
+        if (!last.accepted) return false;
+        if (trace.length === 6 && sequence[5] === submit)
+          return last.requests.length === 1 && last.requests[0] === "Store.createOrder";
+        if (id === "P1" && trace.length === 7)
+          return last.requests.length === 1 && last.requests[0] === "Store.quote";
+        return undefined;
+      },
+    });
+    if (report.status === "counterexample") {
+      found.push(id);
+      const last = report.trace.at(-1);
+      assert.ok(last.accepted);
+      console.log(
+        label,
+        id,
+        report.trace.map((t) => t.step.send ?? t.step.reply.kind),
+        last.state,
+        last.requests,
+      );
+    } else assert.equal(report.status, "verified", JSON.stringify(report));
+  }
+  assert.deepEqual(found, expected, label);
+}
+run("baseline", compile(source), []);
+for (const [, label, a, b] of controls) run(label, compile(edit(source, a, b)), []);
+for (const [id, , a, b] of violations) {
+  const changed = edit(source, a, b);
+  if (id === "U2") {
+    assert.throws(
+      () => compile(changed),
+      (error) => error.status === 1 && String(error.stderr).includes('"policy '),
+    );
+    console.log(id, "policy");
+  } else run(id, compile(changed), id === "R3" ? ["R3", "P1"] : [id]);
+}
