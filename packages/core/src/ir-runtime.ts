@@ -33,6 +33,7 @@ type Action = {
   call: Call | null;
 };
 type View = {
+  line?: number;
   kind: string;
   id: string;
   label: string | null;

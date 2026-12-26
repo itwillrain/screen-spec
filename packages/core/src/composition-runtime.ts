@@ -180,12 +180,18 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
     visible,
     available,
     send,
+    status: () => ({
+      state: current(),
+      flows: Object.fromEntries([...flows].map(([name, flow]) => [name, flow.snapshot().state])),
+    }),
     snapshot: () => ({
       ...screen?.runtime.snapshot(),
       state: current(),
       drafts: Object.fromEntries([...drafts.keys()].map((name) => [name, flag(name)])),
       flows: Object.fromEntries([...flows].map(([name, flow]) => [name, flow.snapshot()])),
     }),
+    replaceRows: (name: string, rows: Data[]) =>
+      ordinaryResult(screen?.runtime.replaceRows(name, rows) ?? false),
     replyScreen: (
       id: string,
       response: Parameters<ReturnType<typeof createScreenEngine>["runtime"]["reply"]>[1],
