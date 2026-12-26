@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("配色を保持し、システム設定ではOSの変更に追従する", async ({ page }) => {
   await page.goto("/?screen=yabane-exchange");
+  await page.getByText("表示設定", { exact: true }).click();
   const theme = page.locator(".theme-control select");
   const body = page.locator("body");
   const latte = "rgb(239, 241, 245)";
@@ -17,6 +18,7 @@ test("配色を保持し、システム設定ではOSの変更に追従する", 
     await expect(page.getByRole("button", { name: "Aを読込" })).toBeVisible();
   }
   await page.reload();
+  await page.getByText("表示設定", { exact: true }).click();
   await expect(theme).toHaveValue("monokai");
   await theme.selectOption("system");
   await page.emulateMedia({ colorScheme: "dark" });

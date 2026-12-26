@@ -367,41 +367,56 @@ export function Integrated({
         ))}
       </dl>
       {name === "csv" && (
-        <div className="actions">
-          <button
-            disabled={facts.状態 === "applied"}
-            onClick={() => perform(raceLabel, (s) => s.race(stage))}
-          >
-            {raceLabel}
-          </button>
-          {live.canReplyA() && (
-            <>
-              <button onClick={() => perform("A成功（遅延）", (s) => s.race(3, true))}>A成功（遅延）</button>
-              {stage === 2 && (
-                <button onClick={() => perform("A失敗（遅延）", (s) => s.race(3))}>A失敗（遅延）</button>
+        <div className="csv-examples">
+          <div role="group" aria-label="通常の受信">
+            <h3>通常の受信</h3>
+            {stage !== 0 && <p>「初期状態に戻す」で、件数ごとの受信を試せます。</p>}
+            <div className="actions">
+              {" "}
+              {stage === 0 && (
+                <>
+                  <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
+                  <button onClick={() => perform("2件を受信", (s) => s.readCsv(2))}>2件を受信</button>
+                  {focusReplay && (
+                    <button type="button" onClick={focusReplay}>
+                      再生ボタンへ
+                    </button>
+                  )}
+                  <button onClick={() => perform("読込失敗", (s) => s.readCsv("failure"))}>読込失敗</button>
+                  <button onClick={() => perform("取消後に成功応答", (s) => s.readCsv("cancel"))}>
+                    取消後に成功応答
+                  </button>
+                </>
               )}
-            </>
-          )}
-          {stage === 0 && facts.状態 === "preview" && (
-            <button onClick={() => perform("候補確認中に再読込", (s) => s.rejectRefresh())}>
-              候補確認中に再読込
-            </button>
-          )}
-          {stage === 0 && (
-            <>
-              <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
-              <button onClick={() => perform("2件を受信", (s) => s.readCsv(2))}>2件を受信</button>
-              {focusReplay && (
-                <button type="button" onClick={focusReplay}>
-                  再生ボタンへ
+            </div>
+          </div>
+          <div role="group" aria-label="遅延応答の検証">
+            <h3>遅延応答の検証</h3>
+            <p>先に送ったAの応答が、再読込したBにどう影響するかを確認します。</p>
+            <div className="actions">
+              <button
+                disabled={facts.状態 === "applied"}
+                onClick={() => perform(raceLabel, (s) => s.race(stage))}
+              >
+                {raceLabel}
+              </button>
+              {live.canReplyA() && (
+                <>
+                  <button onClick={() => perform("A成功（遅延）", (s) => s.race(3, true))}>
+                    A成功（遅延）
+                  </button>
+                  {stage === 2 && (
+                    <button onClick={() => perform("A失敗（遅延）", (s) => s.race(3))}>A失敗（遅延）</button>
+                  )}
+                </>
+              )}
+              {stage === 0 && facts.状態 === "preview" && (
+                <button onClick={() => perform("候補確認中に再読込", (s) => s.rejectRefresh())}>
+                  候補確認中に再読込
                 </button>
               )}
-              <button onClick={() => perform("読込失敗", (s) => s.readCsv("failure"))}>読込失敗</button>
-              <button onClick={() => perform("取消後に成功応答", (s) => s.readCsv("cancel"))}>
-                取消後に成功応答
-              </button>
-            </>
-          )}
+            </div>
+          </div>
         </div>
       )}
       {name === "weekly" && runtime.visible("weeklyRate") && (

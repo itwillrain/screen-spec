@@ -231,9 +231,9 @@ export function ScreenDetail({ screen, screens, onNavigate, onNavigateField }: P
         <div className="screen-title-row">
           <h1>{screen.name}</h1>
           {screen.valid ? (
-            <span className="badge badge-ok">valid</span>
+            <span className="badge badge-ok">定義の診断 {screen.diagnostics.length}件</span>
           ) : (
-            <span className="badge badge-ng">{screen.issueCount} issue(s)</span>
+            <span className="badge badge-ng">定義の診断 {screen.diagnostics.length}件</span>
           )}
         </div>
         {screen.description ? (

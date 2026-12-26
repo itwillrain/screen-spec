@@ -33,9 +33,8 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
   }, [target, screen]);
   return (
     <div className="dsl-review" data-screen={screen.id}>
-      <header>DSL · 操作と仕様変更の確認</header>
       <h1>{screen.title}</h1>
-      <code>{screen.path}</code>
+      {editing && <code>{screen.path}</code>}
       {editing ? (
         <p role="status">この画面は読み取り専用です。上記のDSLファイルをエディタで編集してください。</p>
       ) : field && !target && !location.hash ? (
@@ -43,22 +42,24 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       ) : tab === "problems" ? (
         <p role="status">旧YAMLの診断は利用できません。Fixtureの参照は画面一覧の横断警告で確認できます。</p>
       ) : null}
-      <p>
-        応答は模擬データです。
-        {screen.kind === "notification" || screen.kind === "user"
-          ? "保存内容はこのタブだけに残ります。実際の配信は行いません。"
-          : screen.kind === "csv"
-            ? "操作履歴はこのタブでのみ保持し、再読み込みで消去します。"
-            : "別の画面に移動すると操作履歴を消去します。"}
-      </p>
-      <button
-        onClick={() => {
-          if (screen.kind === "csv") csvMemory(screen, true);
-          setReset((n) => n + 1);
-        }}
-      >
-        初期状態に戻す
-      </button>
+      <div className="review-meta">
+        <p>
+          応答は模擬データです。
+          {screen.kind === "notification" || screen.kind === "user"
+            ? "保存内容はこのタブだけに残ります。実際の配信は行いません。"
+            : screen.kind === "csv"
+              ? "操作履歴はこのタブでのみ保持し、再読み込みで消去します。"
+              : "別の画面に移動すると操作履歴を消去します。"}
+        </p>
+        <button
+          onClick={() => {
+            if (screen.kind === "csv") csvMemory(screen, true);
+            setReset((n) => n + 1);
+          }}
+        >
+          初期状態に戻す
+        </button>
+      </div>
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
       {screen.kind === "observation" ? (
         <Observation key={reset} screen={screen} />
@@ -85,6 +86,7 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       <FixtureList screen={screen} documents={documents} />
       <details open={editing || tab === "raw"}>
         <summary>コンパイル元を確認</summary>
+        {!editing && <code>{screen.path}</code>}
         <pre>{screen.source}</pre>
       </details>
     </div>
