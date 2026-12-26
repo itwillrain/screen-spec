@@ -3,30 +3,10 @@ import { test } from "node:test";
 import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.ts";
 import { compile } from "../ir-verification/compile.mjs";
 import { sourceFor } from "./trace-fixture.mjs";
+import { pending, initial, latest, reselected, outgoing } from "./csv-expectations.mjs";
 
 const ir = compile(sourceFor("csv"));
 const flow = "importCsv";
-
-// Fixed business expectations. Count alone cannot identify the chosen candidate.
-const pending = {
-  state: "reading",
-  error: null,
-  candidate: null,
-  count: null,
-  replace: false,
-  visible: false,
-  allowed: false,
-};
-const initial = {
-  state: "preview",
-  error: null,
-  candidate: "prior",
-  count: 2,
-  replace: true,
-  visible: true,
-  allowed: true,
-};
-const latest = { ...initial, candidate: "B", replace: false };
 
 function state(rt) {
   const { drafts, flows } = rt.snapshot();
@@ -69,7 +49,7 @@ test("rejected refresh leaves the original selection and its outgoing choice int
   const rt = selected();
   assert.equal(rt.input(flow, "refresh", { csv: "invalid here" }), false);
   assert.deepEqual(state(rt), initial);
-  apply(rt, { candidate: "prior", replace: true });
+  apply(rt, outgoing(initial));
 });
 
 for (const order of ["A before B", "A after B", "A failure after B"]) {
@@ -98,7 +78,7 @@ for (const order of ["A before B", "A after B", "A failure after B"]) {
       obsolete();
       assert.deepEqual(state(rt), latest);
     }
-    apply(rt, { candidate: "B", replace: false });
+    apply(rt, outgoing(latest));
   });
 }
 
@@ -108,5 +88,5 @@ test("a new explicit choice on B reaches updatePlan", () => {
   assert.notEqual(rt.reply(flow, id, "success", { candidate: "B", count: 2 }), false);
   assert.deepEqual(state(rt), latest);
   assert.equal(rt.send("replace", { value: true }), true);
-  apply(rt, { candidate: "B", replace: true });
+  apply(rt, outgoing(reselected));
 });
