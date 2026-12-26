@@ -69,21 +69,12 @@ access = "." ID
 literal = NUM | STR | "true" | "false" | "null"
 rowKey = path | "(" path keyPart+ ")"
 keyPart = "," path
-composed = "screen" ID STR "{" part+ "}"
-part = state | flags | embeddedFlow | embeddedArray | applyAction | panel | control
-flags = "draft" "{" flag+ "}"
-flag = ID ":" "bool" "=" truth
-truth = "true" | "false"
+component = embeddedFlow | embeddedArray | applyAction
 embeddedFlow = "flow" ID "{" state region "}"
 embeddedArray = "array" ID "key" "(" ID "," ID ")" "{" region "}"
-applyAction = "action" ID ":" ID "require" ID "." "previewReady" "{" "apply" ID "on" "success" "->" ID "}"
-panel = "group" ID stateGate? "{" control+ "}"
-stateGate = "when" ID
-control = receivedLabel | toggle | flowButton | applyButton | cells
-receivedLabel = "label" ID STR "=" ID "." "received" "." ID
-toggle = "checkbox" ID STR "bind" ID "when" ID "." ID
+applyAction = "action" ID ":" ID "{" "apply" ID "->" ID "}" | "action" ID ":" ID "require" ID "." "previewReady" "{" "apply" ID "on" "success" "->" ID "}"
+componentView = flowButton | cells
 flowButton = "button" ID STR "->" ID "." ID "(" ID ")"
-applyButton = "button" ID STR "->" ID
 cells = "repeat" ID "in" ID "{" cellInput+ "}"
 cellInput = "number" ID STR "bind" ID "." ID displayField?
 displayField = "display" ID "." ID

@@ -4,6 +4,14 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const messages: Record<string, string> = {
+  "unknown-received": "copy で受け取る項目を指定してください",
+  "unknown-flow": "フローが未定義です",
+  "unknown-rule": "条件が未定義です",
+  "unknown-array": "配列が未定義です",
+  "unknown-row": "行の名前を確認してください",
+  "not-draft": "編集可能な下書きを指定してください",
+  "input-signature": "真偽値を受け取る入力を指定してください",
+  "duplicate-write": "同じ操作で項目を複数回更新しています",
   "unknown-name": "参照先の名前が未定義です",
   "unknown-field": "項目が未定義です",
   syntax: "構文を確認してください",

@@ -91,6 +91,11 @@ let sequence = 0;
 
 /** Trusted compiler output only. Rejected inputs leave the previous snapshot intact. */
 export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
+  return createScreenEngine(ir, initial).runtime;
+}
+
+// Internal access for component bindings. Keep a single transaction and data store.
+export function createScreenEngine(ir: ScreenIr, initial: Values) {
   if (ir.version !== 1) throw new Error("Unsupported screen IR");
   for (const { call } of ir.actions) {
     if (call && !call.resultType) throw new Error("Missing API result type. Recompile the screen.");
@@ -313,7 +318,7 @@ export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
     model.pending.set(id, { name: action.name, scope, locals, row: action.params.length ? row : undefined });
     if (c.pending !== null) model.state = c.pending;
   }
-  return {
+  const runtime = {
     snapshot: () => structuredClone({ state: model.state, data: model.data, messages: model.messages }),
     read(id: string, key?: string[]) {
       try {
@@ -402,6 +407,39 @@ export function createIrRuntime(ir: ScreenIr, initial: Values = {}) {
         const removed = new Set(byKey.values());
         for (const [id, p] of model.pending) if (p.row && removed.has(p.row)) model.pending.delete(id);
       });
+    },
+  };
+  return {
+    runtime,
+    state: () => model.state,
+    transition(to: string) {
+      requireValue(ir.states.includes(to));
+      model.state = to;
+    },
+    flag: (name: string) => model.data[name] as boolean,
+    setFlag(name: string, value: boolean) {
+      model.data[name] = value;
+    },
+    visible(id: string, key?: string[]) {
+      try {
+        locate(id, key);
+        return true;
+      } catch (e) {
+        if (e === denied) return false;
+        throw e;
+      }
+    },
+    available(id: string, key?: string[]) {
+      const before = model;
+      try {
+        const { view } = locate(id, key);
+        return view.click ? runtime.send(id, { key }) !== false : !!view.bind;
+      } catch (e) {
+        if (e === denied) return false;
+        throw e;
+      } finally {
+        model = before;
+      }
     },
   };
 }

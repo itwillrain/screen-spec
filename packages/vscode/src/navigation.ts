@@ -2,6 +2,17 @@
 type Token = { name: string; start: number; end: number };
 type Local = { symbol: Token; type?: string; from: number; until: number };
 type Value = Token & { type?: string; rule?: boolean };
+type Block = {
+  symbol: Token;
+  start: number;
+  end: number;
+  flow: boolean;
+  fields: Value[];
+  states: Token[];
+  guards: Token[];
+  inputs: Token[];
+  received: Set<string>;
+};
 const identifier = (s?: string) => !!s && /^[a-zA-Z_]\w*$/.test(s);
 const expression = new Set([
   "when",
@@ -45,6 +56,8 @@ const memberStarts = new Set([
 ]);
 
 export class Navigation {
+  private blocks: Block[] = [];
+  private flags: Value[] = [];
   private parameters = new Map<string, string[]>();
   private tokens: Token[] = [];
   private pairs = new Map<number, number>();
@@ -79,10 +92,12 @@ export class Navigation {
         if (open !== undefined) this.pairs.set(open, i);
       }
     }
-    if (recover) {
+    this.components(text);
+    if (recover || this.blocks.length) {
       for (let i = 0; i < this.tokens.length; i++) {
         if (
           this.word(i) === "action" &&
+          !this.inside(i) &&
           identifier(this.word(i + 1)) &&
           [":", "("].includes(this.word(i + 2))
         )
@@ -97,9 +112,154 @@ export class Navigation {
   private end(i: number) {
     return this.pairs.get(i) ?? this.tokens.length;
   }
-  private index() {
+  private inside(i: number) {
+    return this.blocks.find((b) => b.start < i && i <= b.end);
+  }
+  private components(text: string) {
     const t = this.tokens;
     for (let i = 0; i < t.length; i++) {
+      const flow = this.word(i) === "flow";
+      if (!flow && this.word(i) !== "array") continue;
+      const start = flow ? i + 2 : i + 8;
+      if (!identifier(this.word(i + 1)) || this.word(start) !== "{" || (!flow && this.word(i + 2) !== "key"))
+        continue;
+      const block: Block = {
+        symbol: t[i + 1],
+        start,
+        end: this.end(start),
+        flow,
+        fields: [],
+        states: [],
+        guards: [],
+        inputs: [],
+        received: new Set(),
+      };
+      this.blocks.push(block);
+      this.decl.add(block.symbol.start);
+      let input: Token | undefined;
+      for (let j = start + 1; j < block.end; j++) {
+        const w = this.word(j);
+        if (w === "state" && this.word(j + 1) === "{") {
+          const end = this.end(j + 1);
+          block.states = t.slice(j + 2, end).filter((v) => identifier(v.name) && v.name !== "initial");
+          j = end;
+          continue;
+        }
+        if (w === "rules" && this.word(j + 1) === "{" && identifier(this.word(j + 2)))
+          block.guards.push(t[j + 2]);
+        if (["input", "outcome", "cancel"].includes(w) && this.word(j + 2) === "from")
+          input = w === "input" ? t[j + 1] : undefined;
+        if ((w === "request" || w === "start") && input) {
+          let args = 0,
+            boolean = false;
+          for (let k = j + 1; k < block.end && !/[\r\n]/.test(text.slice(t[k - 1].end, t[k].start)); k++) {
+            if (this.word(k) === ":") {
+              args++;
+              boolean = this.word(k + 1) === "bool";
+            }
+          }
+          if (args === 1 && boolean) block.inputs.push(input);
+        }
+        if (w === "copy")
+          for (let k = j + 1; identifier(this.word(k)); k += 2) {
+            block.received.add(this.word(k));
+            if (this.word(k + 1) !== ",") break;
+          }
+        if (!/[\r\n]/.test(text.slice(t[j - 1].end, t[j].start)) && j !== start + 1) continue;
+        const field = ["draft", "field", "derive"].includes(w) ? j + 1 : j;
+        if (!identifier(this.word(field))) continue;
+        const op = this.word(field + 1);
+        if (op !== ":" && op !== "=" && field === j) continue;
+        const type =
+          w === "draft"
+            ? "draft"
+            : w === "derive"
+              ? "percent"
+              : op === "="
+                ? /^[0-9]/.test(this.word(field + 2))
+                  ? "count"
+                  : "scalar"
+                : this.word(field + 2);
+        block.fields.push({ ...t[field], type });
+        this.decl.add(t[field].start);
+      }
+      i = block.end;
+    }
+  }
+  private componentChoices(i: number): Token[] | undefined {
+    const prev = this.word(i - 1);
+    const block = this.inside(i);
+    if (block) {
+      if (prev === "require") return block.guards;
+      if (prev === "->" || prev === "from") return block.states;
+      if (prev === "editable" || prev === "if") return block.fields.filter((f) => f.type === "bool");
+      if (prev === "when" || (prev === "=" && block.flow))
+        return block.fields.filter((f) => f.type === "count");
+      if (prev === "set") return block.fields;
+      let j = i - 1;
+      while (this.word(j) === ",") j -= 2;
+      if (["copy", "reset"].includes(this.word(j))) {
+        const used = new Set(this.tokens.slice(j + 1, i).map((t) => t.name));
+        return block.fields.filter((f) => !used.has(f.name));
+      }
+      if (this.word(j) === "from") return block.states;
+      return block.flow ? [] : block.fields;
+    }
+    const flows = this.blocks.filter((b) => b.flow),
+      arrays = this.blocks.filter((b) => !b.flow);
+    const named = (j: number) => this.blocks.find((b) => b.symbol.name === this.word(j));
+    if (prev === "." && this.word(i - 2) === "received" && this.word(i - 3) === ".") {
+      const flow = named(i - 4);
+      if (flow?.flow) return flow.fields.filter((f) => flow.received.has(f.name));
+    }
+    if (prev === ".") {
+      const b = named(i - 2);
+      if (b) {
+        if (!b.flow) return [{ name: "previewReady", start: -1, end: -1 }];
+        if (this.word(i - 3) === "->") return b.inputs;
+        if (this.word(i - 3) === "when") return b.guards;
+        return [{ name: "received", start: -1, end: -1 }, ...b.guards];
+      }
+      const local = this.visible(i).find((v) => v.name === this.word(i - 2));
+      const array = arrays.find((a) => local?.type === a.symbol.name);
+      if (array)
+        return array.fields.filter((f) =>
+          this.word(i - 3) === "bind" ? f.type === "draft" : ["draft", "percent"].includes(f.type ?? ""),
+        );
+    }
+    if (prev === "(" && this.word(i - 3) === "." && named(i - 4)?.flow) return this.flags;
+    if (prev === "apply") return arrays.map((a) => a.symbol);
+    if (prev === "display") return this.visible(i);
+    if (prev === "->" && this.word(i - 2).startsWith('"'))
+      return [...this.actions, ...flows.filter((b) => b.inputs.length).map((b) => b.symbol)];
+    if (prev === "in" && this.word(i - 3) === "repeat")
+      return this.values.filter((v) => v.type?.endsWith("[]"));
+    if (
+      prev === "bind" &&
+      this.word(i - 4) === "number" &&
+      this.visible(i).some((v) => arrays.some((a) => v.type === a.symbol.name))
+    )
+      return this.visible(i);
+    if (["when", "require", "="].includes(prev) && this.word(i + 1) === "." && named(i))
+      return this.blocks.map((b) => b.symbol);
+    if (prev === "require" || prev === "when")
+      return [
+        ...this.states,
+        ...this.values.filter((v) => v.type === "bool"),
+        ...(prev === "when" ? flows : arrays).map((b) => b.symbol),
+      ];
+    if (prev === "=" && this.word(i - 4) === "label") return [...this.values, ...flows.map((b) => b.symbol)];
+  }
+  private index() {
+    const t = this.tokens;
+    const blocks = new Map(this.blocks.map((b) => [b.start, b]));
+    for (const b of this.blocks) if (!b.flow) this.values.push({ ...b.symbol, type: b.symbol.name + "[]" });
+    for (let i = 0; i < t.length; i++) {
+      const block = blocks.get(i);
+      if (block) {
+        i = block.end;
+        continue;
+      }
       const kind = this.word(i);
       const brace = kind === "model" ? i + 2 : i + 1;
       if (this.word(brace) !== "{") continue;
@@ -126,12 +286,18 @@ export class Navigation {
           if (this.word(j) === "?") j++;
           if (this.word(j) === "=") j += 2;
         }
+        if (kind === "draft") this.flags.push(...fields.filter((f) => f.type === "bool"));
         if (kind === "model") this.models.set(this.word(i + 1), fields);
         else this.values.push(...fields);
       }
     }
     for (const v of [...this.values, ...this.states, ...this.actions]) this.decl.add(v.start);
     for (let i = 0; i < t.length; i++) {
+      const block = blocks.get(i);
+      if (block) {
+        i = block.end;
+        continue;
+      }
       const kind = this.word(i);
       if (kind === "action" && identifier(this.word(i + 1))) {
         const params = i + 2;
@@ -300,6 +466,8 @@ export class Navigation {
     if (token && this.word(i + 1) === "=>") return;
     if (this.word(i - 1) === ":" && !this.sources.has(i - 1)) return;
     const prev = this.word(i - 1);
+    const component = this.blocks.length ? this.componentChoices(i) : undefined;
+    if (component) return { token, choices: component };
     if (this.sources.has(i - 1)) return { token, choices: this.states };
     if (prev === "->") {
       const action =

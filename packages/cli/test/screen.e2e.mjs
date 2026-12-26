@@ -373,3 +373,28 @@ test("weekly screen ties preview and apply to the current draft and instance", a
   assert.equal(rt.visible("weeklyRate"), false);
   assert.equal(rt.send("weeklyRate", { key, value: "" }), false);
 });
+
+test("ordinary screen rules and actions govern embedded array controls", async (t) => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const source = readFileSync("docs/domain/composition-syntax.md", "utf8")
+    .split("```text")[2]
+    .split("```")[0]
+    .replace(
+      "group allocation when editing {",
+      `
+   draft { enabled: bool = true }
+   rules { open = enabled && editing }
+   action close: editing { enabled = false }
+   group allocation when open {
+     button off "閉じる" -> close`,
+    );
+  const file = fixture(t)("mixed.screen", source);
+  const rt = createCompiledRuntime(JSON.parse(cli(["compile", file]).stdout), { assignments: [] });
+  assert.equal(rt.visible("weeklyRate"), true);
+  rt.resolvePreview(rt.requestPreview("assignments"), true);
+  const pending = rt.send("applyButton");
+  assert.deepEqual(rt.send("allocation.off"), []);
+  assert.equal(rt.visible("weeklyRate"), false);
+  assert.equal(rt.finishApply(pending.id, true), false);
+  assert.equal(rt.snapshot().state, "editing");
+});

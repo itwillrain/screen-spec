@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashSet};
 
 type Result<T> = std::result::Result<T, Diagnostic>;
 
-pub(crate) fn try_compile(source: &str) -> Option<Result<String>> {
+pub(crate) fn try_compile<'a>(
+    source: &str,
+    contract: &impl Fn(&str) -> Option<super::Signature<'a>>,
+) -> Option<Result<String>> {
     if !source.contains("array") && !source.contains("flow") {
         return None;
     }
@@ -26,11 +29,12 @@ pub(crate) fn try_compile(source: &str) -> Option<Result<String>> {
             {
                 let mut parser = Parser {
                     source,
+                    components: true,
                     budget: tokens.len().saturating_mul(300),
                     tokens,
                     furthest: 0,
                 };
-                return Some(compile(&mut parser));
+                return Some(compile(&mut parser, contract));
             }
             _ => {}
         }
@@ -48,7 +52,7 @@ impl Source {
     fn err(&self, node: &Node, code: &'static str) -> Diagnostic {
         error(code, self.line(node.start), node.text)
     }
-    fn states<'s>(&self, node: &'s Node) -> Result<Vec<&'s str>> {
+    fn states<'s>(&self, node: &Node<'s>) -> Result<Vec<&'s str>> {
         let mut result = vec![];
         let mut initial = None;
         let mut seen = HashSet::new();
@@ -145,7 +149,18 @@ impl Source {
     }
 }
 
-fn compile(parser: &mut Parser) -> Result<String> {
+fn simple_path(node: &Node, len: usize) -> bool {
+    let mut expr = node.get("expr").unwrap();
+    while expr.kind != "path" && expr.children.len() == 1 {
+        expr = &expr.children[0];
+    }
+    expr.kind == "path" && expr.children.len() == len
+}
+
+fn compile<'a>(
+    parser: &mut Parser,
+    contract: &impl Fn(&str) -> Option<super::Signature<'a>>,
+) -> Result<String> {
     let source = parser.source;
     let src = Source {
         starts: std::iter::once(0)
@@ -153,9 +168,9 @@ fn compile(parser: &mut Parser) -> Result<String> {
             .collect(),
     };
     let parsed = parser
-        .parse("composed", 0, 0)
+        .parse("screen", 0, 0)
         .map_err(|(code, pos)| error(code, src.line(pos), "composition"))?;
-    let root = match parsed {
+    let mut root = match parsed {
         Some((root, end)) if end == parser.tokens.len() => root,
         _ => {
             let t = parser.tokens.get(parser.furthest);
@@ -172,7 +187,7 @@ fn compile(parser: &mut Parser) -> Result<String> {
         }
     }
     let parts: Vec<_> = root
-        .all("part")
+        .all("member")
         .into_iter()
         .map(|p| &p.children[0])
         .collect();
@@ -190,12 +205,23 @@ fn compile(parser: &mut Parser) -> Result<String> {
                 }
                 states = src.states(p)?;
             }
-            "flags" => {
-                for flag in p.all("flag") {
-                    if !names.insert(flag.id().text) {
-                        return Err(src.err(flag.id(), "duplicate"));
+            "data" => {
+                for field in p.all("field") {
+                    if !names.insert(field.id().text) {
+                        return Err(src.err(field.id(), "duplicate"));
                     }
-                    drafts.insert(flag.id().text, flag.get("truth").unwrap().text);
+                    if p.children[0].text == "draft" && field.get("type").unwrap().text == "bool" {
+                        if let Some(init) = field.get("init") {
+                            drafts.insert(field.id().text, init.get("literal").unwrap().text);
+                        }
+                    }
+                }
+            }
+            "rules" | "action" => {
+                for decl in p.all("rule").into_iter().chain(p.all("header")) {
+                    if !names.insert(decl.id().text) {
+                        return Err(src.err(decl.id(), "duplicate"));
+                    }
                 }
             }
             "embeddedFlow" | "embeddedArray" | "applyAction" => {
@@ -225,7 +251,8 @@ fn compile(parser: &mut Parser) -> Result<String> {
     }
     for p in parts.iter().filter(|p| p.kind == "applyAction") {
         let ids = p.all("ID");
-        for i in [1, 4] {
+        let target = ids.last().unwrap();
+        for i in [1, ids.len() - 1] {
             if !states.contains(&ids[i].text) {
                 return Err(src.err(ids[i], "state"));
             }
@@ -233,142 +260,241 @@ fn compile(parser: &mut Parser) -> Result<String> {
         if !arrays.contains_key(ids[2].text) {
             return Err(src.err(ids[2], "unknown-array"));
         }
-        if ids[2].text != ids[3].text {
+        if ids.len() == 5 && ids[2].text != ids[3].text {
             return Err(src.err(ids[3], "preview-target"));
         }
         actions.push(obj([
             ("name", q(ids[0].text)),
             ("from", q(ids[1].text)),
             ("array", q(ids[2].text)),
-            ("to", q(ids[4].text)),
+            ("to", q(target.text)),
         ]));
     }
     let mut views = vec![];
     let mut view_ids = HashSet::new();
-    for p in &parts {
-        let mut group = "null".to_string();
-        let mut gate = "null".to_string();
-        if p.kind == "panel" {
-            if !view_ids.insert(p.id().text.to_owned()) {
-                return Err(src.err(p.id(), "duplicate"));
-            }
-            group = q(p.id().text);
-            if let Some(state) = p.get("stateGate") {
-                if !states.contains(&state.id().text) {
-                    return Err(src.err(state.id(), "state"));
-                }
-                gate = q(state.id().text);
-            }
-        }
-        for control in p.all("control") {
-            let c = &control.children[0];
-            let ids = c.all("ID");
-            let mut emit = |v: &Node, binding: String| -> Result<()> {
-                if !view_ids.insert(v.id().text.to_owned()) {
-                    return Err(src.err(v.id(), "duplicate"));
-                }
-                views.push(obj([
-                    ("id", q(v.id().text)),
-                    ("label", literal(v.get("STR").unwrap())),
-                    ("group", group.clone()),
-                    ("when", gate.clone()),
-                    ("line", src.line(v.start).to_string()),
-                    ("binding", binding),
-                ]));
-                Ok(())
-            };
-            if c.kind == "cells" {
-                let model = arrays
-                    .get(ids[1].text)
-                    .ok_or_else(|| src.err(ids[1], "unknown-array"))?;
-                if names.contains(ids[0].text) {
-                    return Err(src.err(ids[0], "shadow"));
-                }
-                for input in c.all("cellInput") {
-                    let mut args = input.all("ID");
-                    if args.len() == 3 {
-                        args.extend_from_within(1..3);
-                    }
-                    for i in [1, 3] {
-                        if args[i].text != ids[0].text {
-                            return Err(src.err(args[i], "unknown-row"));
-                        }
-                    }
-                    if args[2].text != model.draft {
-                        return Err(src.err(args[2], "not-draft"));
-                    }
-                    if !matches!(
-                        model.types.get(args[4].text),
-                        Some(Type::Percent | Type::Optional)
-                    ) {
-                        return Err(src.err(args[4], "type"));
-                    }
-                    emit(
-                        input,
-                        arr([
-                            q("number"),
-                            q(ids[1].text),
-                            q(args[2].text),
-                            q(args[4].text),
-                        ]),
-                    )?;
-                }
-                continue;
-            }
-            if c.kind == "applyButton" {
-                if !parts
-                    .iter()
-                    .any(|x| x.kind == "applyAction" && x.id().text == ids[1].text)
-                {
-                    return Err(src.err(ids[1], "action"));
-                }
-                emit(c, arr([q("apply"), q(ids[1].text)]))?;
-                continue;
-            }
-            let idx = if c.kind == "toggle" { 2 } else { 1 };
-            let flow = flows
-                .get(ids[idx].text)
-                .ok_or_else(|| src.err(ids[idx], "unknown-flow"))?;
-            let name = q(ids[idx].text);
-            let binding = match c.kind {
-                "receivedLabel" => {
-                    if !flow.receives(ids[2].text) {
-                        return Err(src.err(ids[2], "unknown-received"));
-                    }
-                    arr([q("label"), name, q(ids[2].text)])
-                }
-                "toggle" => {
-                    if !drafts.contains_key(ids[1].text) {
-                        return Err(src.err(ids[1], "not-draft"));
-                    }
-                    let field = flow
-                        .guards
-                        .get(ids[3].text)
-                        .ok_or_else(|| src.err(ids[3], "unknown-rule"))?;
-                    arr([q("checkbox"), name, q(ids[1].text), q(field)])
-                }
-                "flowButton" => {
-                    let arg = flow
-                        .bool_argument(ids[2].text)
-                        .ok_or_else(|| src.err(ids[2], "input-signature"))?;
-                    if !drafts.contains_key(ids[3].text) {
-                        return Err(src.err(ids[3], "not-draft"));
-                    }
-                    arr([q("input"), name, q(ids[2].text), q(arg), q(ids[3].text)])
-                }
-                _ => unreachable!(),
-            };
-            emit(c, binding)?;
+    for state in &states {
+        if names.contains(state) {
+            return Err(src.err(&root, "duplicate"));
         }
     }
+    let mut gates = BTreeMap::new();
+    let mut consumed = HashSet::new();
+    let mut stack = vec![(&root, String::new(), false)];
+    while let Some((node, parent, in_repeat)) = stack.pop() {
+        if node.kind != "view" {
+            for child in node.children.iter().rev() {
+                stack.push((child, parent.clone(), in_repeat));
+            }
+            continue;
+        }
+        let c = &node.children[0];
+        let ids = c.all("ID");
+        let kind = match c.kind {
+            "cells" | "flowButton" => c.kind,
+            "button"
+                if parts
+                    .iter()
+                    .any(|p| p.kind == "applyAction" && p.id().text == ids[1].text) =>
+            {
+                if c.get("invoke").unwrap().get("actual").is_some() || c.get("visible").is_some() {
+                    return Err(src.err(c, "action"));
+                }
+                "applyButton"
+            }
+            "label"
+                if c.get("value").is_some_and(|v| simple_path(v, 3))
+                    && flows.contains_key(ids[1].text)
+                    && ids[2].text == "received"
+                    && c.get("visible").is_none() =>
+            {
+                "receivedLabel"
+            }
+            "input"
+                if c.get("widget").unwrap().text == "checkbox"
+                    && c.get("path").unwrap().children.len() == 1
+                    && c.get("visible").is_some_and(|v| simple_path(v, 2))
+                    && flows.contains_key(ids[2].text)
+                    && c.get("options").is_none() =>
+            {
+                "toggle"
+            }
+            _ => {
+                let path = if parent.is_empty() {
+                    c.id().text.to_owned()
+                } else {
+                    format!("{parent}.{}", c.id().text)
+                };
+                if let Some(gate) = c.get("visible") {
+                    let expr = gate.get("expr").unwrap();
+                    if states.contains(&expr.text) {
+                        gates.insert(path.clone(), q(expr.text));
+                    }
+                }
+                if !view_ids.insert(path.clone()) {
+                    return Err(src.err(c.id(), "duplicate"));
+                }
+                if let Some(children) = c.get("children") {
+                    stack.push((children, path, in_repeat || c.kind == "repeat"));
+                }
+                continue;
+            }
+        };
+        if in_repeat {
+            return Err(src.err(c, "nested-repeat"));
+        }
+        consumed.insert(node.start);
+        let group = if parent.is_empty() {
+            "null".into()
+        } else {
+            q(&parent)
+        };
+        let mut emit = |v: &Node, binding: String| -> Result<()> {
+            if !view_ids.insert(v.id().text.to_owned())
+                || (!parent.is_empty() && !view_ids.insert(format!("{parent}.{}", v.id().text)))
+            {
+                return Err(src.err(v.id(), "duplicate"));
+            }
+            views.push(obj([
+                ("id", q(v.id().text)),
+                ("label", literal(v.get("STR").unwrap())),
+                ("group", group.clone()),
+                (
+                    "when",
+                    gates.get(&parent).cloned().unwrap_or_else(|| "null".into()),
+                ),
+                ("line", src.line(v.start).to_string()),
+                ("binding", binding),
+            ]));
+            Ok(())
+        };
+        if kind == "cells" {
+            let model = arrays
+                .get(ids[1].text)
+                .ok_or_else(|| src.err(ids[1], "unknown-array"))?;
+            if names.contains(ids[0].text) {
+                return Err(src.err(ids[0], "shadow"));
+            }
+            for input in c.all("cellInput") {
+                let mut args = input.all("ID");
+                if args.len() == 3 {
+                    args.extend_from_within(1..3);
+                }
+                for i in [1, 3] {
+                    if args[i].text != ids[0].text {
+                        return Err(src.err(args[i], "unknown-row"));
+                    }
+                }
+                if args[2].text != model.draft {
+                    return Err(src.err(args[2], "not-draft"));
+                }
+                if !matches!(
+                    model.types.get(args[4].text),
+                    Some(Type::Percent | Type::Optional)
+                ) {
+                    return Err(src.err(args[4], "type"));
+                }
+                emit(
+                    input,
+                    arr([
+                        q("number"),
+                        q(ids[1].text),
+                        q(args[2].text),
+                        q(args[4].text),
+                    ]),
+                )?;
+            }
+            continue;
+        }
+        if kind == "applyButton" {
+            emit(c, arr([q("apply"), q(ids[1].text)]))?;
+            continue;
+        }
+        let idx = if kind == "toggle" { 2 } else { 1 };
+        let flow = flows
+            .get(ids[idx].text)
+            .ok_or_else(|| src.err(ids[idx], "unknown-flow"))?;
+        let name = q(ids[idx].text);
+        let binding = match kind {
+            "receivedLabel" => {
+                if !flow.receives(ids[3].text) {
+                    return Err(src.err(ids[3], "unknown-received"));
+                }
+                arr([q("label"), name, q(ids[3].text)])
+            }
+            "toggle" => {
+                if !drafts.contains_key(ids[1].text) {
+                    return Err(src.err(ids[1], "not-draft"));
+                }
+                let field = flow
+                    .guards
+                    .get(ids[3].text)
+                    .ok_or_else(|| src.err(ids[3], "unknown-rule"))?;
+                arr([q("checkbox"), name, q(ids[1].text), q(field)])
+            }
+            "flowButton" => {
+                let arg = flow
+                    .bool_argument(ids[2].text)
+                    .ok_or_else(|| src.err(ids[2], "input-signature"))?;
+                if !drafts.contains_key(ids[3].text) {
+                    return Err(src.err(ids[3], "not-draft"));
+                }
+                arr([q("input"), name, q(ids[2].text), q(arg), q(ids[3].text)])
+            }
+            _ => unreachable!(),
+        };
+        emit(c, binding)?;
+    }
+    // Reuse the ordinary checker and encoder on the remaining AST, preserving source offsets.
+    fn retain_screen(node: &mut Node, consumed: &HashSet<usize>) {
+        node.children.retain(|child| match child.kind {
+            "member" => {
+                !matches!(
+                    child.children[0].kind,
+                    "embeddedFlow" | "embeddedArray" | "applyAction"
+                ) && !consumed.contains(&child.start)
+            }
+            "view" => !consumed.contains(&child.start),
+            _ => true,
+        });
+        for child in &mut node.children {
+            retain_screen(child, consumed);
+        }
+    }
+    retain_screen(&mut root, &consumed);
+    let mut signatures = std::collections::HashMap::new();
+    let diagnostic = |(code, pos)| error(code, src.line(pos), "screen");
+    let (screen, root) = super::validate(
+        root,
+        |pos, path| {
+            let signature = contract(path)?;
+            signatures.insert(pos, signature);
+            Some(signature.effect)
+        },
+        states.is_empty(),
+    )
+    .map_err(diagnostic)?;
+    super::check::check(&root, &signatures).map_err(diagnostic)?;
+    let name = q(root.id().text);
+    let title = literal(root.get("STR").unwrap());
+    let ordinary = super::ir::encode(
+        source,
+        super::Checked {
+            screen,
+            root,
+            signatures,
+        },
+    )
+    .map_err(|e| error(e.code, e.line + 1, "screen"))?;
+
     let flows = flows
         .into_iter()
         .map(|(name, m)| m.to_ir().map(|ir| arr([q(name), ir])))
         .collect::<Result<Vec<_>>>()?;
     Ok(obj([
         ("format", q("composition-v1")),
-        ("name", q(root.id().text)),
-        ("title", literal(root.get("STR").unwrap())),
+        ("name", name),
+        ("title", title),
+        ("screen", ordinary),
         ("states", arr(states.into_iter().map(q))),
         (
             "drafts",

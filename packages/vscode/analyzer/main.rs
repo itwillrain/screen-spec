@@ -11,8 +11,8 @@ fn diagnostic_offset(text: &str, error: &screen_model::Diagnostic) -> usize {
         return text.len();
     };
     let token = line
-        .split_whitespace()
-        .find(|word| *word == error.detail)
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .find(|word| !word.is_empty() && *word == error.detail)
         .unwrap_or_else(|| line.trim_start());
     token.as_ptr() as usize - text.as_ptr() as usize
 }
