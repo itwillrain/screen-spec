@@ -182,3 +182,13 @@ group allocation when open {
 エディタは flow 内の reset・copy で列挙済みの名前を除外し、received ではコピーされる項目を提示する。配列行では bind は下書き、display は数値の候補に絞る。定義移動は解析成功時に利用できる。
 
 画面全体の再生とViewerへの受け渡しは[画面実行契約 v1](viewer-ir.md)を参照。通常の repeat の内側へのコンポーネントの入れ子、任意の式からのフロー内部値の参照、旧YAMLの撤去は含まない。
+
+### Yabane への固定同期
+
+CSVの正本は [exchange.screen](../../examples/yabane/screens/exchange.screen)。変更後にルートで次を実行し、生成差分を一緒にレビューする。
+
+```sh
+crates/screen-model/target/debug/screen-check examples/yabane/screens/exchange.screen --ir > packages/core/test/fixtures/exchange.composition.generated.json
+```
+
+CLIの結合試験が正本のコンパイル結果と照合する。Yabane は同じコミットの生成IRと flow-runtime.ts を同期し、createBoundFlow を使う。候補の識別子だけをフローに渡し、CSV本文・実際の計画・保存処理はホスト側に置く。同期前のアプリには変更が届かないため、更新時に再読込と再選択を両側の独立した期待値で検査する。

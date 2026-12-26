@@ -1322,6 +1322,15 @@ test("M36: report incompatible limits and cycles at their definitions", async ()
   await assert.rejects(revision(50, undefined, fields), /Circular .*fields.yaml#.*EmailField/);
 });
 
+test("CSV sync artifact matches the canonical screen, including draft lifetime", () => {
+  const file = "packages/core/test/fixtures/exchange.composition.generated.json";
+  assert.deepEqual(
+    JSON.parse(readFileSync(file, "utf8")),
+    composed(csvScreen),
+    "Regenerate from examples/yabane/screens/exchange.screen with screen-check --ir",
+  );
+});
+
 test("CSV replacement belongs to one candidate across CLI, replay and live requests", async (t) => {
   const { createCompiledRuntime, toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
   const ir = composed(csvScreen);

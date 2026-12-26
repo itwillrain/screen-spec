@@ -104,3 +104,43 @@ export function createFlowRuntime(ir: FlowIr) {
     cancel: (id: string, name: string) => step("cancel", name, id, {}),
   };
 }
+
+// Only checkboxes passed back to the same flow describe a choice about its
+// result. Resolve the reset rules once, then apply them only on accepted inputs.
+export function createBoundFlow(
+  name: string,
+  ir: FlowIr,
+  views: readonly { binding: readonly string[] }[],
+  defaults: ReadonlyMap<string, boolean>,
+  setDraft: (key: string, value: boolean) => void,
+) {
+  const flow = createFlowRuntime(ir);
+  const choices = views.flatMap(({ binding: b }) => {
+    if (b[0] !== "checkbox" || b[1] !== name) return [];
+    const [, , draft, count] = b;
+    if (!views.some(({ binding: arg }) => arg[0] === "input" && arg[1] === name && arg[4] === draft))
+      return [];
+    const initial = defaults.get(draft);
+    if (initial === undefined) throw new Error("Unknown component or binding");
+    const resetBy = ir.rules
+      .filter(
+        (rule) =>
+          rule.kind === "input" &&
+          rule.writes.some(([key, op, value]) => key === count && op === "set" && value === 0),
+      )
+      .map((rule) => rule.name);
+    return [{ draft, initial, resetBy }];
+  });
+  if (!choices.length) return flow;
+  return {
+    ...flow,
+    input(event: string, payload: Payload = {}) {
+      const result = flow.input(event, payload);
+      if (result !== false)
+        for (const choice of choices) {
+          if (choice.resetBy.includes(event)) setDraft(choice.draft, choice.initial);
+        }
+      return result;
+    },
+  };
+}
