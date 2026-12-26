@@ -23,7 +23,7 @@ screen RoleList "Role一覧画面" {
   action openRole(chosen: string): loaded { selectedId = chosen }
   action search: loaded { run fetchRoles }
   action sortRoles: loaded { run fetchRoles }
-  action fetchRoles: loaded {
+  action fetchRoles: loaded require query.length <= 50 {
     selectedId = ""
     call Permissions.listRoles(query) {
       concurrency reject

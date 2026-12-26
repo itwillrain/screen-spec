@@ -76,6 +76,7 @@ function record(x: unknown): x is Values {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 function property(x: unknown, name: string): unknown {
+  if (typeof x === "string" && name === "length") return x.length;
   if (Array.isArray(x) && name === "empty") return x.length === 0;
   requireValue(record(x) && Object.hasOwn(x, name) && x[name] !== undefined);
   return x[name];
