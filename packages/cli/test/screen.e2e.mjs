@@ -1601,6 +1601,36 @@ test(
 
 // Check the public examples against the candidate compiler output. Keep the
 // scenario expectations below independent of both sources.
+// A rejected reply must not commit even the first effect. Treat a malformed
+// current response as unknown, but never cancel a different in-flight request.
+function checkResponseTarget(begin, button, expectedId, record, success) {
+  for (const returned of [expectedId, "other", "", null, 42, undefined]) {
+    const rt = begin();
+    const [request] = rt.send(button);
+    assert.equal(request.args[0], expectedId);
+    const before = rt.snapshot();
+    const data = { ...record, id: returned };
+    if (returned === undefined) delete data.id;
+    const reply = { kind: "success", result: { data } };
+    assert.equal(rt.reply("stale-" + request.id, reply), false);
+    assert.deepEqual(rt.snapshot(), before);
+    const result = rt.reply(request.id, reply);
+    if (returned === expectedId) {
+      assert.deepEqual(result, []);
+      assert.equal(rt.snapshot().state, success);
+    } else {
+      assert.equal(result, false);
+      assert.deepEqual(rt.snapshot(), before);
+      assert.equal(rt.send(button), false);
+      assert.deepEqual(rt.reply(request.id, { kind: "unknown" }), []);
+      assert.equal(rt.snapshot().state, "uncertain");
+      assert.equal(rt.send(button), false);
+      assert.equal(rt.reply(request.id, { kind: "success", result: { data: record } }), false);
+      assert.deepEqual(rt.snapshot().data, before.data);
+    }
+  }
+}
+
 function checkAdminScreen(ir, screen, namespace) {
   assert.equal(ir.title, screen.name);
   assert.equal(
@@ -1816,6 +1846,26 @@ test("notification selection, archive and edit stay bound to the requested item"
   assert.equal(notificationId, "N2");
   rows.send("createButton");
   assert.equal(rows.snapshot().data.selectedId, "");
+  checkResponseTarget(
+    () => {
+      const rt = detail({ notificationId });
+      const [get] = rt.send("fetchButton");
+      rt.reply(get.id, { kind: "success", result: { data: item } });
+      rt.send("loadedButton");
+      return rt;
+    },
+    "archiveButton",
+    "N2",
+    { ...item, status: "archived" },
+    "archived",
+  );
+  checkResponseTarget(
+    () => edit({ notificationId, subject: "元の件名", content: "元の本文", destination: "web" }),
+    "saveButton",
+    "N2",
+    item,
+    "saved",
+  );
   for (const kind of ["archived", "success", "failure", "unknown", "mismatch"]) {
     const page = detail({ notificationId });
     const [get] = page.send("fetchButton");
@@ -1962,6 +2012,17 @@ test("user list passes the selected ID and user edit respects actor and target i
   assert.deepEqual(
     edit.accessControl,
     (await import("../../../examples/pages/users/access.mjs")).accessControl,
+  );
+  checkResponseTarget(
+    () => {
+      const rt = open("admin", "admin");
+      rt.send("editButton");
+      return rt;
+    },
+    "submitButton",
+    "U2",
+    user,
+    "viewing",
   );
   const live = editSession(createCompiledRuntime, editIr, user, "admin");
   live.send("editButton");

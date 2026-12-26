@@ -31,11 +31,13 @@ screen NotificationEdit "お知らせ編集画面" {
   action preview: editing -> previewing
   action closePreview: previewing -> editing
   action cancel: editing -> editing
+  action confirmTarget(returnedId: string): saved -> saved require returnedId == notificationId
   action save: editing require ready && !creating && notificationId != "" {
     call Notifications.updateNotificationById(notificationId, subject, content, destination, timing, date) {
       concurrency reject
       pending -> submitting
       success -> saved {
+        run confirmTarget(result.data.id)
         subject = result.data.title
         destination = result.data.channel
         date = result.data.publishAt
