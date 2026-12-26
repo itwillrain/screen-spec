@@ -215,6 +215,12 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
     cancel: (flow: string, id: string, name: string) => lookup(flows, flow).cancel(id, name),
     get: (array: string, key: Key, name: string) => lookup(arrays, array).get(key, name),
     applied: (array: string, key: Key) => lookup(arrays, array).applied(key),
+    setArrayWindow(array: string, rows: readonly Data[], resetFirst?: readonly string[]) {
+      lookup(arrays, array).setWindow(rows, resetFirst);
+      invalidate(array);
+    },
+    changes: (array: string) => lookup(arrays, array).changes(),
+    changeAt: (array: string, key: Key) => lookup(arrays, array).changeAt(key),
     setField(array: string, key: Key, name: string, value: number | boolean) {
       lookup(arrays, array).setField(key, name, value);
       invalidate(array);
