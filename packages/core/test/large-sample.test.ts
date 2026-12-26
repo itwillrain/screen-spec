@@ -1,4 +1,4 @@
-// Role assertions run against the published compiler output in screen.e2e.mjs.
+// Role and audit assertions run against the published compiler output in screen.e2e.mjs.
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,6 @@ import { validateDocument } from "../src/node.js";
 
 const examples = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../examples");
 const screens = [
-  "pages/audit/log.screen.yaml",
   "pages/notifications/detail.screen.yaml",
   "pages/notifications/edit.screen.yaml",
   "pages/notifications/list.screen.yaml",

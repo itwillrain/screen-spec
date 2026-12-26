@@ -16,7 +16,7 @@ interface ScreenExample {
 }
 
 const examples = [
-  "audit/log.screen.yaml",
+  "audit/log.design.json",
   "notifications/detail.screen.yaml",
   "notifications/edit.screen.yaml",
   "notifications/list.screen.yaml",

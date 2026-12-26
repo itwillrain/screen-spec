@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { discoverSpecFiles } from "./copy-specs.mjs";
 
-test("YAML manifest excludes both compiled Role sources and keeps all Yabane fixtures", () => {
+test("YAML manifest excludes compiled admin sources and keeps all Yabane fixtures", () => {
   const root = join(import.meta.dirname, "../../../examples");
   const { screens, testData } = discoverSpecFiles(root);
   for (const name of ["role-list", "role-detail"])
     assert.ok(existsSync(join(root, "pages", "permissions", name + ".screen")));
+  assert.ok(existsSync(join(root, "pages/audit/log.screen")));
   assert.deepEqual(screens, [
-    "pages/audit/log.screen.yaml",
     "pages/notifications/detail.screen.yaml",
     "pages/notifications/edit.screen.yaml",
     "pages/notifications/list.screen.yaml",

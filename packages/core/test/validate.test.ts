@@ -559,10 +559,16 @@ describe("横断解析（analyzeProject）", () => {
     expect(diags.filter((d) => d.code === "unknown-screen-ref")).toHaveLength(2);
   });
 
-  it("実サンプル 3 画面は横断診断なし", async () => {
-    const a = (await resolveDocument(example("pages/users/edit.screen.yaml"))) as { screen?: { id: string } };
-    const b = (await resolveDocument(example("pages/users/list.screen.yaml"))) as { screen?: { id: string } };
-    const c = (await resolveDocument(example("pages/audit/log.screen.yaml"))) as { screen?: { id: string } };
+  it("お知らせの実サンプル 3 画面は横断診断なし", async () => {
+    const a = (await resolveDocument(example("pages/notifications/edit.screen.yaml"))) as {
+      screen?: { id: string };
+    };
+    const b = (await resolveDocument(example("pages/notifications/list.screen.yaml"))) as {
+      screen?: { id: string };
+    };
+    const c = (await resolveDocument(example("pages/notifications/detail.screen.yaml"))) as {
+      screen?: { id: string };
+    };
     const diags = analyzeProject([
       { id: a.screen!.id, screen: a.screen },
       { id: b.screen!.id, screen: b.screen },
