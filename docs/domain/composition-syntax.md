@@ -1,6 +1,6 @@
 # CSVと週別で見直す画面DSLの書き方
 
-[統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。各画面を一つの .screen にまとめる方針は採用済み。以下のCSVと週別はそれぞれ単独の .screen ファイルとして compile・validate・testgen に渡せる。
+[統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。画面仕様の編集先は[CSV](../../examples/yabane/screens/exchange.screen)と[週別](../../examples/yabane/screens/weekly.screen)。以下の2画面は自動転載。変更後はリポジトリ直下で `node experiments/m34-2-composition/sync.mjs --write` を実行する。
 
 ## 項目は 名前: 型、初期値は = で書く
 
@@ -144,7 +144,7 @@ derive effective = shown ?? standard
 node experiments/m34-2-composition/syntax.mjs crates/screen-model/target/debug/screen-check
 ```
 
-[比較用スクリプト](../../experiments/m34-2-composition/syntax.mjs)はこの文書の画面全体を直接Rustでコンパイルし、出力中の各コンポーネントを単体版と比較する。
+[比較用スクリプト](../../experiments/m34-2-composition/syntax.mjs)は正本の2画面を直接Rustでコンパイルし、出力中の各コンポーネントを単体版と比較する。
 
 - CSVは初期値への代入、応答のコピー、名前付き条件を展開すると、[従来のフロー](../../examples/yabane/exchange.screen)と生成したJSONが一致した。表示と入力はCLI経由の実行テストで検証する。
 - 週別は期間内外2通り × 標準値101通り × 週指定102通り（未指定と0〜100）で計20,604通り。[現行](../../examples/yabane/weekly.screen)、推奨案、最短案の編集可否・表示値・試算値をそれぞれ期待値と照合した。すべて一致したが、表示だけを変える追加試験で最短案が試算にも影響した。

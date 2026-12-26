@@ -1,0 +1,36 @@
+screen Exchange "CSV取り込み" {
+  draft { replaceExisting: bool = false }
+
+  flow importCsv {
+    state { initial idle, reading, preview, failed, applied }
+    candidate: string?
+    count = 0
+    error: string?
+    rules { hasTasks = count > 0 }
+
+    input read from idle, preview, failed, reading -> reading
+      reset candidate, count, error
+      start parseCsv reject csv: string
+
+    input refresh from reading -> reading
+      start parseCsv latest csv: string
+
+    cancel cancelRead from reading -> idle
+
+    outcome success from reading -> preview
+      copy candidate, count
+
+    outcome failure from reading -> failed
+      copy error
+
+    input apply from preview -> applied
+      require hasTasks
+      request updatePlan candidate replace: bool
+  }
+
+  group import {
+    label candidateTaskCount "読込候補のタスク数" = importCsv.received.count
+    checkbox replace "既存の計画を入れ替える" bind replaceExisting when importCsv.hasTasks
+    button applyButton "計画に反映" -> importCsv.apply(replaceExisting)
+  }
+}

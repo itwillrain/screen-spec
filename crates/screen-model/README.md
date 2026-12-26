@@ -108,8 +108,9 @@ node crates/screen-model/examples/measure-array.mjs
 cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline
 export SCREEN_SPEC_COMPILER="$PWD/crates/screen-model/target/debug/screen-check"
 pnpm run build:cli
-node packages/cli/dist/index.js validate examples/yabane/weekly.screen examples/yabane/exchange.screen
-node packages/cli/dist/index.js compile examples/yabane/weekly.screen
+node packages/cli/dist/index.js validate examples/yabane/screens/weekly.screen examples/yabane/screens/exchange.screen
+node packages/cli/dist/index.js compile examples/yabane/screens/weekly.screen --viewer
+# 単体フローの回帰用入力。画面全体の再生例は docs/domain/viewer-ir.md を参照
 node packages/cli/dist/index.js trace examples/yabane/exchange.screen crates/screen-model/examples/exchange.trace.json
 ```
 
