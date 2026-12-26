@@ -1,3 +1,4 @@
+import { fallback } from "./print.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -69,7 +70,9 @@ for (const mode of ["design", "viewer", "compare"]) {
   const html =
     '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FORMS｜購入手続き</title><style>' +
     read("r3.css") +
-    '</style><div id="root"></div><script type="application/json" id="data">' +
+    '</style><div id="root">' +
+    fallback(data) +
+    '</div><script type="application/json" id="data">' +
     payload +
     "</script><script>" +
     code +

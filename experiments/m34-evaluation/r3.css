@@ -183,3 +183,58 @@ dialog [role="status"] {
 .doc th {
   background: #ebf2ed;
 }
+.paper table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: clamp(11px, 2vw, 15px);
+}
+.paper td,
+.paper th {
+  border-bottom: 1px solid #afc5bf;
+  overflow-wrap: anywhere;
+  padding: 8px 4px;
+  text-align: left;
+}
+.paper th {
+  color: white;
+  background: #145d51;
+}
+.paper tr:nth-child(even) {
+  background: #e6efec;
+}
+.paper mark {
+  background: #ffe4aa;
+  color: #643b00;
+  font-weight: bold;
+}
+.paper:not(.doc) > table tr > :first-child {
+  width: 26%;
+}
+.paper tr {
+  break-inside: avoid;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body {
+    background: white;
+    -webkit-print-color-adjust: exact;
+  }
+  main.paper {
+    padding: 0;
+  }
+  .paper table {
+    font-size: 14px;
+  }
+  .paper td,
+  .paper th {
+    padding: 10px 6px;
+  }
+  h1,
+  h2 {
+    break-after: avoid;
+  }
+}
