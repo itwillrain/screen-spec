@@ -1,4 +1,4 @@
-import { createCompiledRuntime, type FlowIr } from "@screen-spec/core/runtime";
+import { createCompiledRuntime, type CompositionIr, type FlowIr } from "@screen-spec/core/runtime";
 
 type Data = Record<string, unknown>;
 function record(value: unknown): Data {
@@ -10,7 +10,19 @@ function keys(data: Data, allowed: string[]) {
 }
 
 /** Replay explicit host events without I/O. Request references are one-based step numbers. */
-export function trace(ir: FlowIr | { format: "array-v1" }, input: unknown) {
+export function trace(ir: CompositionIr | FlowIr | { format: "array-v1" }, input: unknown) {
+  if (ir.format === "composition-v1") {
+    const request = record(input);
+    keys(request, ["component", "plan"]);
+    const component =
+      ir.flows.find(([name]) => name === request.component)?.[1] ??
+      ir.arrays.find((a) => a.array === request.component);
+    if (!component) throw new Error("Unknown trace component");
+    return traceComponent(component, request.plan);
+  }
+  return traceComponent(ir, input);
+}
+function traceComponent(ir: FlowIr | { format: "array-v1" }, input: unknown) {
   if (ir.format === "array-v1") return traceArray(ir, record(input));
   if (ir.format !== "flow-v1") throw new Error("trace requires flow-v1 or array-v1");
   const rt = createCompiledRuntime(ir);

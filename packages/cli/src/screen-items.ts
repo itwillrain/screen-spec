@@ -1,16 +1,7 @@
 import type { TestItem } from "@screen-spec/core";
-import type { FlowIr, ScreenIr } from "@screen-spec/core/runtime";
+import type { CompositionIr, FlowIr, ScreenIr } from "@screen-spec/core/runtime";
 
-type ArrayIr = {
-  format: "array-v1";
-  array: string;
-  editable: string;
-  rules: (
-    | [string, "alias", string]
-    | [string, "fallback", string, string]
-    | [string, "select", string, string, string]
-  )[];
-};
+type ArrayIr = CompositionIr["arrays"][number];
 type Outcome = ScreenIr["actions"][number]["start"];
 function expression(x: ScreenIr["actions"][number]["guard"]): string {
   if (!Array.isArray(x)) return JSON.stringify(x);
@@ -48,7 +39,7 @@ function describe(out: Outcome) {
 }
 
 // Project explicit branches only. These rows describe the specification, not reachability.
-export function screenItems(ir: ScreenIr | FlowIr | ArrayIr): TestItem[] {
+export function screenItems(ir: ScreenIr | FlowIr | ArrayIr | CompositionIr): TestItem[] {
   const items: TestItem[] = [];
   function add(
     target: string,
@@ -60,7 +51,28 @@ export function screenItems(ir: ScreenIr | FlowIr | ArrayIr): TestItem[] {
     items.push({ id: "dsl." + target + "." + branch, category, target, title, expected });
   }
   if ("format" in ir) {
-    if (ir.format === "flow-v1") {
+    if (ir.format === "composition-v1") {
+      for (const [name, flow] of ir.flows) {
+        for (const item of screenItems(flow)) {
+          items.push({
+            ...item,
+            id: "dsl." + name + "." + item.id.slice(4),
+            target: name + "." + item.target,
+          });
+        }
+      }
+      for (const array of ir.arrays) items.push(...screenItems(array));
+      for (const action of ir.actions) {
+        add(action.name, "preview", action.array + " の試算が未完了または古い", "反映不可", "enablement");
+        add(
+          action.name,
+          "success",
+          action.from + " で試算後に反映成功",
+          action.array + " を確定し " + action.to + " へ遷移",
+        );
+        add(action.name, "failure", action.from + " で試算後に反映失敗", "下書きと状態を維持");
+      }
+    } else if (ir.format === "flow-v1") {
       for (const rule of ir.rules) {
         const from = "状態 " + rule.from.join(" / ") + " で " + rule.kind + " " + rule.name;
         const request = rule.request ? "、要求 " + rule.request.name + " (" + rule.request.policy + ")" : "";

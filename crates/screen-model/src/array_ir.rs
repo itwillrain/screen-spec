@@ -3,7 +3,10 @@
 use crate::compiler::{Diagnostic, Expr, Model, Type};
 
 pub fn compile_array_ir(source: &str) -> Result<String, Diagnostic> {
-    let model = Model::compile(source)?;
+    Ok(encode(&Model::compile(source)?))
+}
+
+pub(crate) fn encode(model: &Model) -> String {
     let fields = model
         .fields
         .iter()
@@ -27,10 +30,10 @@ pub fn compile_array_ir(source: &str) -> Result<String, Diagnostic> {
         })
         .collect::<Vec<_>>()
         .join(",\n    ");
-    let [first, second] = model.keys;
-    let array = model.array;
-    let editable = model.editable;
-    Ok(format!(
+    let [first, second] = &model.keys;
+    let array = &model.array;
+    let editable = &model.editable;
+    format!(
         r#"{{
   "format": "array-v1",
   "array": "{array}",
@@ -41,5 +44,5 @@ pub fn compile_array_ir(source: &str) -> Result<String, Diagnostic> {
     {rules}
   ]
 }}"#
-    ))
+    )
 }

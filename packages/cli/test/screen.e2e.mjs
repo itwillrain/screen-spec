@@ -283,3 +283,93 @@ test("CSV DSL discards the old candidate and never treats missing count as zero"
   assert.equal(rt.reply(pending, "success", { candidate: "late", count: 3 }), false);
   check(undefined, undefined, false);
 });
+
+test("testgen and trace use the named screen component", (t) => {
+  const save = fixture(t);
+  const docs = readFileSync("docs/domain/composition-syntax.md", "utf8").split("```text");
+  const csv = save("csv.screen", docs[1].split("```")[0]);
+  const plan = save(
+    "plan.json",
+    JSON.stringify({ component: "importCsv", plan: { steps: [{ input: "read", data: { csv: "a" } }] } }),
+  );
+  assert.equal(JSON.parse(cli(["trace", csv, plan]).stdout)[0].state, "reading");
+  assert.match(cli(["testgen", csv]).stdout, /importCsv\.apply\.denied.*count/);
+  const week = save("weekly.screen", docs[2].split("```")[0]);
+  assert.match(cli(["testgen", week]).stdout, /applyPlan\.failure/);
+  cli(["trace", week, plan], 2);
+});
+function composed(t, index) {
+  const source = readFileSync("docs/domain/composition-syntax.md", "utf8")
+    .split("```text")
+    [index].split("```")[0];
+  const ir = JSON.parse(cli(["compile", fixture(t)("example.screen", source)]).stdout);
+  assert.equal(ir.format, "composition-v1");
+  return ir;
+}
+test("CSV controls share the flow guard but distinguish zero from missing", async (t) => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const rt = createCompiledRuntime(composed(t, 1));
+  const read = () => rt.input("importCsv", "read", { csv: "a" }).id;
+  const success = (id, count) => rt.reply("importCsv", id, "success", { candidate: "data", count });
+  assert.equal(rt.read("candidateTaskCount"), undefined);
+  const first = read();
+  assert.equal(success(first, -1), false);
+  assert.equal(rt.read("candidateTaskCount"), undefined);
+  assert.equal(success(first, 0), null);
+  assert.equal(rt.read("candidateTaskCount"), 0);
+  assert.equal(rt.visible("replace"), false);
+  assert.equal(rt.send("applyButton"), false);
+  const second = read();
+  assert.equal(rt.read("candidateTaskCount"), undefined);
+  assert.equal(success(first, 2), false);
+  assert.equal(success(second, 2), null);
+  assert.equal(rt.send("replace", { value: true }), true);
+  assert.deepEqual(rt.send("applyButton"), {
+    id: null,
+    name: "updatePlan",
+    args: { candidate: "data", replace: true },
+  });
+  assert.equal(rt.visible("replace"), true);
+  assert.equal(rt.send("applyButton"), false);
+});
+test("weekly screen ties preview and apply to the current draft and instance", async (t) => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = composed(t, 2);
+  const key = ["a", "w"];
+  const make = () =>
+    createCompiledRuntime(ir, { assignments: [{ member: "a", week: "w", standard: 80, inPeriod: true }] });
+  const rt = make();
+  const preview = () => rt.requestPreview("assignments");
+  const apply = () => rt.send("applyButton");
+  assert.equal(apply(), false);
+  const stale = preview();
+  assert.equal(rt.send("weeklyRate", { key, value: 0 }), true);
+  assert.equal(rt.resolvePreview(stale, true), false);
+  assert.equal(rt.read("weeklyRate", key), 0);
+  assert.equal(rt.get("assignments", key, "effective"), 0);
+  const first = preview(),
+    second = preview();
+  assert.equal(rt.resolvePreview(first, true), false);
+  assert.equal(rt.resolvePreview(second, false), true);
+  assert.equal(apply(), false);
+  assert.equal(rt.resolvePreview(preview(), true), true);
+  const pending = apply();
+  assert.equal(apply(), false);
+  assert.equal(rt.finishApply(pending.id, false), true);
+  assert.equal(rt.applied("assignments", key), undefined);
+  const retry = apply();
+  rt.setField("assignments", key, "inPeriod", false);
+  assert.equal(rt.finishApply(retry.id, true), false);
+  assert.equal(rt.send("weeklyRate", { key, value: 40 }), false);
+  rt.setField("assignments", key, "inPeriod", true);
+  assert.equal(apply(), false);
+  rt.resolvePreview(preview(), true);
+  const last = apply();
+  assert.equal(make().finishApply(last.id, true), false);
+  assert.equal(rt.finishApply(last.id, true), true);
+  assert.equal(rt.finishApply(last.id, true), false);
+  assert.equal(rt.applied("assignments", key), 0);
+  assert.equal(rt.snapshot().state, "applied");
+  assert.equal(rt.visible("weeklyRate"), false);
+  assert.equal(rt.send("weeklyRate", { key, value: "" }), false);
+});
