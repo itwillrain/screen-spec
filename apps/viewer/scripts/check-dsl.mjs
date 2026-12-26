@@ -373,7 +373,7 @@ async function checkFixtures(browser, url) {
     await expect(page.locator("[data-fixture]")).toHaveCount(5);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Viewer fixture checks: four manifests, seven CSV and weekly cases, invalid references and missing data",
+      "PASS Viewer fixture checks: DSL manifest, seven CSV and weekly cases, invalid references and missing data",
     );
   } finally {
     await context.close();
