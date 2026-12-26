@@ -16,7 +16,10 @@ export type DslScreen = Item &
         observations: { name: string; values: Record<string, unknown> }[];
       })
   );
-export type DslProject = { items: (Item & { fields: string[] })[]; screens: Record<string, DslScreen> };
+export type DslProject = {
+  items: (Item & { fields: string[]; transitions?: ScreenView["transitions"] })[];
+  screens: Record<string, DslScreen>;
+};
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
 export async function loadDsl(): Promise<DslProject> {
   const response = await fetch(folder + "first.json");
@@ -28,6 +31,16 @@ export async function loadDsl(): Promise<DslProject> {
       (item) =>
         /^[a-z0-9-]+$/.test(item.id) &&
         ["csv", "weekly", "matrix", "observation"].includes(item.kind) &&
+        (item.transitions === undefined ||
+          (Array.isArray(item.transitions) &&
+            item.transitions.every(
+              (t) =>
+                t &&
+                typeof t.key === "string" &&
+                typeof t.to === "string" &&
+                t.to.length > 0 &&
+                (t.trigger === undefined || typeof t.trigger === "string"),
+            ))) &&
         Array.isArray(item.fields) &&
         item.fields.every((id) => typeof id === "string" && id.length > 0),
     ) ||
@@ -47,11 +60,11 @@ export function directory(screens: ScreenView[], project?: DslProject) {
     issueCount: s.issueCount,
     warnings: s.warnings,
     diagnostics: s.diagnostics,
-    transitions: s.transitions,
+    transitions: s.transitions as ScreenView["transitions"] | undefined,
     dsl: false,
   }));
   const byId = new Map(entries.map((s) => [s.id, s]));
-  for (const { id, title, kind } of project?.items ?? []) {
+  for (const { id, title, kind, transitions } of project?.items ?? []) {
     const old = byId.get(id);
     byId.set(id, {
       group: kind === "observation" ? "操作条件" : "Yabane",
@@ -60,8 +73,9 @@ export function directory(screens: ScreenView[], project?: DslProject) {
       issueCount: 0,
       warnings: [],
       diagnostics: [],
-      transitions: [],
       ...old,
+      // An absent DSL index entry cannot establish that there are zero outgoing edges.
+      transitions: transitions ?? old?.transitions,
       id,
       name: title,
       dsl: true,
