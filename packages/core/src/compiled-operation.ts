@@ -30,10 +30,9 @@ export function resolveOperation(
 } {
   if (!("format" in screen)) {
     const event = screen.events && Object.hasOwn(screen.events, eventId) ? screen.events[eventId] : undefined;
-    if (!event) throw new Error(`Unknown Event "${eventId}"`);
     return {
       operation: prepareOperation(screen, eventId, domain.target),
-      branches: event.branches ?? [],
+      branches: event?.branches ?? [],
       location: `/screen/events/${eventId.replaceAll("~", "~0").replaceAll("/", "~1")}`,
     };
   }

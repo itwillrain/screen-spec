@@ -33,6 +33,8 @@ export function verifyOperationUnavailable(
   rawDomain: unknown,
 ): InvariantVerification {
   const domain = readDomain(rawDomain);
+  if (!("format" in screen) && (!screen.events || !Object.hasOwn(screen.events, eventId)))
+    throw new Error(`Unknown Event "${eventId}"`);
   if ("states" in screen && screen.states && !Object.hasOwn(screen.states, domain.state))
     throw new Error(`Unknown state "${domain.state}"`);
   const { operation, location } = resolveOperation(screen, eventId, domain);
