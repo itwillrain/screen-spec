@@ -1,3 +1,4 @@
+import { createCompositionRuntime } from "../src/composition-runtime.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
@@ -200,4 +201,85 @@ test("不正な編集条件を行の有無によらず拒否する", () => {
   ]) {
     expect(() => bindArray({ ...ir, editable }, [])).toThrow();
   }
+});
+
+test("表示範囲と独立した差分は0・解除・取消を区別し、置換失敗では変わらない", () => {
+  const a = record({ id: "a", rate: 80, weeks: {} }, weeks[0]),
+    b = { ...a, member: "b", override: 50 };
+  const table = bindArray(ir, [a, b]);
+  const x = ["a", weeks[0]] as const,
+    y = ["b", weeks[0]] as const;
+  table.edit(x, 0);
+  table.edit(y, "");
+  const expected = [
+    { key: x, before: null, after: 0 },
+    { key: y, before: 50, after: null },
+  ];
+  table.setWindow([]);
+  const copy = table.changes();
+  expect(copy).toEqual(expected);
+  Object.assign(copy[0], { after: 99 });
+  Object.assign(copy[1].key, { 0: "bad" });
+  expect(table.changes()).toEqual(expected);
+  expect(table.changeAt(x)).toBe(0);
+  expect(table.changeAt(y)).toBeNull();
+  table.setWindow([b, { ...a, inPeriod: false }]);
+  expect(table.edit(x, 25)).toBe(false);
+  expect(table.get(y, "effective")).toBe(80);
+  for (const bad of [b, { ...a, standard: 101 }, { ...a, override: 1 }]) {
+    expect(() => table.setWindow([b, bad], ["b"])).toThrow();
+    expect(table.changes()).toEqual(expected);
+    expect(table.applied(y)).toBe(50);
+  }
+  table.setWindow([a], ["b"]);
+  expect(table.get(x, "effective")).toBe(0);
+  expect(table.changeAt(y)).toBeUndefined();
+  table.edit(x, "");
+  expect(table.changes()).toEqual([]);
+});
+
+test("範囲変更は古い試算・反映を無効化し、再試行成功時だけ非表示分も確定する", () => {
+  const base = record({ id: "a", rate: 80, weeks: {} }, weeks[0]),
+    key = ["a", weeks[0]] as const;
+  const view = { label: "", group: null, when: null, line: 1 };
+  const rt = createCompositionRuntime(
+    {
+      format: "composition-v1",
+      name: "test",
+      title: "test",
+      states: ["edit", "done"],
+      drafts: [],
+      flows: [],
+      arrays: [ir],
+      views: [
+        { ...view, id: "rate", binding: ["number", "assignments", "override", "display"] },
+        { ...view, id: "save", binding: ["apply", "apply"] },
+      ],
+      actions: [{ name: "apply", from: "edit", to: "done", array: "assignments" }],
+    },
+    { assignments: [base] },
+  );
+  const name = "assignments";
+  function start() {
+    rt.resolvePreview(rt.requestPreview(name), true);
+    const op = rt.send("save");
+    assert(op && typeof op === "object" && "id" in op && op.id);
+    return op.id;
+  }
+  expect(rt.send("rate", { key, value: 30 })).toBe(true);
+  const preview = rt.requestPreview(name);
+  rt.setArrayWindow(name, []);
+  expect(rt.resolvePreview(preview, true)).toBe(false);
+  const stale = start();
+  rt.setArrayWindow(name, [base]);
+  expect(rt.finishApply(stale, true)).toBe(false);
+  expect(rt.available("save")).toBe(false);
+  expect(rt.read("rate", key)).toBe(30);
+  expect(rt.finishApply(start(), false)).toBe(true);
+  expect(rt.changeAt(name, key)).toBe(30);
+  rt.setArrayWindow(name, []);
+  expect(rt.finishApply(start(), true)).toBe(true);
+  expect(rt.changes(name)).toEqual([]);
+  rt.setArrayWindow(name, [{ ...base, override: 30 }]);
+  expect(rt.applied(name, key)).toBe(30);
 });

@@ -107,38 +107,50 @@ function prepare(ir: unknown) {
 export function bindArray(ir: unknown, records: readonly Record<string, unknown>[]) {
   const { first, second, inputs, draft, editable, derive } = prepare(ir);
   type Row = { values: Values; applied: number | undefined };
-  const rows = new Map<string, Map<string, Row>>();
-  for (const record of records) {
-    const a = record[first],
-      b = record[second];
-    check(
-      Object.hasOwn(record, first) &&
-        Object.hasOwn(record, second) &&
-        typeof a === "string" &&
-        a &&
-        typeof b === "string" &&
-        b,
-      "missing key",
-    );
-    const group = rows.get(a) ?? new Map<string, Row>();
-    check(!group.has(b), "duplicate key");
-    const values: Values = new Map([["0", 0]]);
-    for (const name of Object.keys(record))
-      check(name === first || name === second || inputs.has(name), "unknown field");
-    for (const [name, kind] of inputs) {
-      if (kind === "draft" && !Object.hasOwn(record, name)) {
-        values.set(name, undefined);
-        continue;
+  type Change = { before: number | null; after: number | null };
+  const dirty = new Map<string, Map<string, Change>>();
+  let rows = build(records, new Set());
+  function build(batch: readonly Record<string, unknown>[], reset: Set<string>) {
+    const next = new Map<string, Map<string, Row>>();
+    for (const record of batch) {
+      const a = record[first],
+        b = record[second];
+      check(
+        Object.hasOwn(record, first) &&
+          Object.hasOwn(record, second) &&
+          typeof a === "string" &&
+          a &&
+          typeof b === "string" &&
+          b,
+        "missing key",
+      );
+      const group = next.get(a) ?? new Map<string, Row>();
+      check(!group.has(b), "duplicate key");
+      const values: Values = new Map([["0", 0]]);
+      for (const name of Object.keys(record))
+        check(name === first || name === second || inputs.has(name), "unknown field");
+      for (const [name, kind] of inputs) {
+        if (kind === "draft" && !Object.hasOwn(record, name)) {
+          values.set(name, undefined);
+          continue;
+        }
+        check(Object.hasOwn(record, name), "missing field");
+        const value = record[name];
+        if (kind === "boolean") check(typeof value === "boolean", "invalid boolean");
+        else percent(value);
+        values.set(name, value);
       }
-      check(Object.hasOwn(record, name), "missing field");
-      const value = record[name];
-      if (kind === "boolean") check(typeof value === "boolean", "invalid boolean");
-      else percent(value);
-      values.set(name, value);
+      const applied = values.get(draft) as number | undefined;
+      const change = reset.has(a) ? undefined : dirty.get(a)?.get(b);
+      if (change) {
+        check(change.before === (applied ?? null), "conflicting applied value");
+        values.set(draft, change.after ?? undefined);
+      }
+      derive(values);
+      group.set(b, { values, applied });
+      next.set(a, group);
     }
-    derive(values);
-    group.set(b, { values, applied: values.get(draft) as number | undefined });
-    rows.set(a, group);
+    return next;
   }
   function row([a, b]: Key) {
     const item = rows.get(a)?.get(b);
@@ -146,6 +158,20 @@ export function bindArray(ir: unknown, records: readonly Record<string, unknown>
     return item;
   }
   return {
+    setWindow(batch: readonly Record<string, unknown>[], resetFirst: readonly string[] = []) {
+      const reset = new Set(resetFirst);
+      rows = build(batch, reset);
+      for (const a of reset) dirty.delete(a);
+    },
+    changes() {
+      const result: (Change & { key: Key })[] = [];
+      for (const [a, group] of dirty)
+        for (const [b, change] of group) result.push({ key: [a, b], ...change });
+      return result;
+    },
+    changeAt([a, b]: Key) {
+      return dirty.get(a)?.get(b)?.after;
+    },
     get(key: Key, name: string) {
       const { values } = row(key);
       check(name !== "0" && values.has(name), "unknown field");
@@ -158,10 +184,19 @@ export function bindArray(ir: unknown, records: readonly Record<string, unknown>
       return row(key).applied;
     },
     edit(key: Key, value: number | "") {
-      const { values } = row(key);
+      const { values, applied } = row(key);
       if (!editable(values)) return false;
       if (value !== "") percent(value);
-      values.set(draft, value === "" ? undefined : value);
+      const [a, b] = key,
+        after = value === "" ? null : value,
+        before = applied ?? null;
+      const group = dirty.get(a);
+      if (before === after) {
+        group?.delete(b);
+        if (group?.size === 0) dirty.delete(a);
+      } else if (group) group.set(b, { before, after });
+      else dirty.set(a, new Map([[b, { before, after }]]));
+      values.set(draft, after ?? undefined);
       derive(values);
       return true;
     },
@@ -176,6 +211,7 @@ export function bindArray(ir: unknown, records: readonly Record<string, unknown>
     },
     apply(succeeded: boolean) {
       if (succeeded !== true) return;
+      dirty.clear();
       for (const group of rows.values())
         for (const item of group.values()) item.applied = item.values.get(draft) as number | undefined;
     },
