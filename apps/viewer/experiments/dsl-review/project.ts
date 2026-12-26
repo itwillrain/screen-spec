@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type Project<T> = { items: { id: string; title: string }[]; screens?: Record<string, T> };
 
@@ -28,5 +28,9 @@ export function useScreen<T extends { id: string }>(project: Project<T>, folder:
     });
     return () => controller.abort();
   }, [screen, id, folder, failed]);
-  return { screen, failed: failed === id, retry: () => setFailed(undefined) };
+  const replace = useCallback(
+    (value: T) => setCache((previous) => new Map(previous).set(value.id, value)),
+    [],
+  );
+  return { screen, replace, failed: failed === id, retry: () => setFailed(undefined) };
 }

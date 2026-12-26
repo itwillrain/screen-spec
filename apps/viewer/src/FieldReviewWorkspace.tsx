@@ -2,6 +2,8 @@ import { relatedApis } from "./connections";
 import { activation, displayValueOf, expectationRows, INPUT_FIELD_TYPES } from "./overview-model";
 import { closeReviewField, pushLocation, trackFilters, restoredFilters } from "./navigation";
 import {
+  lazy,
+  Suspense,
   Fragment,
   useEffect,
   useMemo,
@@ -1530,6 +1532,7 @@ function FieldValues({ field, screen }: { field: FieldView; screen: ScreenView }
   );
 }
 
+const InputEvidence = lazy(() => import("./InputEvidence"));
 function FieldDetail({
   screen,
   item,
@@ -1594,7 +1597,7 @@ function FieldDetail({
         {field.text !== undefined || field.type === "button" || field.type === "label" ? (
           <Detail label="文言" value={field.text} copy />
         ) : null}
-        <Detail label="必須" value={requirement(field)} />
+        <Detail label={field.type === "date" ? "静的定義" : "必須"} value={requirement(field)} />
         {INPUT_FIELD_TYPES.has(field.type) && field.default !== undefined ? (
           <DefaultValueDetail value={field.default} />
         ) : null}
@@ -1606,6 +1609,16 @@ function FieldDetail({
         {section ? <Detail label="セクション" value={section} /> : null}
         {field.width ? <Detail label="幅" value={field.width} code /> : null}
       </dl>
+      {field.type === "date" && (
+        <Suspense fallback={<p>入力条件を確認中…</p>}>
+          <InputEvidence
+            key={screen.id}
+            id={screen.id}
+            field={field.key}
+            optional={requirement(field) === "任意"}
+          />
+        </Suspense>
+      )}
       {apis.length > 0 && (
         <section>
           <h3>関連API</h3>
