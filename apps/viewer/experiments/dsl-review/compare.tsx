@@ -1,9 +1,14 @@
+import { agrees, confirm, outcome, type recorder, type Operation } from "./trace";
 import { useState } from "react";
 import type { Source } from "./navigation";
 export type Values = Record<string, string>;
-export type Session = { observe: () => Values };
+export type Session = { observe: () => Values; trace: ReturnType<typeof recorder> };
 export type Observation = { before: Values; after: Values; result: string };
-export type Step<T> = Observation & { label: string; execute: (session: T) => string };
+export type Step<T> = Observation & {
+  label: string;
+  operations: Operation[];
+  execute: (session: T) => string;
+};
 
 export type Revision<I> = Source & {
   after:
@@ -32,11 +37,17 @@ function compare<T extends Session>(steps: Step<T>[], original: () => T, candida
   let side = "変更前";
   try {
     const left = original();
+    label = "共通Runtimeでの再生";
+    const baseline = left.trace.replay(steps);
+    label = "初期状態";
     const initial = left.observe();
     if (steps.length && differences(initial, steps[0].before).length)
       return { points, error: "変更前の初期状態を再現できませんでした。" };
     side = "変更後";
     const right = candidate();
+    label = "共通Runtimeでの再生";
+    const changed = right.trace.replay(steps);
+    label = "初期状態";
     const changes = differences(initial, right.observe());
     if (changes.length) points.push({ label, changes });
     for (const [i, step] of steps.entries()) {
@@ -44,12 +55,24 @@ function compare<T extends Session>(steps: Step<T>[], original: () => T, candida
       side = "変更前";
       const result = step.execute(left);
       const before = left.observe();
-      if (result !== step.result || differences(step.after, before).length) {
+      if (
+        !confirm(baseline[i][0].before, step.before) ||
+        !confirm(baseline[i].at(-1)!.after, before) ||
+        !agrees(step, baseline[i]) ||
+        result !== step.result ||
+        differences(step.after, before).length
+      ) {
         return { points, error: label + "で変更前の記録を再現できませんでした。" };
       }
       side = "変更後";
       const other = step.execute(right);
-      const delta = differences(before, right.observe());
+      const after = right.observe();
+      if (!confirm(changed[i].at(-1)!.after, after))
+        return { points, error: label + "で変更後の共通Runtimeと表示が一致しません。" };
+      const delta = differences(before, after);
+      const previous = outcome(baseline[i]),
+        next = outcome(changed[i]);
+      if (previous !== next) delta.push({ key: "受理・要求", before: previous, after: next });
       if (result !== other) delta.unshift({ key: "操作結果", before: result, after: other });
       if (delta.length) points.push({ label, changes: delta });
     }
@@ -57,7 +80,10 @@ function compare<T extends Session>(steps: Step<T>[], original: () => T, candida
   } catch {
     return {
       points,
-      error: `${label}で${side}の実行に失敗しました。3例の項目・操作に対応する定義か確認してください。`,
+      error:
+        label === "共通Runtimeでの再生"
+          ? `${side}の共通Runtimeで再生できません。操作や応答先の要求が有効か確認してください。`
+          : `${label}で${side}の実行に失敗しました。3例の項目・操作に対応する定義か確認してください。`,
     };
   }
 }

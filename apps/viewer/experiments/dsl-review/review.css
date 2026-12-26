@@ -1,6 +1,7 @@
+@scope (.dsl-review) {
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--canvas); color: var(--text); font: 1rem/1.65 system-ui, sans-serif; }
-main { margin: 3rem auto; width: min(56rem, 93%); }
+:scope { background: var(--canvas); color: var(--text); font: 1rem/1.65 system-ui, sans-serif; }
+:scope { margin: 3rem auto; width: min(56rem, 93%); }
 header, dt, code, p { color: var(--muted); font-size: .9rem; }
 header { font-weight: 700; letter-spacing: .1em; }
 h1 { font-size: clamp(1.5rem, 5vw, 2rem); margin: .5rem 0; }
@@ -21,7 +22,7 @@ dd { font-size: 1.2rem; font-weight: 650; margin: 0; }
 details { border-top: 1px solid var(--line); padding: .65rem 0; }
 summary { cursor: pointer; }
 pre { overflow: auto; max-height: 23rem; padding: .8rem; background: var(--canvas); }
-@media (max-width: 480px) { main { margin: 1rem auto; } }
+@media (max-width: 480px) { :scope { margin: 1rem auto; } }
 aside { background: var(--warning-wash); border-left: .25rem solid var(--warning); padding: .8rem; margin-top: .8rem; }
 aside strong { overflow-wrap: anywhere; display: block; margin-bottom: .5rem; }
 dialog { width: min(94%, 50rem); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: .8rem; }
@@ -50,3 +51,4 @@ dialog li::marker { color: var(--muted); }
 .pair strong { grid-column: 1 / -1; }
 .pair span { background: var(--panel); padding: .35rem; white-space: pre-wrap; }
 @media (max-width: 600px) { .pair { grid-template-columns: minmax(0,1fr); } }
+}

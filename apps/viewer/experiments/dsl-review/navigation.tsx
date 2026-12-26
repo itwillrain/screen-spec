@@ -20,27 +20,30 @@ function navigate(hash: string, replace = false) {
   window.dispatchEvent(new Event(navigationEvent));
 }
 
-export function useReviewLocation<Name extends string>(examples: Record<Name, Source>, initial: Name) {
+export function useReviewLocation<Name extends string>(names: Name[], initial: Name) {
   const hash = useSyncExternalStore(subscribe, currentHash);
   const [id, revision, anchor, ...rest] = hash.slice(1).split("/");
-  const known = Object.hasOwn(examples, id);
+  const known = names.includes(id as Name);
   const name = known ? (id as Name) : initial;
-  const example = examples[name];
+
   const line = Number(anchor?.slice(1));
   const select = (next: Name) => navigate("#" + next);
   function close() {
     if (history.state?.review === session) history.back();
     else navigate("#" + name, true);
   }
-  let warning;
-  if (hash && !known) warning = "指定された例が見つかりません。最初の例を表示します。";
-  else if (revision !== undefined) {
-    if (revision !== example.revision)
-      warning = "原文の版が異なります。現在の定義と操作結果を確認し直してください。";
-    else if (rest.length || !/^L[1-9]\d*$/.test(anchor ?? "") || line > example.source.split("\n").length)
-      warning = "指定された行が見つかりません。";
+  function locate(example?: Source) {
+    let warning;
+    if (hash && !known) warning = "指定された例が見つかりません。最初の例を表示します。";
+    else if (example && revision !== undefined) {
+      if (revision !== example.revision)
+        warning = "原文の版が異なります。現在の定義と操作結果を確認し直してください。";
+      else if (rest.length || !/^L[1-9]\d*$/.test(anchor ?? "") || line > example.source.split("\n").length)
+        warning = "指定された行が見つかりません。";
+    }
+    return { warning, line: !warning && anchor ? line : undefined };
   }
-  return { name, select, warning, close, line: !warning && anchor ? line : undefined };
+  return { name, select, close, locate };
 }
 
 export function SourceButton({
@@ -51,9 +54,10 @@ export function SourceButton({
 }: {
   name: string;
   example: Source;
-  line: number;
+  line?: number;
   label?: string;
 }) {
+  if (!line) return null;
   return (
     <button aria-haspopup="dialog" onClick={() => navigate(`#${name}/${example.revision}/L${line}`)}>
       {label ?? "DSLの定義へ"}
@@ -76,7 +80,7 @@ export function SourceDialog({ example, line, close }: { example: Source; line: 
   useLayoutEffect(() => {
     const node = dialog.current!;
     if (history.state?.review !== session)
-      document.querySelector<HTMLButtonElement>("nav button[aria-pressed=true]")?.focus();
+      node.closest("main")?.querySelector<HTMLButtonElement>("nav button[aria-pressed=true]")?.focus();
     node.showModal();
     target.current?.scrollIntoView({ block: "center" });
     return () => node.close();

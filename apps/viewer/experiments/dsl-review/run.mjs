@@ -125,11 +125,29 @@ function prepare() {
   }
 }
 const examples = prepare();
-const config = { root, configFile: false, publicDir: false, preview: { host: "127.0.0.1", port: 4186 } };
+const config = {
+  base: "./",
+  root,
+  configFile: false,
+  publicDir: false,
+  preview: { host: "127.0.0.1", port: 4186 },
+};
 async function serve(data, outDir = resolve(root, "dist")) {
   const options = { ...config, build: { outDir, emptyOutDir: outDir === resolve(root, "dist") } };
-  await build({ ...options, plugins: [react()], define: { __EXAMPLES__: JSON.stringify(data) } });
-  return preview(options);
+  await build({ ...options, plugins: [react()] });
+  const labels = { csv: "CSV取り込み", weekly: "週別アサイン", catalog: "商品一覧" };
+  const items = Object.entries(data).map(([id, screen]) => ({
+    id,
+    title: screen.ir?.title ?? labels[id],
+    broken: !!screen.diagnostic,
+  }));
+  writeFileSync(
+    resolve(outDir, "first.json"),
+    JSON.stringify({ items, screens: { csv: { id: "csv", ...data.csv } } }),
+  );
+  for (const id of ["weekly", "catalog"])
+    writeFileSync(resolve(outDir, id + ".json"), JSON.stringify({ id, ...data[id] }));
+  return preview({ ...options, base: checking ? "/screen-spec/viewer/dsl/" : "./" });
 }
 
 if (scaling) {
@@ -141,7 +159,6 @@ if (scaling) {
     await build({
       ...options,
       plugins: [react()],
-      define: { __EXAMPLES__: JSON.stringify({ csv: {}, weekly: {}, catalog: {} }) },
     });
     await measure(options, examples, compile, dir);
   } finally {
@@ -166,7 +183,17 @@ if (scaling) {
     writeFileSync(file, "broken\n");
     const catalog = compile("broken.screen", 1, file);
     const weekly = { ...examples.weekly, after: { ...catalog, description: "不正な変更例" } };
-    const csv = { ...examples.csv, after: { ...examples.csv, description: "同一の定義" } };
+    const csv = {
+      ...examples.csv,
+      after: candidate(
+        examples.csv,
+        "composition-v1",
+        "start parseCsv latest",
+        "start parseCsv reject",
+        "再読込を拒否",
+        dir,
+      ),
+    };
     const partial = await serve({ csv, weekly, catalog }, resolve(dir, "dist"));
     try {
       await checkDiagnostic(partial.resolvedUrls.local[0]);

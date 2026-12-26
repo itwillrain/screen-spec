@@ -1,9 +1,14 @@
-import { createCompiledRuntime, type CompositionIr } from "@screen-spec/core/runtime";
+import { recorder } from "./trace";
+import {
+  createCompiledRuntime,
+  toViewerIr,
+  type ViewerItem,
+  type CompositionIr,
+} from "@screen-spec/core/runtime";
 import type { Revision } from "./compare";
 import { SourceButton } from "./navigation";
 import { useScenario } from "./scenario";
 
-type View = CompositionIr["views"][number];
 const keys = [
   ["a", "w1"],
   ["b", "w1"],
@@ -15,56 +20,107 @@ const actions = (enabled: boolean) => (enabled ? "操作可能" : "操作不可"
 // Synthetic I/O belongs to the example host. Request IDs never leave this session.
 function session(ir: CompositionIr) {
   const weekly = ir.arrays.some((array) => array.array === "assignments");
-  const runtime = createCompiledRuntime(
-    ir,
+  const viewer = toViewerIr(ir);
+  const initial = weekly
+    ? {
+        assignments: [
+          { member: "b", week: "w1", standard: 70, inPeriod: true },
+          { member: "a", week: "w1", standard: 80, inPeriod: false, override: 50 },
+        ],
+      }
+    : {};
+  const runtime = createCompiledRuntime(viewer.program, structuredClone(initial));
+  const trace = recorder(
+    viewer,
+    initial,
     weekly
-      ? {
-          assignments: [
-            { member: "b", week: "w1", standard: 70, inPeriod: true },
-            { member: "a", week: "w1", standard: 80, inPeriod: false, override: 50 },
-          ],
-        }
-      : {},
+      ? ["applyButton", ...keys.map((key) => ({ id: "weeklyRate", key, fields: ["inPeriod", "effective"] }))]
+      : ["candidateTaskCount", "replace", "applyButton"],
   );
-  const previews: string[] = [];
-  const applies: string[] = [];
+  const { record } = trace;
+  type Pending = { id: string; to: number };
+  const previews: Pending[] = [];
+  const applies: Pending[] = [];
+  function start(input: string, csv: string) {
+    const data = { csv };
+    const request = runtime.input("importCsv", input, data);
+    const to = record({ flow: "importCsv", input, data }, request);
+    return request && request.id ? { id: request.id, to } : undefined;
+  }
+  function respond({ id, to }: Pending, reply: string, data: Record<string, unknown>) {
+    const result = runtime.reply("importCsv", id, reply, data);
+    record({ reply, to, data }, result);
+    return result;
+  }
+  let first: Pending | undefined, second: Pending | undefined;
+  function race(stage: number) {
+    if (stage === 0) {
+      first = start("read", "old");
+      return first ? "Aを要求" : "読込要求なし";
+    }
+    if (stage === 1) {
+      second = start("refresh", "new");
+      return second ? "Bを要求" : "再読込要求なし";
+    }
+    if (stage === 2 && second) {
+      const result = respond(second, "success", { candidate: "fresh", count: 2 });
+      second = undefined;
+      return result === false ? "B成功を拒否" : "B成功を受理";
+    }
+    if (!first) throw new Error("Missing A");
+    const result = respond(first, "failure", { error: "obsolete" });
+    first = undefined;
+    return result === false ? "Aの遅延失敗を拒否" : "A失敗を受理";
+  }
+  function stage() {
+    return !first ? 0 : second ? 2 : runtime.snapshot().flows.importCsv.state === "reading" ? 1 : 3;
+  }
   function readCsv(value: number | "failure" | "cancel") {
-    const request = runtime.input("importCsv", "read", { csv: "sample" });
-    if (!request || !request.id) return "読込要求なし";
+    const request = start("read", "sample");
+    if (!request) return "読込要求なし";
     const { id } = request;
     if (value === "cancel") {
-      if (runtime.cancel("importCsv", id, "cancelRead") === false) return "取消を拒否";
-      const late = runtime.reply("importCsv", id, "success", { candidate: "late", count: 2 });
+      const cancelled = runtime.cancel("importCsv", id, "cancelRead");
+      record({ cancel: "cancelRead", to: request.to }, cancelled);
+      if (cancelled === false) return "取消を拒否";
+      const late = respond(request, "success", { candidate: "late", count: 2 });
       return late === false ? "取消後の遅延応答を拒否" : "遅延応答を受理";
     }
     const reply =
       value === "failure"
-        ? runtime.reply("importCsv", id, "failure", { error: "invalid" })
-        : runtime.reply("importCsv", id, "success", { candidate: "sample", count: value });
+        ? respond(request, "failure", { error: "invalid" })
+        : respond(request, "success", { candidate: "sample", count: value });
     return reply === false ? "応答を拒否" : value === "failure" ? "読込失敗" : "読込完了";
   }
   function send(id: string, value?: number | boolean | "", key?: Key) {
     const out = runtime.send(id, { key, value });
+    const to = record({ send: id, key, value }, out);
     if (out === false) return "操作を拒否";
     if (out === true) return "入力を受理";
     if (!out) return "要求なし";
     if (Array.isArray(out)) throw new Error("Ordinary screen requests are not supported by this fixture");
     if ("args" in out) return out.name + " " + JSON.stringify(out.args);
-    applies.push(out.id);
+    applies.push({ id: out.id, to });
     return "反映を要求";
   }
   function request() {
-    previews.push(runtime.requestPreview("assignments"));
+    previews.push({
+      id: runtime.requestPreview("assignments"),
+      to: record({ preview: "assignments" }, { name: "assignments" }),
+    });
     return "試算を要求";
   }
   function reply(kind: "試算" | "反映", ok: boolean) {
-    const id = (kind === "試算" ? previews : applies).shift();
-    if (!id) return "応答対象なし";
+    const pending = (kind === "試算" ? previews : applies).shift();
+    if (!pending) return "応答対象なし";
+    const { id, to } = pending;
     const accepted = kind === "試算" ? runtime.resolvePreview(id, ok) : runtime.finishApply(id, ok);
+    record(kind === "試算" ? { resolve: to, ok } : { finish: to, ok }, accepted);
     return accepted ? kind + (ok ? "成功" : "失敗") : kind + "の古い応答を拒否";
   }
   function period(inside: boolean) {
     runtime.setField("assignments", keys[0], "inPeriod", inside);
+    record({ set: "inPeriod", array: "assignments", key: keys[0], value: inside }, true);
     return "対象 a / w1 の期間を変更";
   }
   function observe(): Record<string, string> {
@@ -95,7 +151,21 @@ function session(ir: CompositionIr) {
     }
     return facts;
   }
-  return { runtime, observe, send, readCsv, period, request, reply, previews, applies };
+  return {
+    viewer,
+    trace,
+    race,
+    stage,
+    runtime,
+    observe,
+    send,
+    readCsv,
+    period,
+    request,
+    reply,
+    previews,
+    applies,
+  };
 }
 
 export function Integrated({
@@ -111,11 +181,15 @@ export function Integrated({
   const { runtime } = live;
   const facts = live.observe();
   const inside = name === "weekly" && runtime.get("assignments", keys[0], "inPeriod") === true;
-  function render(view: View) {
+  const stage = name === "csv" ? live.stage() : 0;
+  const raceLabel = ["Aを読込", "Bを再読込", "B成功（2件）", "A失敗（遅延）"][stage];
+  function render(view: ViewerItem) {
     const { id, label, binding, line } = view;
-    if (!runtime.visible(id)) return null;
+    if (!binding || !label || !runtime.visible(id)) return null;
     const enabled = runtime.available(id);
-    const link = <SourceButton name={name} example={example} line={line} label={label + "の定義"} />;
+    const link = (
+      <SourceButton name={name} example={example} line={line ?? undefined} label={label + "の定義"} />
+    );
     switch (binding[0]) {
       case "label":
         return (
@@ -177,7 +251,7 @@ export function Integrated({
             {!runtime.available(id, keys[0]) && (
               <aside>
                 <strong>a / w1 は{facts.期間}です。編集できません。</strong>
-                <SourceButton name={name} example={example} line={line} />
+                <SourceButton name={name} example={example} line={line ?? undefined} />
               </aside>
             )}
           </div>
@@ -197,7 +271,7 @@ export function Integrated({
                 <strong>
                   現在は {facts.状態}、候補は{facts.受信した候補数}です。反映できません。
                 </strong>
-                <SourceButton name={name} example={example} line={line} />
+                <SourceButton name={name} example={example} line={line ?? undefined} />
               </aside>
             )}
           </div>
@@ -216,12 +290,22 @@ export function Integrated({
       </dl>
       {name === "csv" && (
         <div className="actions">
-          <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
-          <button onClick={() => perform("2件を受信", (s) => s.readCsv(2))}>2件を受信</button>
-          <button onClick={() => perform("読込失敗", (s) => s.readCsv("failure"))}>読込失敗</button>
-          <button onClick={() => perform("取消後に成功応答", (s) => s.readCsv("cancel"))}>
-            取消後に成功応答
+          <button
+            disabled={facts.状態 === "applied"}
+            onClick={() => perform(raceLabel, (s) => s.race(stage))}
+          >
+            {raceLabel}
           </button>
+          {stage === 0 && (
+            <>
+              <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
+              <button onClick={() => perform("2件を受信", (s) => s.readCsv(2))}>2件を受信</button>
+              <button onClick={() => perform("読込失敗", (s) => s.readCsv("failure"))}>読込失敗</button>
+              <button onClick={() => perform("取消後に成功応答", (s) => s.readCsv("cancel"))}>
+                取消後に成功応答
+              </button>
+            </>
+          )}
         </div>
       )}
       {name === "weekly" && runtime.visible("weeklyRate") && (
@@ -231,7 +315,7 @@ export function Integrated({
           </button>
         </div>
       )}
-      {ir.views.map(render)}
+      {live.viewer.items.map(render)}
       {name === "weekly" && (
         <>
           <div className="actions">
