@@ -24,6 +24,7 @@ test("パラメータとAPI、入出力項目と操作を往復する", async ({
   await api.getByRole("button", { name: /screen.route.userId/ }).press("Enter");
   await expect(param).toBeFocused();
   await page.goBack();
+  await expect(api.getByRole("button", { name: /screen.route.userId/ })).toBeFocused();
   await api.getByRole("button", { name: "fields.name" }).press("Enter");
   await expect(page.locator("#field-detail-title")).toContainText("name");
   await page.locator(".field-detail").getByRole("button", { name: "送信 updateUser" }).press("Enter");
@@ -47,6 +48,7 @@ test("画面遷移の参照先から参照元と起点に戻る", async ({ page 
     .getByRole("region", { name: "遷移元" })
     .getByRole("button", { name: /user-list/ })
     .press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
   await page.getByRole("button", { name: "openUser", exact: true }).press("Enter");
   await expect(page.locator('[data-event-id="openUser"]')).toBeFocused();
 });
