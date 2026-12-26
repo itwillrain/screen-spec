@@ -1,3 +1,4 @@
+import { roleDocument } from "../../../examples/pages/permissions/project.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1601,6 +1602,7 @@ test("role list and detail preserve the selected ID and reject unrelated respons
     const file = root + name + ".screen";
     const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
     const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
+    assert.deepEqual(roleDocument(name, ir).screen, screen);
     checkAdminScreen(ir, screen, "Permissions");
     return { ir, screen };
   }
