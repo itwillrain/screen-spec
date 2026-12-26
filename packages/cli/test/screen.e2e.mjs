@@ -1601,8 +1601,7 @@ test("role list and detail preserve the selected ID and reject unrelated respons
   function compile(name) {
     const file = root + name + ".screen";
     const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
-    const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
-    assert.deepEqual(roleDocument(name, ir).screen, screen);
+    const { screen } = roleDocument(name, ir);
     checkAdminScreen(ir, screen, "Permissions");
     return { ir, screen };
   }
@@ -1948,4 +1947,45 @@ test("user list passes the selected ID and user edit respects actor and target i
   page.reply(third.id, { kind: "success", result: { data: { ...user, name: "B" } } });
   assert.equal(page.snapshot().state, "viewing");
   assert.equal(page.snapshot().messages.at(-1), "更新しました");
+});
+
+test("publish Role IR and detailed tabs from the same two DSL sources", async () => {
+  const { publishRoles } = await import("../../../apps/viewer/scripts/publish-roles.mjs");
+  const { validateSpec } = await import("@screen-spec/core");
+  const { pathToFileURL } = await import("node:url");
+  const { mkdirSync, existsSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "roles-"));
+  try {
+    const out = join(dir, "dsl");
+    mkdirSync(out);
+    writeFileSync(join(dir, "manifest.json"), "[]");
+    const items = [];
+    publishRoles(out, items);
+    const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+    assert.deepEqual(
+      items.map((i) => i.id),
+      ["role-list", "role-detail"],
+    );
+    assert.equal(manifest.length, 2);
+    for (const item of items) {
+      const file = "pages/permissions/" + item.id;
+      assert.ok(!existsSync("examples/" + file + ".screen.yaml"));
+      assert.ok(manifest.includes(file + ".view.json"));
+      const raw = readFileSync(join(dir, file + ".view.json"), "utf8");
+      const uri = pathToFileURL(resolve("examples", file + ".view.json")).href;
+      const result = await validateSpec(raw, uri, (url) => readFileSync(new URL(url), "utf8"));
+      assert.deepEqual(result.issues, []);
+      const { screen } = JSON.parse(raw);
+      assert.equal(screen.id, item.id);
+      assert.deepEqual(
+        item.transitions,
+        Object.entries(screen.transitions).map(([key, t]) => ({ key, ...t })),
+      );
+      const example = JSON.parse(readFileSync(join(out, item.id + ".json"), "utf8"));
+      assert.equal(example.source, readFileSync("examples/" + file + ".screen", "utf8"));
+      assert.equal(example.ir.title, screen.name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
