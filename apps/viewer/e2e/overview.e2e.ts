@@ -8,6 +8,7 @@ test("画面一覧から概要を開き、操作と定義を往復する", async
     .getByRole("navigation", { name: "画面ナビゲーション" })
     .getByRole("button", { name: "ユーザー一覧画面" })
     .click();
+  await page.getByRole("button", { name: "設計詳細を開く" }).click();
   const overview = page.getByRole("tabpanel", { name: "概要" });
   await expect(overview).toContainText("読み込み中");
   await page.getByRole("button", { name: "原文を見る" }).click();

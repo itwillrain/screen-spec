@@ -36,6 +36,6 @@ test("通常の閲覧は比較用チャンクを取得しない", async ({ page 
   const requests: string[] = [];
   page.on("request", (req) => requests.push(req.url()));
   await page.goto("/?screen=user-edit");
-  await expect(page.getByRole("tab", { name: "概要" })).toBeVisible();
+  await expect(page.locator('[data-screen="user-edit"] h1')).toContainText("ユーザー編集");
   expect(requests.filter((url) => url.includes("ImpactExperiment"))).toHaveLength(0);
 });
