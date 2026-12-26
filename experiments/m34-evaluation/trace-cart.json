@@ -1,0 +1,57 @@
+{
+  "initial": {
+    "items": [
+      {
+        "id": "chair",
+        "quantity": 2,
+        "limit": 3
+      }
+    ]
+  },
+  "observe": ["CartBody.total", "CartBody.consent", "CartBody.route", "CartBody.next"],
+  "steps": [
+    {
+      "send": "CartBody.retry"
+    },
+    {
+      "respond": 1,
+      "response": {
+        "kind": "success",
+        "result": {
+          "id": "A",
+          "total": 1200
+        }
+      }
+    },
+    {
+      "send": "CartBody.consent",
+      "value": true
+    },
+    {
+      "send": "CartBody.route",
+      "value": true
+    },
+    {
+      "send": "CartBody.item.quantity",
+      "key": ["chair"],
+      "value": 3
+    },
+    {
+      "respond": 5,
+      "response": {
+        "kind": "success",
+        "result": {
+          "id": "B",
+          "total": 1800
+        }
+      }
+    },
+    {
+      "send": "CartBody.consent",
+      "value": true
+    },
+    {
+      "send": "CartBody.next"
+    }
+  ]
+}

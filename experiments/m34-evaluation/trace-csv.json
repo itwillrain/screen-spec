@@ -1,0 +1,37 @@
+{
+  "observe": ["candidateTaskCount", "replace", "applyButton"],
+  "steps": [
+    {
+      "input": "read",
+      "flow": "importCsv",
+      "data": {
+        "csv": "old"
+      }
+    },
+    {
+      "input": "refresh",
+      "flow": "importCsv",
+      "data": {
+        "csv": "new"
+      }
+    },
+    {
+      "reply": "success",
+      "to": 2,
+      "data": {
+        "candidate": "fresh",
+        "count": 2
+      }
+    },
+    {
+      "reply": "failure",
+      "to": 1,
+      "data": {
+        "error": "obsolete"
+      }
+    },
+    {
+      "send": "applyButton"
+    }
+  ]
+}
