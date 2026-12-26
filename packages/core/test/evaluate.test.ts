@@ -65,7 +65,11 @@ describe("Operation Availability と Branch 選択", () => {
 
   it("Yabane の期間と試算の判定は独立。期待値を観測値に使わない", async () => {
     const edit = prepareOperation(await example("yabane/matrix.screen.yaml"), "changeWeek", "a14");
-    const apply = prepareOperation(await example("yabane/weekly.screen.yaml"), "applyPlan");
+    // Isolate the external gate. The real preview lifecycle is exercised in the compiled CLI suite.
+    const apply = prepareOperation(
+      { events: { applyPlan: { from: "editing", to: "applied" } } },
+      "applyPlan",
+    );
     for (const { input, expected } of weeklyCases) {
       const result = edit.evaluate({
         state: "ready",

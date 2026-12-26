@@ -1,37 +1,49 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { ScreenSource, diagnose } from "../src/language.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { DslService } from "../src/dsl.js";
 
-const example = readFileSync(new URL("../../../examples/yabane/weekly.screen.yaml", import.meta.url), "utf8");
-const root = mkdtempSync(join(tmpdir(), "screen-spec-"));
+const service = new DslService(fileURLToPath(new URL("../dist", import.meta.url)));
+const examples = ["weekly", "exchange"].map((name) =>
+  readFileSync(new URL("../../../examples/yabane/screens/" + name + ".screen", import.meta.url), "utf8"),
+);
+const size = Number(process.argv[2] ?? 180);
+assert.ok(size === 180 || size === 300, "expected 180 or 300 screens");
+const docs = Array.from({ length: size }, (_, index) => ({
+  version: 1,
+  text: examples[index % 2].replace(/^screen (\w+)/, "$&" + index),
+  getText() {
+    return this.text;
+  },
+}));
 try {
-  const files = Array.from({ length: 180 }, (_, i) => {
-    const file = join(root, i + ".screen.yaml");
-    writeFileSync(file, example.replace("yabane-weekly", "weekly-" + i));
-    return pathToFileURL(file);
-  });
-  const load = (uri: string) => readFileSync(new URL(uri), "utf8");
   const start = performance.now();
-  const sources = new Map<string, ScreenSource>();
-  for (const file of files) {
-    const source = new ScreenSource(load(file.href));
-    sources.set(file.href, source);
-    assert.deepEqual(await diagnose(source, file.href, load), []);
+  for (const doc of docs) {
+    const source = await service.source(doc);
+    assert.equal(source.issue, undefined);
+    const prefix = doc.text.includes("bind cell.") ? "bind cell." : "importCsv.received.";
+    const offset = doc.text.indexOf(prefix) + prefix.length;
+    assert.ok(source.definition(offset));
   }
-  const initial = performance.now() - start;
-  const uri = files[90].href;
-  const text = sources.get(uri)!.text.replace("eventId: applyPlan", "eventId: typo");
+  const initialMs = performance.now() - start;
+  const doc = docs[90],
+    original = doc.text;
   const edited = performance.now();
-  const source = new ScreenSource(text);
-  sources.set(uri, source);
-  const results = await diagnose(source, uri, load);
-  const change = performance.now() - edited;
-  assert.equal(results.length, 1);
-  assert.match(results[0].message, /typo/);
-  console.log({ screens: sources.size, initialMs: initial, changeMs: change });
+  doc.text = original.replace("cell.override", "cell.wrong");
+  doc.version++;
+  const broken = await service.source(doc);
+  assert.equal(broken.issue?.code, "not-draft");
+  assert.deepEqual(broken.completions(doc.text.indexOf("wrong")), ["override"]);
+  const changeMs = performance.now() - edited;
+  doc.text = original;
+  doc.version++;
+  const restored = await service.source(doc);
+  assert.equal(restored.issue, undefined);
+  assert.equal(
+    restored.definition(original.indexOf("cell.override") + 5)?.start,
+    original.indexOf("override: percent"),
+  );
+  console.log({ screens: size, initialMs, changeMs, repairMs: performance.now() - edited - changeMs });
 } finally {
-  rmSync(root, { recursive: true, force: true });
+  service.dispose();
 }

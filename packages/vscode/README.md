@@ -28,6 +28,13 @@ screen Shop "店" {
 3. 操作側の `-> done` で補完すると、遷移先の `ready` と `done` が候補に出ます。`done` から `state` の宣言に移動できます。
 4. `require canBuy` から `rules` へ、さらに式の `agreed` から `draft` へ移動して、購入条件を追えます。
 
+### CSV・週別の正本で試す
+
+VS Code では Ctrl+Space と F12、LazyVim では補完と `gd`、vim-lsp では補完と `:LspDefinition` を使います。誤記は保存せず元に戻してください。
+
+1. [週別](../../examples/yabane/screens/weekly.screen) の `bind cell.override` を `bind cell.wrong` に変更します。`not-draft` が出たら `cell.` の直後で補完し、候補が `override` だけになることを確認します。修正後は `draft override` へ移動できます。`display cell.shown` の参照先は計算式です。
+2. [CSV](../../examples/yabane/screens/exchange.screen) の `importCsv.received.count` を `importCsv.received.wrong` に変更します。`unknown-received` が出たら `received.` の直後で `candidate`、`count`、`error` を確認します。`count` に戻すと `count = 0` へ、ボタンの `importCsv.apply` からは `input apply` へ移動できます。
+
 ### 解析の範囲
 
 - [M34.2 の3画面](../../docs/domain/action-grammar.md)に対応する Rust 解析器が最初に返したエラーを表示します。[週別](../../examples/yabane/screens/weekly.screen)と[CSV](../../examples/yabane/screens/exchange.screen)は CLI の compile と同じ解析器で診断します。エラー行に該当する名前があればその位置、なければ行の最初の語を示します。週別の bind・display や CSV の受信項目で補完と定義ジャンプを確認できます。構文を受理しても実行できる保証はありません。
@@ -56,32 +63,36 @@ export SCREEN_SPEC_OPENAPI='{"Store":"contracts/store.yaml"}'
 - OpenAPI 3 の YAML / JSON（4,194,304 UTF-16 コード単位まで）を移動時だけ読みます。エディタから同期された未保存の内容を優先します。
 - `paths` 内の HTTP 操作で完全一致が一つのときに限ります。外部 URL、ワークスペース外、`$ref` の追跡、他の `.screen` の同名宣言の探索には対応しません。
 
-## 旧画面 YAML の確認
+## YAML 互換機能の確認
 
+開発用ウィンドウで[テスト用フォーム](test/fixtures/form.screen.yaml)を開き、`eventId: saveForm` の値を消して補完します。`badEvent` で警告、`to: badState` でエラーになります。
 
-開発用ウィンドウで、信頼できるフォルダー内の `*.screen.yaml` または `*.screen.yml` を開きます。Marketplace への公開や常駐サーバーの起動は不要です。
+[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の `email` の `$ref` 値で F12 を押すと、[共通項目](../../examples/components/fields.yaml) の `EmailField` に移動します。共通項目のキーを変えると、保存前でも開いている参照元を再検証します。
 
-1. [週別アサイン](../../examples/yabane/weekly.screen.yaml) の `eventId: applyPlan` を `eventId: ` にして Ctrl+Space を押すと、`applyPlan` が候補に出ます。`target`、レイアウトの `fields`、条件式の `fields.` では項目名が候補です。
-2. `eventId` を `badEvent` にすると未定義イベントの警告が出ます。`applyPlan` に戻すと消えます。状態遷移の `to: applied` を `to: badState` にするとエラーになります。保存後は `pnpm run validate examples/yabane/weekly.screen.yaml` でも確認できます。
-3. [ユーザー編集](../../examples/pages/users/edit.screen.yaml) の `email` の `$ref` 値で F12 を押すと、[共通項目](../../examples/components/fields.yaml) の `EmailField` に移動します。共通項目のキーを変えると、保存前でも開いている参照元を再検証します。
-
-## 範囲と制約
+### YAML の範囲と制約
 
 - 開いた画面とその依存先が対象です。画面間の一括検証には引き続き CLI の複数ファイル指定を使います。Rust の実験用 `.screen` は対象外です。
 - 参照は同じワークスペースフォルダー内のローカルファイルに限定します。シンボリックリンクの実体も確認します。定義移動は同一画面の項目・イベントと、直接の `$ref` のキーに対応します。
 - YAML の構文木は位置の特定に使います。診断位置を値に絞れない場合は所有する定義や親キー、文書先頭に表示します。変更を150 msまとめ、古い版の診断結果は破棄します。
 - 自動テストでは拡張の登録と未保存の変更を VS Code API のテストダブルで確認し、診断内容と終了コードは実際の CLI と照合しています。デスクトップ上の操作は上記手順で確認できます。
 
-## M33 の性能計測
+## DSL の性能計測
 
-ビルド後、ルートで `node --import tsx packages/vscode/test/measure.ts` を実行します。Yabane の週別アサインを画面 ID だけ変えて180ファイル作り、全件の読み込み・索引作成・診断を行い、91件目だけに誤記を加えて再診断します。Node.js 24.24.0、Linux、別プロセス5回、他の品質検査終了後の結果です。
+`pnpm run build:vscode` 後にルートで実行します。
 
-| 計測対象 | 中央値 | 最小〜最大 |
-| --- | ---: | ---: |
-| 180画面の初回処理 | 311 ms | 284〜724 ms |
-| 1画面の編集と再診断 | 1.16 ms | 0.89〜1.22 ms |
+```sh
+node --import tsx packages/vscode/test/measure.ts 180
+node --import tsx packages/vscode/test/measure.ts 300
+```
 
-VS Code の起動、表示、150 ms の入力待ち、外部参照の読み込みは含みません。実際の拡張はプロジェクト全件の事前走査を行いません。通常の CI に追加した拡張バンドルの生成はローカルで72 ms、生成物は約779 KiBでした。Viewer のバンドルに拡張は含めません。
+CSV・週別を半数ずつ、画面名を変えてメモリ上に用意します。初回は Rust プロセス起動、全画面の診断と定義検索を含みます。91画面目の週別で下書きの参照を壊して診断と補完を確認し、修正後に定義を再検索します。
+
+| 画面数 | 初回 | 誤記と補完 | 修正と定義検索 |
+| --- | ---: | ---: | ---: |
+| 180 | 73.31 ms | 1.21 ms | 0.33 ms |
+| 300 | 114.93 ms | 1.21 ms | 0.37 ms |
+
+Linux、Node.js 24.24.0、rustc 1.88.0（-O）、計測コードを JS に変換し別プロセス5回の中央値。ファイル読み込み、エディタ起動、表示、入力待ちは含みません。従来の YAML 計測とは処理範囲が異なります。実際の拡張は全画面を事前走査しません。
 
 ## Neovim・LazyVim と Vim で試す（開発版）
 

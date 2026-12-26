@@ -117,7 +117,7 @@ it("拡張が補完・F12を登録し、参照元は未保存の変更で再診�
 
 it("VS Code の .screen で修正、補完、定義移動が同じ解析結果を使う", async () => {
   vi.clearAllMocks();
-  const doc = document("yabane/weekly.screen");
+  const doc = document("yabane/screens/weekly.screen");
   doc.text =
     'screen Shop "店" { state { initial ready, done } button next "🛒購入" -> checout draft { agreed bool = false } action checkout: ready -> done require agreed }';
   host.documents.splice(0, host.documents.length, doc);
@@ -178,12 +178,14 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
 
 it.each([
   ["weekly", "editable inPeriod", "unknown-name"],
+  ["screens/weekly", "bind cell.override", "not-draft"],
+  ["screens/exchange", "importCsv.received.count", "unknown-received"],
   ["exchange", "copy count", "unknown-field"],
 ])("VS Code の %s.screen で誤記を修正すると診断が消える", async (name, token, code) => {
   vi.clearAllMocks();
   const doc = document("yabane/" + name + ".screen");
   const valid = doc.text.replace(/\r?\n/g, "\r\n");
-  doc.text = valid.replace(token, token.split(" ")[0] + " missingField");
+  doc.text = valid.replace(token, token.replace(/\w+$/, "missingField"));
   const start = doc.text.indexOf("missingField");
   expect(start).toBeGreaterThan(0);
   host.documents.splice(0, host.documents.length, doc);
