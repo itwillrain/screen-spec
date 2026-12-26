@@ -2022,6 +2022,9 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
     const documents = docs.map(({ screen }) => ({ id: screen.id, screen }));
     assert.equal(documents.length, 8);
     assert.deepEqual(analyzeProject(documents), []);
+    const usersAndAudit = documents.filter(({ id }) => ["user-edit", "user-list", "audit-log"].includes(id));
+    assert.equal(usersAndAudit.length, 3);
+    assert.deepEqual(analyzeProject(usersAndAudit), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
