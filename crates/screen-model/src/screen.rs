@@ -186,7 +186,13 @@ impl<'s> Parser<'s> {
             return Err(("syntax", t.start));
         }
         let starts = t.text.as_bytes()[0];
-        let Some(alts) = rules().get(k) else {
+        // Terminals dominate speculative parses. Avoid a grammar hash lookup for each one.
+        let production = if k.starts_with('"') {
+            None
+        } else {
+            rules().get(k)
+        };
+        let Some(alts) = production else {
             let yes = match k {
                 "STR" => starts == b'"',
                 "NUM" => starts.is_ascii_digit(),
@@ -225,6 +231,14 @@ impl<'s> Parser<'s> {
             _ => None,
         };
         'alt: for seq in alts.iter().chain(extension.into_iter().flatten()) {
+            // A required leading literal can reject a branch without allocating a node.
+            let first = seq[0];
+            if first.starts_with('"')
+                && first.ends_with('"')
+                && &first[1..first.len() - 1] != t.text
+            {
+                continue;
+            }
             let mut pos = p;
             let mut children = vec![];
             for symbol in seq {
