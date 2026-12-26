@@ -41,3 +41,12 @@ dialog li::marker { color: var(--muted); }
 .changes { list-style: none; padding: 0; margin: 0; }
 .changes li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; justify-content: space-between; border-top: 1px solid var(--line); padding: .35rem 0; }
 .timeline [role=alert] { color: var(--error); }
+.revision { margin: 1rem 0; overflow-wrap: anywhere; }
+.revision h3 { margin-bottom: .5rem; }
+.revision code { display: block; white-space: pre-wrap; padding: .5rem; margin-bottom: .5rem; background: var(--canvas); }
+.revision [aria-live] { color: var(--accent); font-weight: bold; }
+.point { border-left: .25rem solid var(--accent); padding: .7rem; margin: .6rem 0; background: var(--canvas); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem; padding-top: .5rem; }
+.pair strong { grid-column: 1 / -1; }
+.pair span { background: var(--panel); padding: .35rem; white-space: pre-wrap; }
+@media (max-width: 600px) { .pair { grid-template-columns: minmax(0,1fr); } }

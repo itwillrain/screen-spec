@@ -5,8 +5,9 @@ import "../../src/themes.css";
 import "./review.css";
 
 import { useScenario } from "./scenario";
-import { SourceButton, SourceDialog, useReviewLocation, type Source } from "./navigation";
-type Example<T> = Source &
+import { SourceButton, SourceDialog, useReviewLocation } from "./navigation";
+import type { Revision } from "./compare";
+type Example<T> = Revision<T> &
   ({ ir: T; diagnostic?: never } | { ir: null; diagnostic: { message: string; line?: number } });
 type WeeklyIr = { format: "array-v1"; editable: string };
 declare const __EXAMPLES__: {
@@ -145,7 +146,7 @@ function csvSession(ir: FlowIr) {
 }
 
 function Csv({ ir }: { ir: FlowIr }) {
-  const { session, perform, last, history } = useScenario(() => csvSession(ir));
+  const { session, perform, last, history } = useScenario(ir, examples.csv, csvSession);
   const { flow, replace } = session;
   const count = flow.received("count");
   const available = flow.available("apply", { replace });
@@ -183,8 +184,8 @@ function Csv({ ir }: { ir: FlowIr }) {
 const key = ["a", "w1"] as const;
 const percent = (value: unknown) => (value === undefined ? "空欄" : String(value) + "%");
 function Weekly({ ir }: { ir: WeeklyIr }) {
-  const { session, perform, history, count } = useScenario(() => {
-    const cells = createCompiledRuntime(ir, [
+  const { session, perform, history, count } = useScenario(ir, examples.weekly, (input) => {
+    const cells = createCompiledRuntime(input, [
       { member: "b", week: "w1", standard: 70, inPeriod: true },
       { member: "a", week: "w1", standard: 80, inPeriod: false, override: 50 },
     ]);
@@ -251,8 +252,8 @@ function Weekly({ ir }: { ir: WeeklyIr }) {
 }
 
 function Catalog({ ir }: { ir: ScreenIr }) {
-  const { session, perform, history, last } = useScenario(() => {
-    const runtime = createCompiledRuntime(ir, {
+  const { session, perform, history, last } = useScenario(ir, examples.catalog, (input) => {
+    const runtime = createCompiledRuntime(input, {
       products: [
         { id: "a", quantity: 1, limit: 2 },
         { id: "b", quantity: 1, limit: 4 },

@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { build, preview } from "vite";
 
@@ -36,15 +36,72 @@ function compile(path, expected, file = resolve(root, "../../../..", path)) {
   }
   if (result.status !== 0) throw new Error("Compiler failed for " + path + ": " + result.stderr);
   const ir = JSON.parse(result.stdout);
-  if ((ir.format ?? ir.version) !== expected) throw new Error("Unsupported IR: " + path);
+  if (expected !== undefined && (ir.format ?? ir.version) !== expected)
+    throw new Error("Unsupported IR: " + path);
   return { path, ir, source, revision };
 }
 
-const examples = {
-  csv: compile("examples/yabane/exchange.screen", "flow-v1"),
-  weekly: compile("examples/yabane/weekly.screen", "array-v1"),
-  catalog: compile("experiments/ir-verification/catalog.screen", 1),
-};
+// Demo changes are applied to temporary copies only. Never silently substitute one
+// for a missing file in a user-supplied revision.
+function candidate(base, expected, from, to, description, dir) {
+  const name = basename(base.path);
+  const file = resolve(dir, name);
+  if (external) {
+    if (!existsSync(file)) return { error: name + " が変更後のディレクトリにありません。" };
+    description = "指定ファイル · " + name;
+  } else {
+    if (base.source.split(from).length !== 2) return { error: "変更例の対象を一意に特定できません。" };
+    writeFileSync(file, base.source.replace(from, to));
+  }
+  const compiled = compile(name, undefined, file);
+  if (compiled.ir && (compiled.ir.format ?? compiled.ir.version) !== expected)
+    return { error: name + " のIR形式が変更前と一致しません。" };
+  return { ...compiled, description };
+}
+
+const checking = process.argv.includes("--check");
+const external = checking ? undefined : process.env.SCREEN_REVIEW_AFTER;
+if (checking && process.env.SCREEN_REVIEW_AFTER) console.log("--check は組み込みの変更例を検査します。");
+function prepare() {
+  const csv = compile("examples/yabane/exchange.screen", "flow-v1");
+  const weekly = compile("examples/yabane/weekly.screen", "array-v1");
+  const catalog = compile("experiments/ir-verification/catalog.screen", 1);
+
+  const dir = external || mkdtempSync(resolve(tmpdir(), "screen-after-"));
+  try {
+    return {
+      csv: {
+        ...csv,
+        after: candidate(csv, "flow-v1", "when count > 0", "", "変更例 · 反映の件数条件を削除", dir),
+      },
+      weekly: {
+        ...weekly,
+        after: candidate(
+          weekly,
+          "array-v1",
+          "then override else 0",
+          "then chosen else 0",
+          "変更例 · 空欄時に標準値を表示",
+          dir,
+        ),
+      },
+      catalog: {
+        ...catalog,
+        after: candidate(
+          catalog,
+          1,
+          "range 1..product.limit",
+          "range 1..4",
+          "変更例 · 数量上限を4に固定",
+          dir,
+        ),
+      },
+    };
+  } finally {
+    if (!external) rmSync(dir, { recursive: true, force: true });
+  }
+}
+const examples = prepare();
 const config = { root, configFile: false, publicDir: false, preview: { host: "127.0.0.1", port: 4186 } };
 async function serve(data, outDir = resolve(root, "dist")) {
   const options = { ...config, build: { outDir, emptyOutDir: outDir === resolve(root, "dist") } };
@@ -52,7 +109,7 @@ async function serve(data, outDir = resolve(root, "dist")) {
   return preview(options);
 }
 
-if (process.argv.includes("--check")) {
+if (checking) {
   for (const example of Object.values(examples)) {
     if (example.diagnostic) throw new Error(example.path + ": " + example.diagnostic.message);
   }
@@ -70,7 +127,9 @@ if (process.argv.includes("--check")) {
     const file = resolve(dir, "broken.screen");
     writeFileSync(file, "broken\n");
     const catalog = compile("broken.screen", 1, file);
-    const partial = await serve({ ...examples, catalog }, resolve(dir, "dist"));
+    const weekly = { ...examples.weekly, after: { ...catalog, description: "不正な変更例" } };
+    const csv = { ...examples.csv, after: { ...examples.csv, description: "同一の定義" } };
+    const partial = await serve({ csv, weekly, catalog }, resolve(dir, "dist"));
     try {
       await checkDiagnostic(partial.resolvedUrls.local[0]);
     } finally {
