@@ -11,9 +11,11 @@ const catalog = new URL("../../ir-verification/catalog.screen", import.meta.url)
 
 export function summarize(record) {
   const { participant, clean, helped, outcome, elapsedMs, setupMs, operationMs } = record;
+  const lap = record.firstDiagnosticMs;
   const timed =
     [elapsedMs, setupMs, operationMs].every((n) => Number.isSafeInteger(n) && n > 0) &&
-    elapsedMs >= setupMs + operationMs;
+    elapsedMs > setupMs + operationMs &&
+    (lap == null || (Number.isSafeInteger(lap) && lap >= setupMs && lap < elapsedMs));
   const eligible =
     timed &&
     Number.isSafeInteger(record.attempts) &&
@@ -23,6 +25,7 @@ export function summarize(record) {
     helped === false &&
     outcome === "verified";
   return {
+    editAndRecheckMs: timed && lap != null ? elapsedMs - lap : null,
     outsideMs: timed ? elapsedMs - setupMs - operationMs : null,
     withinFiveMinutes: eligible ? elapsedMs <= 300000 : null,
   };
@@ -49,19 +52,9 @@ function check(binary, file) {
     const runtime = createIrRuntime(ir, { products: [{ id, quantity: 1, limit }] });
     const accepted = runtime.send("product.quantity", { key, value }) !== false;
     const quantity = expected ? value : 1;
-    if (accepted !== expected || runtime.read("product.quantity", key) !== quantity)
-      return (
-        id +
-        "（上限 " +
-        limit +
-        "）の数量 " +
-        value +
-        " は" +
-        (expected ? "受理" : "拒否") +
-        "し、数量を " +
-        quantity +
-        " にしてください。"
-      );
+    const actual = runtime.read("product.quantity", key);
+    if (accepted !== expected || actual !== quantity)
+      return `${id}（上限 ${limit}）の数量 ${value} → 実際は${accepted ? "受理" : "拒否"}、数量 ${actual}。期待は${expected ? "受理" : "拒否"}、数量 ${quantity}。`;
     runtime.send("product.add", { key });
     const selected = runtime.snapshot().data.selected;
     if (selected?.id !== id || selected.quantity !== quantity)
@@ -142,6 +135,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(result.outcome === "verified" ? "再検証成功" : "未完了");
       console.log(JSON.stringify(result));
       if (result.outcome !== "verified") process.exitCode = 1;
+    } catch (error) {
+      if (error.path !== "rustc") throw error;
+      console.log("導入失敗。rustc --version と cc --version でコンパイラとリンカーを確認してください。");
+      console.log(JSON.stringify({ outcome: "setup-failed", attempts: 0, setupMs: null, operationMs: null }));
+      process.exitCode = 1;
     } finally {
       reader.close();
     }
