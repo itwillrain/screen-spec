@@ -43,6 +43,10 @@ test("admin migration reports changes at the original external contract path", (
 test("optional route values cannot always supply mandatory OpenAPI path arguments", () => {
   const { screens, apis } = load();
   const gap = "notification-edit#/apiBindings/updateNotification/request/path/notificationId";
+  assert.deepEqual(routeGaps(screens, apis), []);
+  const edit = screens.find((s) => s.id === "notification-edit");
+  assert.equal(edit.apiBindings.createNotification.request.path, undefined);
+  edit.params.path.notificationId.required = false;
   assert.deepEqual(routeGaps(screens, apis), [gap]);
   const detail = screens.find((s) => s.id === "role-detail");
   detail.params.path.roleId.required = false;

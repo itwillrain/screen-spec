@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { roleDocument, roleIds } from "./permissions/project.mjs";
+import { notificationDocument } from "./notifications/project.mjs";
 import { auditDocument } from "./audit/project.mjs";
 
 const local = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -14,6 +15,12 @@ export const sources = [
     project: (ir) => roleDocument(id, ir),
   })),
   { id: "audit-log", kind: "audit", base: "audit/log", project: auditDocument },
+  ...["list", "detail", "edit"].map((name) => ({
+    id: "notification-" + name,
+    kind: "notification",
+    base: "notifications/" + name,
+    project: (ir) => notificationDocument(name, ir),
+  })),
 ];
 
 export function compileAdmin(id) {

@@ -1,3 +1,4 @@
+import { notificationDocument } from "../../../examples/pages/notifications/project.mjs";
 import "../../../experiments/admin-migration/notification.node-test.mjs";
 import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
 import { auditDocument } from "../../../examples/pages/audit/project.mjs";
@@ -1611,6 +1612,11 @@ function checkAdminScreen(ir, screen, namespace) {
       assert.equal(call.pending, path.to);
       if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
       if (path.onError) assert.equal(call.failure.to, path.onError.to);
+      if (namespace === "Notifications" && call.unknown) {
+        const uncertain = path.onError.cases.find((c) => c.when.code === "RESULT_UNKNOWN");
+        assert.equal(uncertain.to, call.unknown.to);
+        assert.equal(uncertain.expects.message.text, call.unknown.effects.find(([op]) => op === "show")[1]);
+      }
     }
   }
 }
@@ -1756,12 +1762,11 @@ test("role list and detail preserve the selected ID and reject unrelated respons
 
 test("notification selection, archive and edit stay bound to the requested item", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
-  const { parseYaml } = await import("@screen-spec/core");
   const root = "examples/pages/notifications/";
   const compile = (name) => {
     const file = root + name + ".screen";
-    const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
     const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
+    const { screen } = notificationDocument(name, ir);
     checkAdminScreen(ir, screen, "Notifications");
     return (initial) => createCompiledRuntime(ir, initial);
   };
@@ -2007,22 +2012,34 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
     const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
     assert.deepEqual(
       items.map((i) => i.id),
-      ["role-list", "role-detail", "audit-log"],
+      [
+        "role-list",
+        "role-detail",
+        "audit-log",
+        "notification-list",
+        "notification-detail",
+        "notification-edit",
+      ],
     );
-    assert.equal(manifest.length, 3);
+    assert.equal(manifest.length, 6);
     const docs = await Promise.all(
       discoverSpecFiles(resolve("examples")).screens.map((file) =>
         resolveDocument(resolve("examples", file)),
       ),
     );
     for (const item of items) {
-      const file = item.id === "audit-log" ? "pages/audit/log" : "pages/permissions/" + item.id;
+      const file =
+        item.kind === "notification"
+          ? "pages/notifications/" + item.id.slice(13)
+          : item.id === "audit-log"
+            ? "pages/audit/log"
+            : "pages/permissions/" + item.id;
       assert.ok(!existsSync("examples/" + file + ".screen.yaml"));
       assert.ok(manifest.includes(file + ".view.json"));
       const raw = readFileSync(join(dir, file + ".view.json"), "utf8");
       const uri = pathToFileURL(resolve("examples", file + ".view.json")).href;
       const result = await validateSpec(raw, uri, nodeFileLoader);
-      assert.equal(result.valid, true);
+      assert.equal(result.valid, true, JSON.stringify(result.issues));
       docs.push(await resolveRefs(JSON.parse(raw), uri, nodeFileLoader));
       assert.deepEqual(result.issues, []);
       const { screen } = JSON.parse(raw);
@@ -2047,6 +2064,30 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
     const usersAndAudit = documents.filter(({ id }) => ["user-edit", "user-list", "audit-log"].includes(id));
     assert.equal(usersAndAudit.length, 3);
     assert.deepEqual(analyzeProject(usersAndAudit), []);
+    const notices = documents.filter(({ id }) => id.startsWith("notification-"));
+    assert.equal(notices.length, 3);
+    assert.deepEqual(analyzeProject(notices), []);
+    const byId = Object.fromEntries(notices.map(({ id, screen }) => [id, screen]));
+    assert.equal(
+      byId["notification-list"].fields.keyword.validations[0].message,
+      "検索キーワードは100文字以内で入力してください",
+    );
+    assert.equal(byId["notification-detail"].fields.archiveButton.visibleWhen, 'fields.status != "archived"');
+    const edit = byId["notification-edit"];
+    assert.equal(edit.fields.publishAt.visibleWhen, 'fields.deliveryTiming == "scheduled"');
+    assert.ok(edit.fields.saveButton.enabledWhen.includes('fields.title != ""'));
+    for (const [id, rule, message] of [
+      ["title", "maxLength", "タイトルは100文字以内で入力してください"],
+      ["body", "maxLength", "本文は5000文字以内で入力してください"],
+      ["channel", "required", "配信先を選択してください"],
+      ["publishAt", "minDate", "公開日時は現在より後の日時を指定してください"],
+    ])
+      assert.equal(edit.fields[id].validations.find((v) => v.rule === rule).message, message);
+    for (const id of ["save", "create"])
+      assert.deepEqual(
+        edit.events[id].branches.map((b) => b.onSuccess.expects.message.text),
+        ["公開予約しました", "公開しました"],
+      );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
