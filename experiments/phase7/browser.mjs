@@ -20,13 +20,34 @@ function compare(ir, field, sequence, expected, runtime, actual) {
     screen: ir.name,
     field,
     line: item?.line,
+    source: ir.name === "Air" ? "air.screen" : "deliveryChange().source",
     sequence,
     expected,
     runtime,
     actual,
   });
-  if (actual === undefined || runtime === undefined || !item) throw new Error("Unobserved " + detail);
+  if (actual === undefined || runtime === undefined || !item || item.line === null)
+    throw new Error("Unobserved " + detail);
   if (runtime !== expected || actual !== expected) throw new Error("Mismatch " + detail);
+}
+
+// Expected order request positions (one-based), independent of either implementation.
+const cases = {
+  U2: ["ordering", [6]],
+  U1: ["checking", [6]],
+  R3: ["ready", []],
+  R1: ["ready", []],
+  P1: ["ready", [6]],
+  P2: ["ready", [6]],
+  declined: ["ready", [6]],
+  cancel: ["completed", [8]],
+  quantityRecovery: ["completed", [9]],
+  reconsent: ["completed", [6, 11]],
+  retry: ["completed", [6, 10]],
+};
+async function visibleControl(locator) {
+  if ((await locator.count()) !== 1) return undefined;
+  return locator.isVisible();
 }
 
 async function runOrder(page, ir, id, duplicate) {
@@ -41,16 +62,26 @@ async function runOrder(page, ir, id, duplicate) {
   let count = 0;
   for (const [index, step] of paths[id][0].entries()) {
     sequence.push(step.send ?? step.reply.code ?? step.reply.kind);
-    const accepted = !(index === paths[id][0].length - 1 && ["U2", "U1", "R3"].includes(id));
+    const accepted = !(
+      index === paths[id][0].length - 1 && ["U2", "U1", "R3", "R1", "P1", "P2"].includes(id)
+    );
     let calls;
     if (step.send) {
       calls = rt.send(step.send, step.input);
       const target = control(step.send);
-      compare(ir, step.send, sequence, accepted, calls !== false, await target.isEnabled());
+      compare(
+        ir,
+        step.send,
+        sequence,
+        accepted,
+        calls !== false,
+        (await visibleControl(target)) ? await target.isEnabled() : undefined,
+      );
       if (step.input?.key) {
         await target.fill(String(step.input.value));
         await target.blur();
       } else if (step.input) await target.setChecked(step.input.value);
+      else if (accepted) await target.click();
       else await target.evaluate((el) => el.click());
     } else {
       calls = rt.replyScreen(requests.get(step.request), step.reply);
@@ -62,7 +93,7 @@ async function runOrder(page, ir, id, duplicate) {
       if (call.api === "Store.createOrder") count++;
     }
     const snapshot = rt.snapshot();
-    const expectedCount = index >= { U2: 5, U1: 5, R3: Infinity, cancel: 7, quantityRecovery: 8 }[id] ? 1 : 0;
+    const expectedCount = cases[id][1].filter((stepNumber) => stepNumber <= index + 1).length;
     compare(
       ir,
       "Review.submit",
@@ -80,7 +111,17 @@ async function runOrder(page, ir, id, duplicate) {
       rt.available("Review.submit"),
       await control("Review.submit").isEnabled(),
     );
-    if (index >= 3) {
+    if (step.reply?.kind === "failure" || step.send === "CartBody.item.quantity") {
+      compare(
+        ir,
+        "CartBody.consent",
+        sequence,
+        false,
+        snapshot.data.agreed,
+        await control("CartBody.consent").isChecked(),
+      );
+    }
+    if (index >= 3 && id !== "R1") {
       compare(
         ir,
         "CartBody.route",
@@ -91,18 +132,11 @@ async function runOrder(page, ir, id, duplicate) {
       );
     }
   }
-  const expected = {
-    U2: "ordering",
-    U1: "checking",
-    R3: "ready",
-    cancel: "completed",
-    quantityRecovery: "completed",
-  };
   compare(
     ir,
     "Review.submit",
     sequence,
-    expected[id],
+    cases[id][0],
     rt.snapshot().state,
     await control("status").textContent(),
   );
@@ -131,7 +165,7 @@ async function recover(page, ir, acknowledged, forget) {
       sequence,
       expected,
       rt.available("acknowledge"),
-      await page.locator("#acknowledge").isVisible(),
+      await visibleControl(page.locator("#acknowledge")),
     );
     if (event === "missing")
       compare(
@@ -150,8 +184,11 @@ export async function verifyBrowser(cart, sensor) {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(2500);
-    for (const id of ["U2", "U1", "R3", "cancel", "quantityRecovery"]) await runOrder(page, cart, id, true);
+    for (const id of Object.keys(cases)) await runOrder(page, cart, id, false);
     for (const seen of [false, true]) await recover(page, sensor, seen, false);
+    await page.locator("#acknowledge").evaluate((element) => element.remove());
+    const missing = await visibleControl(page.locator("#acknowledge"));
+    assert.throws(() => compare(sensor, "acknowledge", ["missing"], false, false, missing), /Unobserved/);
     await assert.rejects(runOrder(page, cart, "U2", true), /Mismatch.*Review.submit/);
     await assert.rejects(recover(page, sensor, true, true), /Mismatch.*acknowledge.*missing.*alert/);
   } finally {
