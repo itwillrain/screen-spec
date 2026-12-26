@@ -9,7 +9,7 @@ for (const { at, code, detail } of issues) console.log(at, code, detail);
 
 ## 設計レビューでの利用例
 
-[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の更新操作には、[Users API](../../examples/openapi/users.yaml) のパス共通引数 userId が必要。画面の request.path に画面ルートの userId を結び、画面が扱う 400 をサンプルの PUT 応答に明記した。[テスト](../../packages/core/test/api-contract.test.ts) では修正前の状態をコピー上で再現し、次の2箇所を特定する。
+[ユーザー編集](../../examples/pages/users/edit.screen) の更新操作には、[Users API](../../examples/openapi/users.yaml) のパス共通引数 userId が必要。画面の request.path に画面ルートの userId を結び、画面が扱う 400 をサンプルの PUT 応答に明記した。[テスト](../../packages/core/test/api-contract.test.ts) では修正前の状態をコピー上で再現し、次の2箇所を特定する。
 
 - missing-required — `/screen/apiBindings/updateUser/request/path/userId`
 - undeclared-status — `/screen/events/submit/onError/cases/0/when/status`

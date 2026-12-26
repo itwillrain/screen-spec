@@ -1,3 +1,4 @@
+import { compileAdmin } from "../../examples/pages/compile.mjs";
 import { readFileSync } from "node:fs";
 import { compareSpecifications, parseYaml, resolveRefs, stringifyYaml } from "@screen-spec/core";
 import { prepareButtonObservation } from "@screen-spec/core/runtime";
@@ -27,10 +28,12 @@ export async function revision(limit, label, document = catalog()) {
   const screens = {};
   for (const url of [
     new URL("create.json", import.meta.url),
-    new URL("pages/users/edit.screen.yaml", examples),
-    new URL("pages/users/list.screen.yaml", examples),
+    new URL("pages/users/edit.view.json", examples),
+    new URL("pages/users/list.view.json", examples),
   ]) {
-    const doc = parseYaml(read(url));
+    const doc = url.pathname.endsWith(".view.json")
+      ? compileAdmin(url.pathname.endsWith("edit.view.json") ? "user-edit" : "user-list").document
+      : parseYaml(read(url));
     const { id, fields, apiBindings } = doc.screen ?? doc;
     const resolved = await resolveRefs(fields, url.href, (uri) => {
       if (!files.has(uri)) throw new Error("Unexpected field reference: " + uri);

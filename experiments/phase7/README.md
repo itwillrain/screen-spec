@@ -13,7 +13,7 @@ node --test --test-name-pattern=M37 packages/cli/test/screen.e2e.mjs
 
 ## 管理系の一覧から更新へ
 
-[一覧](../../examples/pages/users/list.screen.yaml)の toUserEdit と[編集](../../examples/pages/users/edit.screen.yaml)の params.path、submit、updateUser、[OpenAPI](../../examples/openapi/users.yaml)を参照する。#62 の遷移先検査、#65 のAPI照合と #106 のメール定義を再利用する。運転例の userId は一覧の選択行を模した呼出側の値。実際の一覧の遷移宣言には引数の割当がなく、呼出側が渡す必要がある。
+[一覧](../../examples/pages/users/list.screen)の toUserEdit と[編集](../../examples/pages/users/edit.screen)の params.path、submit、updateUser、[OpenAPI](../../examples/openapi/users.yaml)を参照する。#62 の遷移先検査、#65 のAPI照合と #106 のメール定義を再利用する。運転例の userId は一覧の選択行を模した呼出側の値。実際の一覧の遷移宣言には引数の割当がなく、呼出側が渡す必要がある。
 
 チェック対象は編集状態から更新を要求する場面。閲覧・編集開始の可否は別に評価する。操作主体 actor と対象者の role は別の値。権限未取得なら判定不能、閲覧者なら更新不可。実際の認証とサーバー認可は外部の責務。正常→遷移先欠落、必須引数不足、型違い、権限違反→各修正後を比較し、API上限だけが50の対照でも矛盾を検出する。
 

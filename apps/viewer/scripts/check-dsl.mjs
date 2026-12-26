@@ -40,6 +40,8 @@ async function check(browser, url, width) {
       "notification-list",
       "notification-detail",
       "notification-edit",
+      "user-list",
+      "user-edit",
     ])
       await expect(page.locator('[data-nav-id="' + id + '"]')).toHaveCount(1);
     await click("yabane-exchange");

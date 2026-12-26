@@ -2,7 +2,7 @@
 
 #106 の検証用。既存の [EmailField](../../examples/components/fields.yaml) から型・必須・表示名を、参照先の [EmailFormat](../../examples/components/validations.yaml) から形式を取る。現行のメールに最大長はない。編集画面の50字制限は氏名用。公開版に新しい制約を加えず、`revision(50)` と `revision(100)` で共有定義にだけ最大長を設定して比較する。
 
-[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の実際の項目とリクエスト対応、新規作成の[入力部分の例](create.json) を使う。新規作成は既存の createUser に結び付けた検証用の抜粋で、公開画面ではない。両方とも純粋な参照を使い、新構文は不要。入力単位の DSL を生成し、形式・長さの判定を valid として渡す。#105 の観測時に欠損・null・型違いは判定不能、形式違反・長さ超過は拒否。入力から渡された valid は信用しない。
+[ユーザー編集](../../examples/pages/users/edit.screen) の実際の項目とリクエスト対応、新規作成の[入力部分の例](create.json) を使う。新規作成は既存の createUser に結び付けた検証用の抜粋で、公開画面ではない。両方とも純粋な参照を使い、新構文は不要。入力単位の DSL を生成し、形式・長さの判定を valid として渡す。#105 の観測時に欠損・null・型違いは判定不能、形式違反・長さ超過は拒否。入力から渡された valid は信用しない。
 
 ## 変更前に固定した期待値
 

@@ -73,7 +73,7 @@ function document(path: string) {
   };
 }
 it("拡張が補完・F12を登録し、参照元は未保存の変更で再診断される", async () => {
-  const screen = document("pages/users/edit.screen.yaml");
+  const screen = document("../packages/vscode/test/fixtures/reference.screen.yaml");
   const shared = document("components/fields.yaml");
   host.documents.push(screen, shared);
   const subscriptions: ExtensionContext["subscriptions"] = [];

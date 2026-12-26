@@ -14,7 +14,8 @@ import { resolveDocument } from "../../packages/core/dist/node.js";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const json = (relative) => JSON.parse(readFileSync(path(relative), "utf8"));
-const { screen } = await resolveDocument(path("../pages/users/edit.screen.yaml"));
+await import("../pages/users/generate.mjs");
+const { screen } = await resolveDocument(path("../pages/users/edit.view.json"));
 const { testData } = await resolveDocument(path("../fixtures/users/edit.fixtures.yaml"));
 const coverage = calculateBranchCoverage(screen, "edit", json("../pages/users/edit.edit.coverage.json"), [
   testData,

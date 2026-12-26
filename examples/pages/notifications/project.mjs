@@ -233,7 +233,7 @@ export function notificationDocument(name, ir) {
       go("list", button("cancelButton", "キャンセル"));
       const save = button("saveButton", "保存", {
         enabledWhen:
-          'fields.title != "" && fields.body != "" && fields.channel != "" && (fields.deliveryTiming == "now" || fields.publishAt != "")',
+          'fields.title != "" && fields.body != "" && fields.channel != "" && fields.deliveryTiming == "now" || fields.title != "" && fields.body != "" && fields.channel != "" && fields.deliveryTiming == "scheduled" && fields.publishAt != ""',
       });
       const create = event(views.get("createSaveButton"), "submit");
       for (const id of [save, create]) {

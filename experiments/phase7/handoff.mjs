@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { analyzeProject, checkApiBinding, parseYaml } from "@screen-spec/core";
+import { compileAdmin } from "../../examples/pages/compile.mjs";
+import { analyzeProject, checkApiBinding } from "@screen-spec/core";
 import { createCompiledRuntime, createScreenRuntime } from "@screen-spec/core/runtime";
 import { apiDocument, conflicts, revision } from "../m36-fields/email.mjs";
 
@@ -37,10 +37,7 @@ export function cartInput(catalog, cart, row) {
 }
 
 export async function adminContract() {
-  const load = (name) =>
-    parseYaml(
-      readFileSync(new URL("../../examples/pages/users/" + name + ".screen.yaml", import.meta.url), "utf8"),
-    ).screen;
+  const load = (name) => compileAdmin("user-" + name).document.screen;
   const fields = await revision(100);
   const edit = load("edit");
   edit.fields = fields.screens[edit.id].fields;

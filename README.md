@@ -4,7 +4,8 @@
 
 画面の振る舞いを一度記述し、設計レビュー、実装、テストで共有するための言語とツールです。
 
-新しい画面は [専用DSL（`.screen`）](docs/domain/quickstart.md) で書き始められます。YabaneのCSV・週別・2名×2週はDSLを正本とし、CLIで検査・再生し、Viewerで確認できます。[移行中の画面](https://github.com/itwillrain/screen-spec/issues/116)では従来の `.screen.yaml` を引き続き編集してください。同じ画面を二重管理する必要はありません。
+[専用DSL（`.screen`）](docs/domain/quickstart.md) から公開11画面を生成します。Yabane 3画面と管理系8画面の操作をViewerで確認できます。共通項目、OpenAPI、Fixtureは各定義を参照します。[移行状況と残課題](https://github.com/itwillrain/screen-spec/issues/116)
+
 
 ## 現行版の機能
 
@@ -31,7 +32,7 @@ packages/core/               パース・$ref 解決（async/loader 注入）・
 packages/cli/                screen-spec CLI
 apps/docs/                   言語仕様ドキュメントサイト（Blume）
 apps/viewer/                 画面詳細設計書ビューア（React SPA・Swagger UI 型）
-examples/                    画面DSL・移行中の画面YAML・Fixture
+examples/                    画面DSL・共通定義・Fixture
 docs/spec/                   言語仕様メモ
 ```
 
@@ -51,8 +52,8 @@ npm install --save-dev @screen-spec/cli
 ~~~ts
 import { validateDocument, resolveDocument } from "@screen-spec/core/node"
 
-const result = await validateDocument("./specs/pages/users/edit.screen.yaml")
-const resolved = await resolveDocument("./specs/pages/users/edit.screen.yaml")
+const result = await validateDocument("./examples/pages/users/edit.view.json")
+const resolved = await resolveDocument("./examples/pages/users/edit.view.json")
 ~~~
 
 ブラウザやbundlerでは @screen-spec/core のメインエントリを使い、外部 $ref の取得方法を DocumentLoader として注入します。JSON Schema は @screen-spec/core/schema から取得できます。
@@ -84,13 +85,16 @@ node packages/cli/dist/index.js validate examples/yabane/screens/*.screen
 node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen apply examples/yabane/exchange.failed.domain.json
 ```
 
-### 移行中の画面YAMLの例
+### ユーザー画面の検証と生成
+
+公開11画面の正本はすべて .screen です。権限・分岐・共通項目を含む詳細設計はDSLから再生成し、検証・テスト生成に使います。.view.json は編集せず、DSL変更後に再生成してください。
 
 ```bash
-pnpm run validate examples/pages/users/edit.screen.yaml
-pnpm run validate examples/pages/users/edit.screen.yaml examples/pages/users/list.screen.yaml examples/fixtures/users/edit.fixtures.yaml
-pnpm run testgen examples/pages/users/edit.screen.yaml --test-data examples/fixtures/users/edit.fixtures.yaml --format markdown
-pnpm run testgen examples/pages/users/edit.screen.yaml --test-data examples/fixtures/users/edit.fixtures.yaml --format csv --output user-edit-tests.csv
+pnpm run generate:users
+pnpm run validate examples/pages/users/edit.view.json
+pnpm run validate examples/pages/users/edit.view.json examples/pages/users/list.view.json examples/fixtures/users/edit.fixtures.yaml
+pnpm run testgen examples/pages/users/edit.view.json --test-data examples/fixtures/users/edit.fixtures.yaml --format markdown
+pnpm run testgen examples/pages/users/edit.view.json --test-data examples/fixtures/users/edit.fixtures.yaml --format csv --output user-edit-tests.csv
 pnpm test
 pnpm run typecheck
 ```
@@ -122,7 +126,7 @@ JSON で診断・具体例を返します。定義域の指定方法、探索上
 指定状態で操作を開始できないことを有限の Input Domain 内で検証します。送信中の再送信禁止の例:
 
 ```bash
-node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml submit packages/cli/test/fixtures/submission.domain.json
+node packages/cli/dist/index.js verify examples/pages/users/edit.view.json submit packages/cli/test/fixtures/submission.domain.json
 ```
 
 確認済み（終了コード0）、反例（3）、判定不能（4）の JSON を返します。反例には入力、状態、Event、実際の評価を含めます。詳しくは [M9 の評価規則](docs/domain/evaluation.md#m9-の観測点と不変条件の検証) を参照してください。既存コマンドや v0.1 の文書形式は変わりません。
@@ -132,7 +136,7 @@ node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml sub
 明示した定義域で選択可能と確認できた Branch に対して、Fixture の given から実際に選択できた分岐の割合を確認します。
 
 ```bash
-node packages/cli/dist/index.js coverage examples/pages/users/edit.screen.yaml edit examples/pages/users/edit.edit.coverage.json examples/fixtures/users/edit.fixtures.yaml
+node packages/cli/dist/index.js coverage examples/pages/users/edit.view.json edit examples/pages/users/edit.edit.coverage.json examples/fixtures/users/edit.fixtures.yaml
 ```
 
 ユーザー編集の既存 Fixture では 1/2、未確認の readOnly の入力例は `role: viewer`。Viewer のテスト項目タブでも同じ設定で計算できます。[評価規則](docs/domain/evaluation.md#m10-の分岐網羅率) を参照してください。実装テストの実行率ではありません。
@@ -182,8 +186,7 @@ pnpm --filter @screen-spec/docs run build   # 静的ビルド（apps/docs/dist�
 
 ## ビューア（Swagger UI 型）
 
-設計書を閲覧するクライアント SPA。CSV・週別・2名×2週はDSLから生成した共通IRとFixtureを使う。旧画面YAMLはブラウザで `$ref` を解決・検証する。
-複数画面（`*.screen.yaml`）を一覧し、各画面の項目・状態遷移図・API 連携、および**画面間遷移図**を表示する。
+DSLをコンパイルしたIRで操作を再現します。管理系の詳細タブには同じIRから生成した設計書を使い、共通項目の `$ref` を解決します。ユーザーとお知らせの模擬更新はタブ内に限り保存します。
 
 ```bash
 pnpm --filter @screen-spec/viewer run dev   # ローカルプレビュー

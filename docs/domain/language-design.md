@@ -30,7 +30,7 @@ UI の入力可能範囲が業務の入力制約と重なる場合は、業務�
 
 ## ユーザー編集の判定表
 
-[既存画面](../../examples/pages/users/edit.screen.yaml) の Event を評価する。Actor と編集対象のロールを混同しない。
+[既存画面](../../examples/pages/users/edit.screen) の Event を評価する。Actor と編集対象のロールを混同しない。
 
 | 入力（Effective Field Value） | 状態・Actor | 操作 | M7 の観測結果 |
 | --- | --- | --- | --- |

@@ -59,7 +59,7 @@ M7〜M10 は実装済み。番号は [README](./README.md) の M6 に続く着�
 ## 現在の出発点
 
 - [core の式パーサー](./packages/core/src/expr.ts) は条件式を構文木に変換する。[静的解析](./packages/core/src/analyze.ts) は参照、状態の到達性、Branch ID の重複、Fallback Branch の位置などを検査する。
-- [ユーザー編集画面](./examples/pages/users/edit.screen.yaml) には、編集対象のロールに基づく分岐と操作者の権限がある。両者を独立した入力として扱う。
+- [ユーザー編集画面](./examples/pages/users/edit.screen) には、編集対象のロールに基づく分岐と操作者の権限がある。両者を独立した入力として扱う。
 - [テストデータ](./examples/fixtures/users/edit.fixtures.yaml) とテスト項目候補を活用する。候補の生成、具体例による確認、定義域全体の検証はそれぞれ区別する。
 
 ## M7　条件を評価できるようにする

@@ -8,7 +8,7 @@ import { buildScreenView } from "./screen-view";
 import { calculateScreenCoverage } from "./branch-coverage-view";
 
 const url = (path: string) => new URL(path, import.meta.url);
-const screen = url("../../../examples/pages/users/edit.screen.yaml");
+const screen = url("../../../examples/pages/users/edit.view.json");
 const config = url("../../../examples/pages/users/edit.edit.coverage.json");
 const fixtures = url("../../../examples/fixtures/users/edit.fixtures.yaml");
 const extra = url("../../../packages/cli/test/fixtures/viewer-role.fixtures.yaml");

@@ -50,7 +50,7 @@ describe("条件評価", () => {
 
 describe("Operation Availability と Branch 選択", () => {
   it("実画面の判定表を独立した期待値と比較する", async () => {
-    const edit = prepareOperation(await example("pages/users/edit.screen.yaml"), "edit");
+    const edit = prepareOperation(await example("pages/users/edit.view.json"), "edit");
     for (const { input, expected } of editCases) {
       const result = edit.evaluate({ ...input, state: "viewing" });
       if ("branch" in expected) {
@@ -224,7 +224,7 @@ describe("評価対象の境界", () => {
   });
 
   it("操作可否が不明なら分岐を評価しない", async () => {
-    const screen = await example("pages/users/edit.screen.yaml");
+    const screen = await example("pages/users/edit.view.json");
     const edit = prepareOperation(screen, "edit");
     expect(
       edit.evaluate({
@@ -241,7 +241,7 @@ describe("評価対象の境界", () => {
   });
 
   it("既定値や Binding の解決結果を入力し、評価器は未解決値を補完しない", async () => {
-    const edit = prepareOperation(await example("pages/users/edit.screen.yaml"), "edit");
+    const edit = prepareOperation(await example("pages/users/edit.view.json"), "edit");
     expect(edit.evaluate({ actor: "admin", state: "viewing", fields: { role: "viewer" } })).toEqual({
       kind: "selected",
       branch: "readOnly",

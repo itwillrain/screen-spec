@@ -10,7 +10,7 @@
 
 ## ユーザー編集
 
-[画面例](../../examples/pages/users/edit.screen.yaml) の viewing 状態で edit を実行する。表では他の前提は満たしている。操作者の実行権限と、対象ユーザーの role の値を別々に与える。
+[画面例](../../examples/pages/users/edit.screen) の viewing 状態で edit を実行する。表では他の前提は満たしている。操作者の実行権限と、対象ユーザーの role の値を別々に与える。
 
 | 操作者 | 編集対象 | 結果 |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 
 ## M9 の観測点と不変条件の検証
 
-[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の submit を題材にする。[基礎契約テスト](../../packages/core/test/submission-invariant.test.ts) では既存評価器で次の観測点を確認する。
+[ユーザー編集](../../examples/pages/users/edit.screen) の submit を題材にする。[基礎契約テスト](../../packages/core/test/submission-invariant.test.ts) では既存評価器で次の観測点を確認する。
 
 | 観測点 | 状態の根拠 | 送信操作 |
 | --- | --- | --- |

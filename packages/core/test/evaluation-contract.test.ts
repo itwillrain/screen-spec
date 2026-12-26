@@ -9,7 +9,7 @@ function example(path: string) {
 }
 
 test("編集の判定表が参照する権限と分岐が画面例に存在する", () => {
-  const { screen } = example("pages/users/edit.screen.yaml") as {
+  const { screen } = example("pages/users/edit.view.json") as {
     screen: { events: { edit: { from: string; branches: { id: string; to: string; when?: string }[] } } };
   };
   const edit = screen.events.edit;

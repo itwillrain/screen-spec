@@ -4,7 +4,7 @@ import { prepareOperation, type EvaluationScreen } from "../src/evaluate.js";
 import { resolveDocument } from "../src/node.js";
 import { verifyOperationUnavailable } from "../src/invariant.js";
 
-const example = fileURLToPath(new URL("../../../examples/pages/users/edit.screen.yaml", import.meta.url));
+const example = fileURLToPath(new URL("../../../examples/pages/users/edit.view.json", import.meta.url));
 type SubmitEvent = NonNullable<EvaluationScreen["events"]>[string] & {
   action?: { apiCall?: string };
   onSuccess?: { to?: string };

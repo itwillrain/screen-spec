@@ -1612,7 +1612,7 @@ function checkAdminScreen(ir, screen, namespace) {
       assert.equal(call.pending, path.to);
       if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
       if (path.onError) assert.equal(call.failure.to, path.onError.to);
-      if (namespace === "Notifications" && call.unknown) {
+      if ((namespace === "Notifications" || namespace === "Users") && call.unknown) {
         const uncertain = path.onError.cases.find((c) => c.when.code === "RESULT_UNKNOWN");
         assert.equal(uncertain.to, call.unknown.to);
         assert.equal(uncertain.expects.message.text, call.unknown.effects.find(([op]) => op === "show")[1]);
@@ -1905,15 +1905,11 @@ test("user list passes the selected ID and user edit respects actor and target i
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const { adminContract, checkUpdate } = await import("../../../experiments/phase7/handoff.mjs");
   const { list, edit, api, fields } = await adminContract();
-  const { userDocument } = await import("../../../examples/pages/users/project.mjs");
-  const { parseYaml } = await import("@screen-spec/core");
   const root = "examples/pages/users/";
   function compile(name, screen) {
     const ir = JSON.parse(
       cli(["compile", root + name + ".screen", "--contracts", root + "contracts.tsv"]).stdout,
     );
-    const candidate = userDocument(name, ir);
-    assert.deepEqual(candidate, parseYaml(readFileSync(root + name + ".screen.yaml", "utf8")));
     checkAdminScreen(ir, screen, "Users");
     return ir;
   }
@@ -2013,6 +2009,30 @@ test("user list passes the selected ID and user edit respects actor and target i
   assert.equal(page.snapshot().messages.at(-1), "更新しました");
 });
 
+test("user DSL and generated design preserve both independent fixture cases", async (t) => {
+  const { copySpecs } = await import("../../../apps/viewer/scripts/copy-specs.mjs");
+  const { publishAdmin } = await import("../../../apps/viewer/scripts/publish-admin.mjs");
+  const root = mkdtempSync(join(tmpdir(), "user-generation-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  copySpecs(resolve("examples"), root);
+  publishAdmin(join(root, "dsl"), []);
+  const base = join(root, "pages/users/edit");
+  const args = ["--test-data", join(root, "fixtures/users/edit.fixtures.yaml"), "--format", "csv"];
+  const fixtureRows = (file, options = []) =>
+    cli(["testgen", file, ...options, ...args])
+      .stdout.split("\n")
+      .filter((row) => row.startsWith("fixture."));
+  const expected = fixtureRows(base + ".view.json");
+  assert.deepEqual(
+    expected.map((row) => row.split(",")[0]),
+    ["fixture.existingEditor.initial", "fixture.adminUser.initial"],
+  );
+  assert.deepEqual(
+    fixtureRows(base + ".screen", ["--contracts", join(root, "pages/users/contracts.tsv")]),
+    expected,
+  );
+});
+
 test("publish admin IR and detailed tabs from the same DSL sources", async () => {
   const { publishAdmin } = await import("../../../apps/viewer/scripts/publish-admin.mjs");
   const { discoverSpecFiles } = await import("../../../apps/viewer/scripts/copy-specs.mjs");
@@ -2037,9 +2057,12 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
         "notification-list",
         "notification-detail",
         "notification-edit",
+        "user-list",
+        "user-edit",
       ],
     );
-    assert.equal(manifest.length, 6);
+    assert.equal(manifest.length, 8);
+    assert.deepEqual(discoverSpecFiles(resolve("examples")).screens, []);
     const docs = await Promise.all(
       discoverSpecFiles(resolve("examples")).screens.map((file) =>
         resolveDocument(resolve("examples", file)),
@@ -2047,17 +2070,20 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
     );
     for (const item of items) {
       const file =
-        item.kind === "notification"
-          ? "pages/notifications/" + item.id.slice(13)
-          : item.id === "audit-log"
-            ? "pages/audit/log"
-            : "pages/permissions/" + item.id;
+        item.kind === "user"
+          ? "pages/users/" + item.id.slice(5)
+          : item.kind === "notification"
+            ? "pages/notifications/" + item.id.slice(13)
+            : item.id === "audit-log"
+              ? "pages/audit/log"
+              : "pages/permissions/" + item.id;
       assert.ok(!existsSync("examples/" + file + ".screen.yaml"));
       assert.ok(manifest.includes(file + ".view.json"));
       const raw = readFileSync(join(dir, file + ".view.json"), "utf8");
       const uri = pathToFileURL(resolve("examples", file + ".view.json")).href;
       const result = await validateSpec(raw, uri, nodeFileLoader);
       assert.equal(result.valid, true, JSON.stringify(result.issues));
+      assert.deepEqual(result.warnings, [], item.id + " " + JSON.stringify(result.warnings));
       docs.push(await resolveRefs(JSON.parse(raw), uri, nodeFileLoader));
       assert.deepEqual(result.issues, []);
       const { screen } = JSON.parse(raw);

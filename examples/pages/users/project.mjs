@@ -16,6 +16,7 @@ const titles = {
   editing: "編集中",
   submitting: "送信中",
   error: "エラー",
+  uncertain: "結果確認待ち",
 };
 const integer = (description) => ({ description, schema: { type: "integer" } });
 const message = (state, kind, text) => ({ state, message: { kind, text } });
@@ -39,7 +40,7 @@ export function userDocument(name, ir) {
     fields,
     states: Object.fromEntries(
       ir.states
-        .filter((s) => s !== "uncertain")
+
         .map((s) => [s, { name: titles[s], ...(s === ir.initial && { initial: true }) }]),
     ),
     events,
@@ -256,10 +257,13 @@ export function userDocument(name, ir) {
       onSuccess: success,
       onError: {
         ...outcome(call.failure, "error"),
-        cases: call.errors.map(([code, step]) => ({
-          when: { status: 400, code },
-          ...outcome(step, "error"),
-        })),
+        cases: [
+          ...call.errors.map(([code, step]) => ({
+            when: { status: 400, code },
+            ...outcome(step, "error"),
+          })),
+          { when: { code: "RESULT_UNKNOWN" }, ...outcome(call.unknown, "error") },
+        ],
       },
     };
     transitions.toUserList = { to: success.navigate, trigger: "submit.onSuccess" };
