@@ -7,6 +7,10 @@ export async function check(url) {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    const fetched = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(".json")) fetched.push(new URL(request.url()).pathname.split("/").pop());
+    });
     await page.goto(url);
     const button = (name) => page.getByRole("button", { name, exact: true });
     const press = (name) => button(name).press("Enter");
@@ -54,9 +58,28 @@ export async function check(url) {
       await expect(dialog).toHaveCount(0);
       await expect(button(jump)).toBeFocused();
     };
-    const csv = "exchange.screen";
+    const csv = "examples/yabane/screens/exchange.screen";
     const from = 'button applyButton "計画に反映" -> importCsv.apply(replaceExisting)';
     await visit("現在は idle", csv, from, true);
+    expect(fetched).toEqual(["first.json"]);
+    await press("Aを読込");
+    await fact("状態", "reading");
+    await press("Bを再読込");
+    await fact("状態", "reading");
+    await press("B成功（2件）");
+    await fact("状態", "preview");
+    await press("A失敗（遅延）");
+    await status("Aの遅延失敗を拒否");
+    await fact("状態", "preview");
+    await fact("受信した候補数", "2件");
+    await replay(4);
+    await expect(timeline).toContainText("受理・要求 · 拒否");
+    await press("計画に反映");
+    await replay(5);
+    await expect(timeline).toContainText("受理 updatePlan");
+    await press(compare);
+    await expect(revision).toContainText("表示値に差はありません");
+    await press("初期状態に戻す");
     await fact("受信した候補数", "未観測");
     await expect(button("計画に反映")).toBeDisabled();
     await press("0件を受信");
@@ -185,7 +208,7 @@ export async function check(url) {
     await expect(button("0を入力")).toBeDisabled();
     await visit(
       "期間外",
-      "weekly.screen",
+      "examples/yabane/screens/weekly.screen",
       'number weeklyRate "稼働率" bind cell.override display cell.shown',
     );
     await press("計画に反映の定義");
@@ -310,6 +333,12 @@ export async function check(url) {
     await press("CSV取り込み");
     await fact("受信した候補数", "未観測");
     await expect(timeline).toContainText("0手");
+    const loaded = fetched.length;
+    await press("商品一覧");
+    await fact("選択した商品", "未選択");
+    await press("週別アサイン");
+    await fact("表示値", "0%");
+    expect(fetched).toHaveLength(loaded);
     expect(errors).toEqual([]);
     console.log("PASS: composition-v1 CSV + weekly, screen v1");
   } finally {
@@ -321,19 +350,56 @@ export async function checkDiagnostic(url) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    expect(new URL(url).pathname).toBe("/screen-spec/viewer/dsl/");
+    let attempt = 0;
+    await page.route("**/catalog.json", async (route) => {
+      attempt++;
+      if (attempt === 1) await route.fulfill({ status: 503 });
+      else if (attempt === 2) await route.fulfill({ json: { id: "weekly" } });
+      else await route.continue();
+    });
     await page.goto(url + "#catalog");
+    const retry = page.getByRole("button", { name: "再試行" });
+    await retry.click();
+    await retry.click();
     await expect(page.locator("aside")).toContainText("定義エラー");
+    expect(attempt).toBe(3);
     await expect(page.getByText("コンパイル結果を確認")).toHaveCount(0);
     await page.getByRole("button", { name: "DSLの定義へ" }).click();
     await expect(page.getByRole("dialog")).toHaveAccessibleName("broken.screen ・ 1行目");
     await expect(page.getByRole("dialog")).toHaveAccessibleDescription("broken");
+    await page.reload();
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription("broken");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "CSV取り込み" }).click();
+    const weekly = page.getByRole("button", { name: "週別アサイン" });
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/weekly.json",
+      async (route) => {
+        await pending;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const requested = page.waitForRequest("**/weekly.json");
+    await weekly.click();
+    await requested;
+    await page.getByRole("button", { name: "CSV取り込み" }).click();
+    release();
     await page.getByRole("button", { name: "2件を受信" }).click();
     await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeEnabled();
     const compare = page.getByRole("button", { name: "変更前後で全手順を比較" });
     await compare.click();
     await expect(page.getByText(/表示値に差はありません/)).toBeVisible();
+    for (const name of ["初期状態に戻す", "Aを読込", "Bを再読込", "B成功（2件）"])
+      await page.getByRole("button", { name, exact: true }).click();
+    await compare.click();
+    await expect(page.getByText(/変更後の共通Runtimeで再生できません/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "週別アサイン" }).click();
     await expect(page.getByRole("alert")).toContainText("変更後の定義エラー");
     await expect(compare).toHaveCount(0);

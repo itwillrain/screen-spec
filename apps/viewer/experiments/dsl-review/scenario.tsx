@@ -1,3 +1,4 @@
+import { agrees, confirm, outcome } from "./trace";
 import { Comparison, differences, type Revision, type Observation, type Session, type Step } from "./compare";
 import { useState } from "react";
 
@@ -13,7 +14,13 @@ export function useScenario<I, T extends Session>(ir: I, revision: Revision<I>, 
   const [session] = useState(create);
   const [steps, setSteps] = useState<Step<T>[]>([]);
   function perform(label: string, execute: Step<T>["execute"]) {
-    const step = { label, execute, ...measure(session, execute) };
+    const start = session.trace.operations.length;
+    const step = {
+      label,
+      execute,
+      ...measure(session, execute),
+      operations: session.trace.operations.slice(start),
+    };
     setSteps((previous) => [...previous, step]);
   }
   return {
@@ -64,6 +71,17 @@ function Timeline<T extends Session>({ create, steps }: { create: () => T; steps
   }
   function replay(end: number) {
     const session = create();
+    let batches;
+    try {
+      batches = session.trace.replay(steps.slice(0, end + 1));
+    } catch {
+      setReview({
+        length: steps.length,
+        index: end,
+        message: "共通Runtimeで再生できませんでした。入力と定義を確認してください。",
+      });
+      return;
+    }
     for (let i = 0; i <= end; i++) {
       const saved = steps[i];
       let actual: Observation;
@@ -78,6 +96,9 @@ function Timeline<T extends Session>({ create, steps }: { create: () => T; steps
         return;
       }
       if (
+        !agrees(saved, batches[i]) ||
+        !confirm(batches[i][0].before, saved.before) ||
+        !confirm(batches[i].at(-1)!.after, saved.after) ||
         actual.result !== saved.result ||
         differences(saved.before, actual.before).length ||
         differences(saved.after, actual.after).length
@@ -94,7 +115,7 @@ function Timeline<T extends Session>({ create, steps }: { create: () => T; steps
     setReview({
       length: steps.length,
       index: end,
-      message: `${end + 1}手を再生し、すべての結果と表示値が一致しました。`,
+      message: `${end + 1}手を再生し、すべての結果と表示値が一致しました。最終手の受理・要求 · ${outcome(batches[end])}`,
     });
   }
   return (
