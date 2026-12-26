@@ -436,7 +436,8 @@ test("viewer contract and deterministic full-screen replay", async (t) => {
   assert.equal(rows[6].after.items[2].available, true);
   assert.equal(rows[9].after.items[0].value, null);
   assert.equal(rows[9].after.flows.importCsv, "failed");
-  assert.equal(rows[11].after.items[1].value, true);
+  assert.equal(rows[7].after.items[1].value, true);
+  assert.equal(rows[11].after.items[1].value, false);
   assert.deepEqual(rows[12].requests, ["updatePlan"]);
   assert.equal(rows[13].accepted, false);
   for (const bad of [
@@ -1319,4 +1320,80 @@ test("M36: report incompatible limits and cycles at their definitions", async ()
   const fields = catalog();
   fields.components.fields.EmailField = { $ref: "#/components/fields/EmailField" };
   await assert.rejects(revision(50, undefined, fields), /Circular .*fields.yaml#.*EmailField/);
+});
+
+test("CSV replacement belongs to one candidate across CLI, replay and live requests", async (t) => {
+  const { createCompiledRuntime, toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
+  const ir = composed(csvScreen);
+  const viewer = toViewerIr(ir);
+  const save = fixture(t);
+  const flow = "importCsv";
+  const read = { flow, input: "read", data: { csv: "same.csv" } };
+  const success = (to, candidate, count = 1) => ({ reply: "success", data: { candidate, count }, to });
+  const toggle = { send: "replace", value: true };
+  const apply = { send: "applyButton" };
+  const rejected = { send: "applyButton" };
+  for (const route of [
+    "direct",
+    "failure",
+    "empty",
+    "cancel",
+    "reselect",
+    "untouched",
+    "lateSuccess",
+    "lateFailure",
+    "edit",
+  ]) {
+    const steps = [read, success(1, "A")];
+    if (route !== "untouched") steps.push(toggle);
+    if (route === "edit") steps.push({ flow, input: "edit" });
+    if (route === "failure") steps.push(read, { reply: "failure", to: 4, data: { error: "bad" } });
+    if (route === "empty") steps.push(read, success(4, "empty", 0));
+    if (route === "cancel") steps.push(read, { cancel: "cancelRead", to: 4 });
+    if (["edit", "failure", "cancel", "empty"].includes(route)) steps.push(rejected);
+    const late = route.startsWith("late");
+    if (late) steps.push(read);
+    steps.push(late ? { ...read, input: "refresh" } : read);
+    const start = steps.length;
+    steps.push(rejected, success(start, "B"));
+    const chosen = route === "reselect" || route === "lateSuccess";
+    if (chosen) steps.push(toggle);
+    if (late)
+      steps.push(
+        route === "lateSuccess"
+          ? success(start - 1, "A")
+          : { reply: "failure", to: start - 1, data: { error: "late" } },
+      );
+    steps.push(apply, rejected);
+    const plan = { observe: ["replace", "applyButton"], steps };
+    const result = replayScreen(viewer, plan);
+    assert.deepEqual(
+      JSON.parse(cli(["trace", csvScreen, save("trace.json", JSON.stringify(plan))]).stdout),
+      result,
+    );
+    const rows = result.steps;
+    assert.equal(rows[start + 1].after.items[0].value, false, route);
+    assert.equal(rows.at(-2).before.items[0].value, chosen);
+    assert.deepEqual(
+      rows.flatMap((row) => row.requests).filter((name) => name === "updatePlan"),
+      ["updatePlan"],
+    );
+    const rt = createCompiledRuntime(ir);
+    const ids = new Map();
+    for (const [i, step] of steps.entries()) {
+      const action = step.input
+        ? rt.input(flow, step.input, step.data)
+        : step.reply
+          ? rt.reply(flow, ids.get(step.to), step.reply, step.data)
+          : step.cancel
+            ? rt.cancel(flow, ids.get(step.to), step.cancel)
+            : rt.send(step.send, { value: step.value });
+      if (action?.id) ids.set(i + 1, action.id);
+      if (step === apply)
+        assert.deepEqual(action, { id: null, name: "updatePlan", args: { candidate: "B", replace: chosen } });
+      else if (step === rejected || (step.to === start - 1 && late)) assert.equal(action, false);
+      else assert.notEqual(action, false);
+      if (step.input) assert.equal(rt.read("replace"), false);
+    }
+  }
 });

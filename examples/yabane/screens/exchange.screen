@@ -12,6 +12,9 @@ screen Exchange "CSV取り込み" {
       reset candidate, count, error
       start parseCsv reject csv: string
 
+    input edit from preview, failed -> idle
+      reset candidate, count, error
+
     input refresh from reading -> reading
       start parseCsv latest csv: string
 

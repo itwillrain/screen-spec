@@ -35,6 +35,21 @@ async function check(browser, url, width) {
     await click("yabane-exchange");
     await expect(page.locator(".dsl-review h1")).toHaveText("CSV取り込み");
     assert.deepEqual(files, ["first.json"]);
+    const replacement = page.getByRole("checkbox", { name: "既存の計画を入れ替える" });
+    for (const via of [null, "読込失敗", "0件を受信", "取消後に成功応答"]) {
+      await click("2件を受信");
+      await replacement.check();
+      await expect(replacement).toBeChecked();
+      if (via) {
+        await click(via);
+        await expect(replacement).toHaveCount(0);
+        await expect(button("計画に反映")).toBeDisabled();
+      }
+      await click("2件を受信");
+      await expect(replacement).not.toBeChecked();
+      await expect(button("計画に反映")).toBeEnabled();
+    }
+    await click("初期状態に戻す");
     for (const label of ["Aを読込", "Bを再読込", "B成功（2件）", "A失敗（遅延）"]) await click(label);
     await expect(page.locator(".dsl-review [role=status]")).toContainText("Aの遅延失敗を拒否");
     await click("計画に反映の定義");

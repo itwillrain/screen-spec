@@ -51,7 +51,8 @@ function lookup<T>(map: Map<string, T>, id: string): T {
 }
 let instance = 0;
 export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) {
-  const drafts = new Map(ir.drafts);
+  const defaults = new Map(ir.drafts);
+  const drafts = new Map(defaults);
   const flows = new Map(ir.flows.map(([name, flow]) => [name, createFlowRuntime(flow)]));
   const arrays = new Map(
     ir.arrays.map((array) => {
@@ -131,6 +132,33 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
         return false;
     }
   }
+  // A flow-gated checkbox passed back to that flow is a choice about the
+  // current result. Only a committed reset of its count clears the choice.
+  const choices = ir.views.flatMap(({ binding: b }) => {
+    if (b[0] !== "checkbox") return [];
+    const [, flow, draft, count] = b;
+    if (!ir.views.some(({ binding: arg }) => arg[0] === "input" && arg[1] === flow && arg[4] === draft))
+      return [];
+    const resetBy = ir.flows
+      .find(([name]) => name === flow)?.[1]
+      .rules.filter(
+        (rule) =>
+          rule.kind === "input" &&
+          rule.writes.some(([key, op, value]) => key === count && op === "set" && value === 0),
+      )
+      .map((rule) => rule.name);
+    return [{ flow, draft, resetBy, initial: lookup(defaults, draft) }];
+  });
+  function input(flow: string, name: string, payload: Data = {}) {
+    const result = lookup(flows, flow).input(name, payload);
+    if (result !== false)
+      for (const choice of choices) {
+        if (choice.flow !== flow || !choice.resetBy?.includes(name)) continue;
+        if (screen) screen.setFlag(choice.draft, choice.initial);
+        else drafts.set(choice.draft, choice.initial);
+      }
+    return result;
+  }
   function send(
     id: string,
     {
@@ -167,7 +195,7 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
         invalidate(b[1]);
         return true;
       case "input":
-        return lookup(flows, b[1]).input(b[2], { [b[3]]: flag(b[4]) });
+        return input(b[1], b[2], { [b[3]]: flag(b[4]) });
       case "apply":
         applying = { button: id, action: lookup(actions, b[1]), id: token() };
         return { id: applying.id, name: b[1] };
@@ -196,7 +224,7 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
       id: string,
       response: Parameters<ReturnType<typeof createScreenEngine>["runtime"]["reply"]>[1],
     ) => ordinaryResult(screen?.runtime.reply(id, response) ?? false),
-    input: (flow: string, name: string, payload: Data = {}) => lookup(flows, flow).input(name, payload),
+    input,
     reply: (flow: string, id: string, name: string, payload: Data = {}) =>
       lookup(flows, flow).reply(id, name, payload),
     cancel: (flow: string, id: string, name: string) => lookup(flows, flow).cancel(id, name),
