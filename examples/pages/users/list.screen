@@ -1,5 +1,5 @@
 screen UserList "ユーザー一覧画面" {
-  model User { id string name string email string role string }
+  model User { id string name string email string role string status string }
   model UserPage { data User[] total int page int pageSize int }
   data {
     userRows User[]
@@ -29,6 +29,7 @@ screen UserList "ユーザー一覧画面" {
     label name "氏名" = row.name when loaded
     label email "メールアドレス" = row.email when loaded
     label rowRole "ロール" = row.role when loaded
+    label status "ステータス" = row.status when loaded
     button open "編集" -> openUser(row.id) when loaded
   }
   action onLoaded: loading -> loaded require !fetchUsers.pending && !userRows.empty

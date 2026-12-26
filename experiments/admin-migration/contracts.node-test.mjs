@@ -65,10 +65,11 @@ test("user table columns must be accounted for by the list response before switc
   const page = deref(operation.responses["200"].content["application/json"].schema);
   const row = deref(page.properties.data.items);
   const headers = screen.ui.userTable.bindings["header.value"].value;
-  assert.deepEqual(
-    headers.map((h) => h.key).filter((key) => !Object.hasOwn(row.properties, key)),
-    ["status"],
-  );
+  const missing = () => headers.map((h) => h.key).filter((key) => !Object.hasOwn(row.properties, key));
+  assert.deepEqual(missing(), []);
+  assert.deepEqual(row.properties.status.enum, ["active", "inactive"]);
+  delete row.properties.status;
+  assert.deepEqual(missing(), ["status"]);
 });
 
 test("admin migration isolates each of the nine #116 counterexamples", () => {

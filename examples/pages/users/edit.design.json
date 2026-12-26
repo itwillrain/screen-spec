@@ -1,0 +1,222 @@
+{
+  "description": "ユーザー情報を編集する画面",
+  "design": {
+    "figma": "https://www.figma.com/file/EXAMPLE/user-edit",
+    "images": [
+      {
+        "url": "wireframes/user-edit-viewing.svg",
+        "caption": "初期表示（閲覧中）",
+        "mappings": [
+          {
+            "target": "appHeader",
+            "regions": [
+              {
+                "x": 0,
+                "y": 0,
+                "width": 1,
+                "height": 0.1
+              }
+            ]
+          },
+          {
+            "target": "adminSidebar",
+            "regions": [
+              {
+                "x": 0,
+                "y": 0.1,
+                "width": 0.21,
+                "height": 0.8286
+              }
+            ]
+          },
+          {
+            "target": "introText",
+            "regions": [
+              {
+                "x": 0.25,
+                "y": 0.2464,
+                "width": 0.71,
+                "height": 0.0393
+              }
+            ]
+          },
+          {
+            "target": "name",
+            "regions": [
+              {
+                "x": 0.28,
+                "y": 0.4464,
+                "width": 0.305,
+                "height": 0.1107
+              }
+            ]
+          },
+          {
+            "target": "email",
+            "regions": [
+              {
+                "x": 0.625,
+                "y": 0.4464,
+                "width": 0.305,
+                "height": 0.1107
+              }
+            ]
+          },
+          {
+            "target": "altEmail",
+            "regions": [
+              {
+                "x": 0.28,
+                "y": 0.5929,
+                "width": 0.305,
+                "height": 0.1107
+              }
+            ]
+          },
+          {
+            "target": "role",
+            "regions": [
+              {
+                "x": 0.625,
+                "y": 0.5929,
+                "width": 0.305,
+                "height": 0.1107
+              }
+            ]
+          },
+          {
+            "target": "editButton",
+            "regions": [
+              {
+                "x": 0.8325,
+                "y": 0.1929,
+                "width": 0.1275,
+                "height": 0.0679
+              }
+            ]
+          },
+          {
+            "target": "appFooter",
+            "regions": [
+              {
+                "x": 0.21,
+                "y": 0.9286,
+                "width": 0.79,
+                "height": 0.0714
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "url": "wireframes/user-edit-editing.svg",
+        "caption": "編集中",
+        "mappings": [
+          {
+            "target": "submitButton",
+            "regions": [
+              {
+                "x": 0.8275,
+                "y": 0.7929,
+                "width": 0.1025,
+                "height": 0.0679
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "label": "デザインガイドライン",
+        "url": "https://example.com/design-guide"
+      }
+    ]
+  },
+  "layout": {
+    "sections": [
+      {
+        "id": "globalHeader",
+        "region": "header",
+        "items": [
+          {
+            "component": "appHeader"
+          }
+        ]
+      },
+      {
+        "id": "navigation",
+        "region": "sidebar",
+        "items": [
+          {
+            "component": "adminSidebar"
+          }
+        ]
+      },
+      {
+        "id": "basic",
+        "title": "基本情報",
+        "region": "body",
+        "fields": [
+          "introText",
+          "name",
+          "email",
+          "altEmail",
+          "editButton",
+          "submitButton"
+        ],
+        "columns": 2,
+        "items": [
+          {
+            "field": "introText"
+          },
+          {
+            "field": "name"
+          },
+          {
+            "field": "email"
+          },
+          {
+            "field": "altEmail"
+          },
+          {
+            "field": "editButton"
+          },
+          {
+            "field": "submitButton"
+          }
+        ]
+      },
+      {
+        "id": "authz",
+        "title": "権限",
+        "region": "body",
+        "fields": [
+          "role"
+        ],
+        "items": [
+          {
+            "field": "role"
+          }
+        ]
+      },
+      {
+        "id": "globalFooter",
+        "region": "footer",
+        "items": [
+          {
+            "component": "appFooter"
+          }
+        ]
+      }
+    ]
+  },
+  "roleDesign": {
+    "images": [
+      {
+        "url": "wireframes/role-select.svg",
+        "caption": "ロール選択のモック"
+      }
+    ]
+  }
+}
