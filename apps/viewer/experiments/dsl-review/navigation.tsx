@@ -43,10 +43,20 @@ export function useReviewLocation<Name extends string>(examples: Record<Name, So
   return { name, select, warning, close, line: !warning && anchor ? line : undefined };
 }
 
-export function SourceButton({ name, example, line }: { name: string; example: Source; line: number }) {
+export function SourceButton({
+  name,
+  example,
+  line,
+  label,
+}: {
+  name: string;
+  example: Source;
+  line: number;
+  label?: string;
+}) {
   return (
     <button aria-haspopup="dialog" onClick={() => navigate(`#${name}/${example.revision}/L${line}`)}>
-      DSLの定義へ
+      {label ?? "DSLの定義へ"}
     </button>
   );
 }
