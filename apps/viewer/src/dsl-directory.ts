@@ -4,10 +4,11 @@ import type { Source } from "../experiments/dsl-review/navigation";
 import type { Revision } from "../experiments/dsl-review/compare";
 import type { ScreenView } from "./screen-view";
 
-type Item = { id: string; title: string; kind: "csv" | "weekly" | "matrix" | "observation" };
+type Item = { id: string; title: string; kind: "csv" | "weekly" | "matrix" | "role" | "observation" };
 export type DslScreen = Item &
   (
     | (Revision<CompositionIr> & { kind: "csv" | "weekly"; ir: CompositionIr })
+    | (Source & { kind: "role"; ir: ScreenIr })
     | (Source & { kind: "matrix"; ir: ScreenIr })
     | (Source & {
         kind: "observation";
@@ -30,7 +31,7 @@ export async function loadDsl(): Promise<DslProject> {
     !project.items.every(
       (item) =>
         /^[a-z0-9-]+$/.test(item.id) &&
-        ["csv", "weekly", "matrix", "observation"].includes(item.kind) &&
+        ["csv", "weekly", "matrix", "role", "observation"].includes(item.kind) &&
         (item.transitions === undefined ||
           (Array.isArray(item.transitions) &&
             item.transitions.every(
@@ -67,7 +68,7 @@ export function directory(screens: ScreenView[], project?: DslProject) {
   for (const { id, title, kind, transitions } of project?.items ?? []) {
     const old = byId.get(id);
     byId.set(id, {
-      group: kind === "observation" ? "操作条件" : "Yabane",
+      group: kind === "role" ? "権限管理" : kind === "observation" ? "操作条件" : "Yabane",
       route: undefined,
       valid: true,
       issueCount: 0,

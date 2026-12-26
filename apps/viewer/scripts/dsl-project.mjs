@@ -1,3 +1,4 @@
+import { publishRoles } from "./publish-roles.mjs";
 import { toViewerIr } from "@screen-spec/core/runtime";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -37,6 +38,7 @@ export function writeDslProject(out) {
       if (items.length === 1) screens[id] = screen;
       else writeFileSync(resolve(out, id + ".json"), JSON.stringify(screen));
     }
+    publishRoles(out, items);
     writeFileSync(resolve(out, "first.json"), JSON.stringify({ items, screens }));
   } finally {
     rmSync(dir, { recursive: true, force: true });

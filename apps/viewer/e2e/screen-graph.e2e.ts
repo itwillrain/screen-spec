@@ -114,12 +114,13 @@ test("画面定義と図・一覧の始点、契機、行先が重複数まで�
   expect(await readGraph()).toEqual(expected);
   expect(await readList()).toEqual(expected);
 
-  await page.route("**/permissions/role-list.screen.yaml", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      body: (await response.text()).replace("to: role-detail", "to: user-list"),
-    });
+  await page.route("**/dsl/first.json", async (route) => {
+    const json = await (await route.fetch()).json();
+    const role = json.items.find((item: Definition) => item.id === "role-list");
+    const edge = role.transitions.find((t: { trigger: string }) => t.trigger === "openRole");
+    expect(edge.to).toBe("role-detail");
+    edge.to = "user-list";
+    await route.fulfill({ json });
   });
   await page.reload();
   await expect(graph).toBeVisible();

@@ -1,3 +1,4 @@
+// Role assertions run against the published compiler output in screen.e2e.mjs.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,15 +37,10 @@ describe("large sample field rules", () => {
   it("一覧と詳細は操作可能性をField契約として説明する", () => {
     const notificationList = fields("pages/notifications/list.screen.yaml");
     const notificationDetail = fields("pages/notifications/detail.screen.yaml");
-    const roleList = fields("pages/permissions/role-list.screen.yaml");
-    const roleDetail = fields("pages/permissions/role-detail.screen.yaml");
 
     expect(notificationList.keyword.validations[0].message).toBe(
       "検索キーワードは100文字以内で入力してください",
     );
     expect(notificationDetail.archiveButton.visibleWhen).toBe('fields.status != "archived"');
-    expect(roleList.keyword.validations[0].message).toBe("Role名は50文字以内で入力してください");
-    expect(roleDetail.showUsersButton.visibleWhen).toBe("fields.userCount > 0");
-    expect(roleDetail.showUsersButton.enabledWhen).toBe("fields.userCount > 0");
   });
 });

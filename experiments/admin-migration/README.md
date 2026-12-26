@@ -1,6 +1,6 @@
 # 管理系8画面の移行前チェック（#116）
 
-リポジトリ直下で `pnpm run build:core` の後に実行する。通常のCLI結合試験でも、8種類の変更の検出とOpenAPIパスの必須条件を確認する。
+リポジトリ直下で `pnpm run build:core` と `cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline` の後に実行する。通常のCLI結合試験でも、8種類の変更の検出とOpenAPIパスの必須条件を確認する。
 
 ```sh
 node experiments/admin-migration/check.mjs
@@ -23,4 +23,10 @@ node experiments/admin-migration/check.mjs candidate.json
 
 共通 DataTable の行キー・列・ソートイベントとコンパイル後の repeat を照合し、画像の参照先・10個の対応先・矩形の範囲を検査する。openRole 後の selectedId を詳細の必須 roleId に渡す。URL のみパス要素をエンコードし、API には元の ID を渡す。再検索・並べ替えで選択を解除した後は遷移できない。
 
-roles.mjs は移行試験専用。遷移情報を未取得（unavailable）、未定義または不完全（undefined）、明示的に0件（none）、取得済み（known）に分ける。未取得のときは空配列を補わない。遷移・画像・共通 UI はまだ旧定義から取得する。画像の描画、ユーザー一覧の絞り込み引数、通常 Viewer の接続は未検証。
+roles.mjs は移行試験専用。遷移情報を未取得（unavailable）、未定義または不完全（undefined）、明示的に0件（none）、取得済み（known）に分ける。未取得のときは空配列を補わない。
+
+## 公開版
+
+Role 2画面は examples/pages/permissions/*.screen が操作の正本。contracts.tsv と共にコンパイルし、project.mjs が共通表・API・遷移を接続する。画像・配置・説明は *.design.json、列・行キー・条件・応答の割り当てはIRから取得。旧画面YAMLの読み込みなしで動作する。Viewer の *.view.json はビルド生成物。変更はDSLまたはデザイン元に加える。
+
+?screen=role-list で検索・並べ替え・選択、?screen=role-detail&roleId=R2 で模擬応答を確認する。ID省略時はR2。未割当のR1は利用者0人。空結果は初期状態に戻して再検索する。Users APIの3値に任意のRole IDを変換する規則が未定のため、利用者一覧は明示的に絞り込みなしで開く。

@@ -145,6 +145,7 @@ export function App() {
       "api",
       "instance",
       "instanceField",
+      "roleId",
     ])
       url.searchParams.delete(key);
     if (selection === "overview") url.searchParams.delete("screen");
@@ -220,7 +221,8 @@ export function App() {
   const screens = state.screens;
   const current = selected === "overview" ? undefined : screens.find((s) => s.id === selected);
   const selectedEntry = entries.find((s) => s.id === selected);
-  const showDsl = selectedEntry?.dsl && (!current || (!editing && !legacy));
+  const generated = current?.sourceUri.endsWith(".view.json");
+  const showDsl = selectedEntry?.dsl && (!current || (generated && editing) || (!editing && !legacy));
   const nq = navFilter.trim().toLowerCase();
   const matched = nq
     ? entries.filter(
@@ -412,7 +414,7 @@ export function App() {
               className="link"
               onClick={() => selectScreen(selected, undefined, showDsl ? "overview" : undefined)}
             >
-              {showDsl ? "従来の仕様を開く（YAML）" : "DSLで操作を確認"}
+              {showDsl ? (generated ? "設計詳細を開く" : "従来の仕様を開く（YAML）") : "DSLで操作を確認"}
             </button>
           )}
           {selected !== "overview" && !selectedEntry ? (
@@ -425,7 +427,7 @@ export function App() {
               id={showDsl ? selected : undefined}
             />
           )}
-          {showDsl ? null : current && editing ? (
+          {showDsl ? null : current && editing && !generated ? (
             <EditorPanel screen={current} onClose={() => setEditMode(false)} />
           ) : current ? (
             <ScreenDetail
@@ -434,7 +436,7 @@ export function App() {
               screens={screens}
               onNavigate={(id) => selectScreen(id, undefined, "transitions")}
               onNavigateField={selectScreen}
-              onEdit={() => setEditMode(true)}
+              onEdit={generated ? undefined : () => setEditMode(true)}
             />
           ) : (
             <>

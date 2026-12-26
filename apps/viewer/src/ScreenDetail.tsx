@@ -52,7 +52,7 @@ interface Props {
   screens: ScreenView[];
   onNavigate: (screenId: string) => void;
   onNavigateField: (screenId: string, fieldId: string) => void;
-  onEdit: () => void;
+  onEdit?: () => void;
 }
 
 function currentTab() {
@@ -91,7 +91,7 @@ export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onE
     { id: "behavior", label: "振る舞い", show: behavior.length > 0 },
     { id: "connections", label: "連携", show: connections.length > 0 },
     { id: "verification", label: "検証", show: true },
-    { id: "raw", label: "Raw YAML", show: true },
+    { id: "raw", label: screen.sourceUri.endsWith(".view.json") ? "生成データ" : "Raw YAML", show: true },
   ].filter((t) => t.show);
 
   const [tab, setTab] = useState(currentTab);
@@ -236,9 +236,11 @@ export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onE
           ) : (
             <span className="badge badge-ng">{screen.issueCount} issue(s)</span>
           )}
-          <button type="button" className="edit-screen-button" onClick={onEdit}>
-            編集
-          </button>
+          {onEdit && (
+            <button type="button" className="edit-screen-button" onClick={onEdit}>
+              編集
+            </button>
+          )}
         </div>
         {screen.description ? (
           <p className="muted screen-description">
