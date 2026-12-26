@@ -11,17 +11,20 @@ import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.
 const [phase, path] = process.argv.slice(2);
 if (phase === "rehearse" && !path) {
   await rehearse();
+} else if (phase === "fix-source") {
+  assert.ok(path === "manual" || path === "dsl", "fix-source manual|dsl");
+  process.stdout.write(fixInputs()[path]);
 } else if (phase === "source" && !path) {
   console.log(cartSource());
 } else {
   assert.ok(
-    ["before", "after"].includes(phase) && /\.(screen|mjs)$/.test(path),
-    "before|after <file.screen|file.mjs>",
+    ["before", "after", "fix-before"].includes(phase) && /\.(screen|mjs)$/.test(path),
+    "before|after|fix-before <file.screen|file.mjs>",
   );
   const open = path.endsWith(".screen")
     ? compiled(compile(readFileSync(path, "utf8")))
     : (await import(pathToFileURL(path).href)).open;
-  acceptance(open, phase === "after");
+  acceptance(open, phase !== "before", phase === "fix-before");
   console.log("PASS", phase, path);
 }
 
@@ -55,12 +58,34 @@ function compiled(ir) {
   };
 }
 
-// Keep the participant's starting files untouched. The evaluator alone sees the fixes.
-async function rehearse() {
+function fixInputs() {
   const { cart, form, source } = deliveryChange();
   const manual = readFileSync(new URL("./manual.mjs", import.meta.url), "utf8");
   const field = edit(manual, "consent: false", "consent: false, route: false");
   const fixed = edit(field, "quote && fields.consent", "quote && fields.consent && fields.route");
+  return {
+    cart,
+    form,
+    source,
+    original: manual,
+    field,
+    fixed,
+    manual: edit(fixed, "fields.consent = false;", ""),
+    dsl: edit(source, "agreed = false\n    call Store.quote", "call Store.quote"),
+  };
+}
+
+async function rehearse() {
+  const {
+    cart,
+    form,
+    source,
+    original: manual,
+    field,
+    fixed,
+    manual: staleManual,
+    dsl: staleDsl,
+  } = fixInputs();
   const dir = mkdtempSync(join(tmpdir(), "forms-"));
   try {
     async function pair(name, js, screen) {
@@ -75,12 +100,10 @@ async function rehearse() {
     for (const open of await pair("field", field, form)) {
       assert.throws(() => acceptance(open, true), /R1 搬入未確認/);
     }
-    const broken = await pair(
-      "stale",
-      edit(fixed, "fields.consent = false;", ""),
-      edit(source, "agreed = false\n    call Store.quote", "call Store.quote"),
-    );
-    for (const open of broken) assert.throws(() => acceptance(open, true), /R3 再同意/);
+    for (const open of await pair("stale", staleManual, staleDsl)) {
+      acceptance(open, true, true);
+      assert.throws(() => acceptance(open, true), /R3 再同意/);
+    }
     for (const open of await pair("fixed", fixed, source)) acceptance(open, true);
     console.log("PASS manual + DSL: before, missing field, R1, R3, fixed");
   } finally {

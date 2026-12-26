@@ -29,6 +29,28 @@ trial after "$work/cart.mjs"
 trial after "$work/cart.screen"
 ```
 
+## 別試行　古い金額同意で確定できる不具合（#124）
+
+仕様追加とは別の試行にする。課題は「搬入確認と金額同意を済ませた後、椅子を2脚から3脚に増やすと、新しい金額に同意せず注文できる。搬入確認は保持し、再同意するまでは進めず、再同意後に新しい見積で注文できるようにする」。正常な戻る操作では両方の確認を保持する。
+
+評価者は上の Rust ビルドと trial 関数を用意する。開始版には両方式とも搬入確認が実装済み。見積Bに切り替わっても古い金額同意が残り、確認と確定の両方が通るところまで再現した場合にだけ fix-before が成功する。アプリや実決済には接続しない。
+
+```bash
+fix=$(mktemp -d)
+trial fix-source manual > "$fix/cart.mjs"
+trial fix-source dsl > "$fix/cart.screen"
+trial fix-before "$fix/cart.mjs"
+trial fix-before "$fix/cart.screen"
+```
+
+片方ずつ渡し、編集後はそれぞれ `trial after "$fix/cart.mjs"` と `trial after "$fix/cart.screen"` で検査する。差分を確認し、入力・操作・テストの変更で回避していないこと、確定側も同じ共有条件を使うことを確認する。両方のチェックを解除する修正は不合格。各試行後のファイルを別に保管して次は新しいコピーで始める。
+
+[集計](measurements.md) は `kind=fix`、`task=stale-quote-B` の専用ファイルにする。仕様追加の時間、初見レビュー時間、同意済みで開始する固定違反 R3 の検出数に加えない。実施順は交替し、答えを見た人の予行を除く。自動予行ではどちらも修正は1か所、確認・確定への転記は0か所。人の作業時間は未計測。
+
+```bash
+node --import tsx --test experiments/m34-evaluation/fix.integration.mjs
+```
+
 ## 評価者向けの自動予行
 
 Rustのビルド後、リポジトリ直下で次を実行する。参加者用ファイルは変更しない。手書き版の一時コピーは終了時に削除し、DSLは [FORMSの操作検査と共通の変更](../ir-verification/delivery.mjs) をメモリ上で適用する。

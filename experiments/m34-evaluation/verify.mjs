@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { verifyOperationUnavailable } from "../../packages/core/src/invariant.ts";
 
 const root = process.argv[2];
-assert.ok(root, "Pass the pinned PR 161 checkout");
+assert.ok(root, "Pass the checkout to verify");
 const { createIrRuntime } = await import(
   pathToFileURL(resolve(root, "packages/core/src/ir-runtime.ts")).href
 );
@@ -188,10 +188,19 @@ for (const [id, title, before, after] of violations) {
     const position = changed.indexOf("latest", changed.indexOf("call Store.createOrder"));
     assert.ok(position > 0);
     const lines = changed.slice(0, position).split("\n");
-    const diagnostic = "policy " + (lines.length - 1) + ":" + lines.at(-1).length;
+    // The pinned compiler used zero-based line:offset. Current diagnostics use one-based positions.
+    const column = lines.at(-1).length;
+    const diagnostics = [
+      `policy ${lines.length - 1}:${column}`,
+      `policy ${lines.length} column ${column + 1}`,
+    ];
+    let diagnostic;
     assert.throws(
       () => compile(changed),
-      (error) => error.status === 1 && String(error.stderr).includes('"' + diagnostic + '"'),
+      (error) => {
+        diagnostic = diagnostics.find((message) => String(error.stderr).includes(JSON.stringify(message)));
+        return error.status === 1 && diagnostic !== undefined;
+      },
     );
     console.log(id, title, diagnostic);
   } else {
