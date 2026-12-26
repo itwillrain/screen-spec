@@ -1,0 +1,133 @@
+# CSVと週別で見直す画面DSLの書き方
+
+[統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。各画面を一つの .screen にまとめる方針は採用済み。以下は構文候補で、現行CLIに直接渡すことはできない。
+
+## CSV取り込み
+
+**「候補がある」と「反映できる」を分ける。** チェックボックスと操作が参照する件数条件は hasTasks に一度だけ書く。状態と引数の検査は apply の呼び出しに任せる。
+
+```text
+screen Exchange "CSV取り込み" {
+  draft { replaceExisting bool = false }
+
+  flow importCsv {
+    state { initial idle, reading, preview, failed, applied }
+    field candidate text? null
+    field count count 0
+    field error text? null
+    rules { hasTasks = count > 0 }
+
+    input read from idle, preview, failed, reading -> reading
+      reset candidate, count, error
+      start parseCsv reject csv:text
+
+    input refresh from reading -> reading
+      start parseCsv latest csv:text
+
+    cancel cancelRead from reading -> idle
+
+    outcome success from reading -> preview
+      copy candidate, count
+
+    outcome failure from reading -> failed
+      copy error
+
+    input apply from preview -> applied
+      require hasTasks
+      request updatePlan candidate replace:bool
+  }
+
+  group import {
+    label candidateTaskCount "読込候補のタスク数" = importCsv.received.count
+    checkbox replace "既存の計画を入れ替える" bind replaceExisting when importCsv.hasTasks
+    button applyButton "計画に反映" -> importCsv.apply(replaceExisting)
+  }
+}
+```
+
+ファイル選択・再要求・取消はホストから届く。画面要素は既存の取り込み例の3項目。最初の read は処理中の重複を拒否し、明示的な refresh は最新要求に差し替える。結果は要求IDが一致するときだけ受け取る。既存タスクありの取り込みモードを想定し、replaceExisting の初期値は追加を提案する。候補変更時に選択を維持するかは未決定。
+
+| 書き方の判断                              | 理由                                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 表示に when、操作に require               | 既存の画面アクションと同じ読み方に揃える。状態リストはカンマで区切る                                                          |
+| 3行の set を reset に束ねる               | 列挙した項目だけ宣言時の初期値に戻し、受信記録も消す。新しい項目まで勝手に消さない。初期値と異なる値を入れるときは set を使う |
+| copy は同名項目をまとめる                 | 片方でも欠損・型違いなら全体を拒否し、要求を保持する。応答の全項目を自動コピーしない                                          |
+| received.count を残す                     | 内部値は初期状態でも0。受信前は値なし、0件成功時は数値0。どちらでも入替欄は非表示                                             |
+| hasTasks を共用する                       | 正数でも反映後は再実行不可。操作可否をそのまま可視性に使うと引数や状態に表示が引きずられる                                    |
+| importCsv と replaceExisting を省略しない | 入力の所属と、クリック時に渡す引数を一行で特定できる。replace:bool はフロー入力の型、replaceExisting は画面の下書き           |
+| reject と latest を明示する               | 同じ解析先でも多重操作の扱いが異なる。updatePlan は通知のみで、applied は要求発行までを表す                                   |
+
+## 週別アサイン
+
+**「書き込む先」と「表示する値」を一行で読めるようにする。** キーは配列に一度だけ書く。表示と試算は別々に下書きを参照する。
+
+```text
+screen Weekly "週別アサイン" {
+  state { initial editing, applied }
+
+  array assignments key (member, week) {
+    field standard percent
+    field inPeriod boolean
+    draft override percent?
+    editable inPeriod
+    derive shown = if inPeriod then override else 0
+    derive effective = if inPeriod then (override ?? standard) else 0
+  }
+
+  group allocation when editing {
+    repeat cell in assignments {
+      number weeklyRate "稼働率" bind cell.override display cell.shown
+    }
+    button applyButton "計画に反映" -> applyPlan
+  }
+
+  action applyPlan: editing require assignments.previewReady {
+    apply assignments on success -> applied
+  }
+}
+```
+
+- key の宣言順で行を識別する。既存の [複合キーの決定](language-handoff.md)に合わせ、文字列連結はしない。配列側にキーがない通常の repeat では省略できない。
+- shown は現行の display に相当する派生値。表示の指定と値の名前を区別した。表示先の指定を省略すれば bind の値をそのまま読む。値の名前から編集先を推測しない。
+- 括弧内の既定値選択は配列の式に限定する。現行の chosen は中間値に展開できる。共通式への if と ?? の追加、業務固有の予約語は不要。既存の chosen や display を参照する利用元は切替前に確認する。
+- previewReady はこの配列の現在の入力版に対する試算結果の参照案。試算はホストが行う。未試算・失敗・古い版では開始できない。apply は全行のローカル反映で、成功時だけ値と状態を一緒に確定する。失敗時は editing のまま下書きを保持。保存処理は含まない。
+- group の when は画面の表示範囲。action の editing は外部から直接呼ばれても守る開始状態。反映後に編集欄を閉じるのは例示のための仮定で、既存画面の保証範囲は反映成功まで。
+
+### 最短の式を採用しない理由
+
+```text
+derive shown = if inPeriod then override else 0
+derive effective = shown ?? standard
+```
+
+現在の条件では同じ結果になる。ただし「期間外にも保持値を表示する」と変えた場合、標準80・週指定50の期間外セルで試算値まで0から50に変わる。表示だけの変更で工数が変わるのを防ぐため、試算側にも期間の扱いを残す。共通の期間判定は外部入力 inPeriod に集約する。
+
+## 変更をどこに書くか
+
+| 変更                               | 編集する箇所        | 維持する結果                              |
+| ---------------------------------- | ------------------- | ----------------------------------------- |
+| 入替欄と反映の件数条件を一緒に変更 | hasTasks の定義のみ | 受信前と0件を区別する。反映後は再実行不可 |
+| 入替欄だけ表示条件を変更           | checkbox の when    | apply の成立条件は変わらない              |
+| 期間外も保持値を表示               | shown のみ          | 編集不可、試算0、期間復帰で下書きを保持   |
+| 標準値の採用条件を変更             | effective のみ      | 空欄と明示0の表示は変わらない             |
+| ボタンの文言を変更                 | ボタンの文字列のみ  | 操作ID、引数、遷移先は変わらない          |
+
+## 誤記と互換性
+
+- reset、copy の重複項目、同じ操作内の二重代入、未宣言項目は該当語で診断する。received はフローの受信経路、previewReady は版付き試算の状態として型で解決する。同名の利用者定義と衝突する場合は曖昧な参照を拒否する。全域の予約語は増やさない。
+- 画面の bind は書込可能な値だけを許す。display は入力欄と型が合う読取式だけを許す。表示値からの逆算や範囲外の値の暗黙補正はしない。
+- CSVでは既存の画面項目ID replace を保ち、下書きに replaceExisting と名付ける。週別の shown と一時値 chosen の変更も公開前の検討対象。
+
+## 現行のコンパイラで確かめた範囲
+
+[統合設計のビルド手順](screen-composition.md#再現方法と限界)の後、リポジトリ直下から以下を実行する。
+
+```sh
+node experiments/m34-2-composition/syntax.mjs crates/screen-model/target/debug/screen-check
+```
+
+[比較用スクリプト](../../experiments/m34-2-composition/syntax.mjs)はこの文書の例から配列とフローを抽出する。文書の記法に限って既存の単体構文へ展開し、Rustでコンパイルする。製品に変換層は追加しない。
+
+- CSVは初期値への代入、応答のコピー、名前付き条件を展開すると、[従来のフロー](../../examples/yabane/exchange.screen)と生成したJSONが一致した。表示と入力の結合は未検証。
+- 週別は期間内外2通り × 標準値101通り × 週指定102通り（未指定と0〜100）で計20,604通り。[現行](../../examples/yabane/weekly.screen)、推奨案、最短案の編集可否・表示値・試算値をそれぞれ期待値と照合した。すべて一致したが、表示だけを変える追加試験で最短案が試算にも影響した。
+- 画面全体の解析、エディタ補完、版付き反映、新しい表示記法はこの比較の対象外。公開前には誤記位置と、実際の画面での条件変更も確認する。
