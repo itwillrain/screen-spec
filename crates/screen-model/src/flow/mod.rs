@@ -143,6 +143,7 @@ struct Rule {
 }
 
 pub struct Machine {
+    pub(crate) guards: BTreeMap<String,String>,
     header: usize,
     states: Vec<String>,
     initial: Snapshot,
@@ -258,5 +259,21 @@ impl Machine {
             }
         }
         Ok(())
+    }
+}
+
+impl Machine {
+    pub(crate) fn receives(&self, key: &str) -> bool {
+        self.rules.values().any(|rule| matches!(rule.writes.get(key),Some(Write::Copy(_))))
+    }
+
+    pub(crate) fn bool_argument(&self, name: &str) -> Option<&str> {
+        let rule = self.rules.get(name)?;
+        if rule.kind != Kind::Input { return None; }
+        let mut args = rule.effect.as_ref()?.arguments.iter().filter(|(_,ty)| ty.is_some());
+        match (args.next(), args.next()) {
+            (Some((key, Some(Type::Bool))), None) => Some(key),
+            _ => None,
+        }
     }
 }

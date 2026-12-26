@@ -87,7 +87,19 @@ fn effect(name: &str, policy: Policy, args: &[&str], schema: &Schema, line: usiz
 }
 
 impl Rule {
-    fn clause(&mut self, words: &[&str], schema: &Schema, line: usize) -> Result<(), Diagnostic> {
+    fn write(&mut self, key: &str, write: Write, line: usize) -> Result<(), Diagnostic> {
+        if let Write::Copy(copy) = &write {
+            if let Some(Some(arg)) = self.effect.as_ref().and_then(|e| e.arguments.get(key)) {
+                if copy != arg { return Err(error("type", line, key)); }
+            }
+        }
+        if self.writes.insert(key.into(), write).is_some() {
+            return Err(error("duplicate-write", line, key));
+        }
+        Ok(())
+    }
+
+    fn clause(&mut self, words: &[&str], schema: &Schema, initial: &Fields, line: usize) -> Result<(), Diagnostic> {
         match words {
             ["when", key, ">", "0"] => {
                 match schema.get(*key) {
@@ -119,23 +131,21 @@ impl Rule {
                 }
                 self.effect = Some(request);
             }
-            ["set", key, _] | ["copy", key] => {
+            ["set", key, value] => {
                 let ty = *schema.get(*key).ok_or_else(|| error("unknown-field", line, key))?;
-                let write = match words.get(2) {
-                    None => Write::Copy(ty.0),
-                    Some(value) => Write::Literal(
-                        literal(value, ty).ok_or_else(|| error("type", line, value))?
-                    ),
-                };
-                if let Write::Copy(copy) = &write {
-                    if let Some(Some(arg)) = self.effect.as_ref().and_then(|e| e.arguments.get(*key)) {
-                        if copy != arg {
-                            return Err(error("type", line, key));
-                        }
-                    }
-                }
-                if self.writes.insert((*key).into(), write).is_some() {
-                    return Err(error("duplicate-write", line, key));
+                let v = literal(value, ty).ok_or_else(|| error("type", line, value))?;
+                self.write(key, Write::Literal(v), line)?;
+            }
+            [op @ ("copy" | "reset"), rest @ ..] => {
+                for key in rest.join(" ").split(',').map(str::trim) {
+                    if !identifier(key) { return Err(error("syntax", line, key)); }
+                    let ty = schema.get(key).ok_or_else(|| error("unknown-field", line, key))?;
+                    let write = if *op == "reset" {
+                        Write::Literal(initial[key].clone())
+                    } else {
+                        Write::Copy(ty.0)
+                    };
+                    self.write(key, write, line)?;
                 }
             }
             _ => return Err(error("syntax", line, &words.join(" "))),
@@ -163,6 +173,7 @@ impl Machine {
         }
         let mut values = Fields::new();
         let mut schema = Schema::new();
+        let mut guards = BTreeMap::new();
         let mut rules = BTreeMap::new();
         let mut routes = BTreeMap::new();
         let mut tracked = None;
@@ -170,13 +181,23 @@ impl Machine {
         for (i, text) in lines {
             let line = i + 1;
             let words: Vec<_> = text.split_whitespace().collect();
+            if let ["rules", "{", name, "=", key, ">", "0", "}"] = words.as_slice() {
+                if current.is_some() || !identifier(name) || guards.contains_key(*name) || schema.contains_key(*name) {
+                    return Err(error("invalid-rule",line,name));
+                }
+                if !matches!(schema.get(*key), Some((Type::Count,false))) {
+                    return Err(error("type",line,key));
+                }
+                guards.insert(*name,*key);
+                continue;
+            }
             if current.is_none() {
                 if let Some((key, kind, value)) = declaration(text, &words, line)? {
                     let base = kind.strip_suffix('?').unwrap_or(kind);
                     let ty = scalar_type(base).ok_or_else(|| error("type", line, kind))?;
                     let spec = (ty, kind.ends_with('?'));
                     let initial = literal(value, spec).ok_or_else(|| error("type", line, value))?;
-                    if schema.insert(key.into(), spec).is_some() {
+                    if guards.contains_key(key) || schema.insert(key.into(), spec).is_some() {
                         return Err(error("duplicate-field", line, key));
                     }
                     values.insert(key.into(), initial);
@@ -198,8 +219,14 @@ impl Machine {
                     if identifier(id) && !sources.is_empty() =>
                 {
                     let destination = navigation::target(to, &routes, &declared, line)?;
+                    let list = sources.join(" ");
+                    let sources: Vec<_> = if list.contains(',') {
+                        list.split(',').map(str::trim).collect()
+                    } else {
+                        sources.to_vec()
+                    };
                     let mut seen = BTreeSet::new();
-                    for &state in sources {
+                    for &state in &sources {
                         if !declared.contains(state) {
                             return Err(error("unknown-state", line, state));
                         }
@@ -228,7 +255,12 @@ impl Machine {
                 _ => {
                     let rule = current.and_then(|id| rules.get_mut(id))
                         .ok_or_else(|| error("syntax", line, text))?;
-                    rule.clause(&words, &schema, line)?;
+                    if let ["require", name] = words.as_slice() {
+                        let key = guards.get(*name).ok_or_else(|| error("unknown-rule",line,name))?;
+                        rule.clause(&["when",key,">","0"], &schema, &values, line)?;
+                    } else {
+                        rule.clause(&words, &schema, &values, line)?;
+                    }
                     if let ["start", name, ..] = words.as_slice() {
                         if tracked.replace(*name).is_some_and(|old| old != *name) {
                             return Err(error("multiple-operations", line, name));
@@ -245,6 +277,7 @@ impl Machine {
             }
         }
         Ok(Self {
+            guards: guards.into_iter().map(|(k,v)| (k.into(),v.into())).collect(),
             header: index + 1,
             states: states.iter().map(|s| (*s).into()).collect(),
             routes,

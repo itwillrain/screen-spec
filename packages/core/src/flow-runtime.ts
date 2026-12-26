@@ -41,6 +41,10 @@ export function createFlowRuntime(ir: FlowIr) {
     observed = new Set<string>(),
     issued = 0,
     pending: string | null = null;
+  function positive(key: string) {
+    const value = fields.get(key);
+    return typeof value === "number" && value > 0;
+  }
   function step(
     kind: Rule["kind"],
     name: string,
@@ -53,10 +57,7 @@ export function createFlowRuntime(ir: FlowIr) {
     if (kind === "input") {
       if (pending !== null && rule.request?.policy !== "latest") return false;
     } else if (pending === null || id !== pending) return false;
-    if (rule.positive !== null) {
-      const value = fields.get(rule.positive);
-      if (typeof value !== "number" || value <= 0) return false;
-    }
+    if (rule.positive !== null && !positive(rule.positive)) return false;
     const next = new Map(fields),
       received = new Set(observed);
     for (const [key, op, arg] of rule.writes) {
@@ -94,6 +95,7 @@ export function createFlowRuntime(ir: FlowIr) {
     return request;
   }
   return {
+    positive,
     snapshot: () => ({ state, data: Object.fromEntries(fields) }),
     received: (name: string) => (observed.has(name) ? fields.get(name) : undefined),
     available: (name: string, payload: Payload = {}) => step("input", name, null, payload, false) !== false,

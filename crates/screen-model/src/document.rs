@@ -33,6 +33,6 @@ pub fn compile_array_or_flow(source: &str) -> Option<Result<String, Diagnostic>>
         (Some("screen"), Some(_), Some(state)) if crate::compiler::identifier(state) => {
             Some(Machine::compile(source).and_then(|machine| machine.to_ir()))
         }
-        _ => None,
+        _ => crate::screen::try_compile(source),
     }
 }

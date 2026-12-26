@@ -1,6 +1,6 @@
 # CSVと週別で見直す画面DSLの書き方
 
-[統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。各画面を一つの .screen にまとめる方針は採用済み。以下は構文候補で、現行CLIに直接渡すことはできない。
+[統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。各画面を一つの .screen にまとめる方針は採用済み。以下のCSVと週別はそれぞれ単独の .screen ファイルとして compile・validate・testgen に渡せる。
 
 ## 項目は 名前: 型、初期値は = で書く
 
@@ -20,7 +20,7 @@
 
 配列の `percent?` は週指定なしを表す。null の代入は受け付けない。画面や配列では同じ0が int、money、percent などを表せるため型を明示する。既存の単体構文も読み取れる。実行時の型タグと生成形式は維持する。
 
-単体の[CSV](../../examples/yabane/exchange.screen)・[週別](../../examples/yabane/weekly.screen)と通常画面の型宣言は実行できる。以下の統合例の flow・array の入れ子、reset などは引き続き設計案。
+単体の[CSV](../../examples/yabane/exchange.screen)・[週別](../../examples/yabane/weekly.screen)と通常画面の型宣言は実行できる。統合例では画面直下に flow・array を置く。内部の宣言や操作は1行に1つずつ書く。
 
 ## CSV取り込み
 
@@ -65,7 +65,7 @@ screen Exchange "CSV取り込み" {
 }
 ```
 
-ファイル選択・再要求・取消はホストから届く。画面要素は既存の取り込み例の3項目。最初の read は処理中の重複を拒否し、明示的な refresh は最新要求に差し替える。結果は要求IDが一致するときだけ受け取る。既存タスクありの取り込みモードを想定し、replaceExisting の初期値は追加を提案する。候補変更時に選択を維持するかは未決定。
+ファイル選択・再要求・取消はホストから届く。画面要素は既存の取り込み例の3項目。最初の read は処理中の重複を拒否し、明示的な refresh は最新要求に差し替える。結果は要求IDが一致するときだけ受け取る。既存タスクありの取り込みモードを想定し、replaceExisting の初期値は追加を提案する。フローの reset は画面側の下書きに触れないため、候補変更時も選択を維持する。
 
 | 書き方の判断                              | 理由                                                                                                                          |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -110,7 +110,7 @@ screen Weekly "週別アサイン" {
 - key の宣言順で行を識別する。既存の [複合キーの決定](language-handoff.md)に合わせ、文字列連結はしない。配列側にキーがない通常の repeat では省略できない。
 - shown は現行の display に相当する派生値。表示の指定と値の名前を区別した。表示先の指定を省略すれば bind の値をそのまま読む。値の名前から編集先を推測しない。
 - 括弧内の既定値選択は配列の式に限定する。現行の chosen は中間値に展開できる。共通式への if と ?? の追加、業務固有の予約語は不要。既存の chosen や display を参照する利用元は切替前に確認する。
-- previewReady はこの配列の現在の入力版に対する試算結果の参照案。試算はホストが行う。未試算・失敗・古い版では開始できない。apply は全行のローカル反映で、成功時だけ値と状態を一緒に確定する。失敗時は editing のまま下書きを保持。保存処理は含まない。
+- previewReady はこの配列の現在の入力版に対する試算結果の参照。試算はホストが行う。未試算・失敗・古い版では開始できない。apply は全行のローカル反映で、成功時だけ値と状態を一緒に確定する。失敗時は editing のまま下書きを保持。保存処理は含まない。
 - group の when は画面の表示範囲。action の editing は外部から直接呼ばれても守る開始状態。反映後に編集欄を閉じるのは例示のための仮定で、既存画面の保証範囲は反映成功まで。
 
 ### 最短の式を採用しない理由
@@ -146,8 +146,17 @@ derive effective = shown ?? standard
 node experiments/m34-2-composition/syntax.mjs crates/screen-model/target/debug/screen-check
 ```
 
-[比較用スクリプト](../../experiments/m34-2-composition/syntax.mjs)はこの文書の例から配列とフローを抽出する。文書の記法に限って既存の単体構文へ展開し、Rustでコンパイルする。製品に変換層は追加しない。
+[比較用スクリプト](../../experiments/m34-2-composition/syntax.mjs)はこの文書の画面全体を直接Rustでコンパイルし、出力中の各コンポーネントを単体版と比較する。
 
-- CSVは初期値への代入、応答のコピー、名前付き条件を展開すると、[従来のフロー](../../examples/yabane/exchange.screen)と生成したJSONが一致した。表示と入力の結合は未検証。
+- CSVは初期値への代入、応答のコピー、名前付き条件を展開すると、[従来のフロー](../../examples/yabane/exchange.screen)と生成したJSONが一致した。表示と入力はCLI経由の実行テストで検証する。
 - 週別は期間内外2通り × 標準値101通り × 週指定102通り（未指定と0〜100）で計20,604通り。[現行](../../examples/yabane/weekly.screen)、推奨案、最短案の編集可否・表示値・試算値をそれぞれ期待値と照合した。すべて一致したが、表示だけを変える追加試験で最短案が試算にも影響した。
-- 画面全体の解析、エディタ補完、版付き反映、新しい表示記法はこの比較の対象外。公開前には誤記位置と、実際の画面での条件変更も確認する。
+
+## 統合画面を動かす
+
+compile の出力は内部形式 composition-v1。flows は名前と flow-v1 の組、arrays は array-v1 のリスト。views に項目ID・表示名・グループ・表示状態・ソース行・結合先、actions に反映先と遷移を持つ。単体ファイルの出力形式は変わらない。
+
+- CSVは `createCompiledRuntime(ir)` で開始。ホストが `input("importCsv", "read", {csv})` の要求IDを `reply("importCsv", id, "success", {candidate, count})` に返す。`read("candidateTaskCount")` で受信値を読み、`send("replace", {value: true})` で選択し、`send("applyButton")` で通知を取得する。
+- 週別は `createCompiledRuntime(ir, {assignments: rows})` で開始。`send("weeklyRate", {key: [member, week], value: 0})` で編集。`requestPreview("assignments")` のIDを `resolvePreview(id, true)` に返した後、`send("applyButton")` のIDを `finishApply(id, true)` に返す。再試算・編集・外部入力更新は古いIDを無効にする。失敗時は同じ試算で再試行できる。
+- 操作の可否は available、表示は visible で取得する。拒否された操作は false を返す。外部処理はホストが実行する。trace では `{"component":"importCsv","plan":{"steps":[]}}` の形で対象を選び、単体の計画を再生する。
+
+対象は上記の2画面で使う構文。通常画面の全構文との混在、画面全体の trace、エディタの専用補完、Viewer表示、旧YAMLの撤去は含まない。

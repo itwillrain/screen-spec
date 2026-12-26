@@ -47,3 +47,4 @@ export { prepareTransition } from "./transition.js";
 export { createIrRuntime, type ScreenIr } from "./ir-runtime.js";
 export { createCompiledRuntime } from "./compiled-runtime.js";
 export type { FlowIr } from "./flow-runtime.js";
+export type { CompositionIr } from "./composition-runtime.js";

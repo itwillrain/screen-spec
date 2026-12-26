@@ -1,5 +1,7 @@
 //! Structural analysis and lowering for the screen handoff.
 mod check;
+mod composition;
+pub(crate) use composition::try_compile;
 mod contracts;
 pub use contracts::Contracts;
 mod ir;
@@ -155,6 +157,26 @@ impl<'s> Parser<'s> {
             return Err(("limit", t.start));
         }
         self.budget -= 1;
+        // Let the line-oriented component compilers own their bodies. Braces
+        // inside strings and comments have already been handled by the lexer.
+        if k == "region" {
+            let mut level = 0;
+            for (end, token) in self.tokens.iter().enumerate().skip(p) {
+                match token.text {
+                    "{" => level += 1,
+                    "}" if level == 0 => {
+                        if end == p { return Ok(None); }
+                        return Ok(Some((Node {
+                            kind: k, start: t.start, text: &self.source[t.start..token.start],
+                            children: vec![],
+                        }, end)));
+                    }
+                    "}" => level -= 1,
+                    _ => {}
+                }
+            }
+            return Err(("syntax", t.start));
+        }
         let starts = t.text.as_bytes()[0];
         let Some(alts) = rules().get(k) else {
             let yes = match k {

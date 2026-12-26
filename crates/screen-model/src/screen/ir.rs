@@ -3,13 +3,13 @@ use super::{checked, finding, Checked, Finding, HashMap, Node, Signature};
 
 // Only grammar-checked identifiers and constant tags pass through q.
 // Source string literals already carry quotes and JSON-compatible escapes.
-fn q(id: &str) -> String {
+pub(super) fn q(id: &str) -> String {
     format!("\"{id}\"")
 }
-fn arr(parts: impl IntoIterator<Item = String>) -> String {
+pub(super) fn arr(parts: impl IntoIterator<Item = String>) -> String {
     format!("[{}]", parts.into_iter().collect::<Vec<_>>().join(","))
 }
-fn obj<const N: usize>(fields: [(&str, String); N]) -> String {
+pub(super) fn obj<const N: usize>(fields: [(&str, String); N]) -> String {
     let entries = fields
         .into_iter()
         .map(|(k, v)| format!("{}:{v}", q(k)))
@@ -19,7 +19,7 @@ fn obj<const N: usize>(fields: [(&str, String); N]) -> String {
 fn opt(n: Option<&Node>, f: fn(&Node) -> String) -> String {
     n.map_or_else(|| "null".into(), f)
 }
-fn literal(n: &Node) -> String {
+pub(super) fn literal(n: &Node) -> String {
     n.text.replace('\t', "\\t")
 }
 fn id(n: &Node) -> String {

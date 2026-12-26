@@ -52,6 +52,7 @@ impl Expr {
 pub struct Model {
     pub array: String,
     pub keys: [String; 2],
+    pub(crate) types: BTreeMap<String, Type>,
     pub(crate) fields: BTreeMap<String, Type>,
     pub(crate) draft: String,
     pub(crate) editable: String,
@@ -137,7 +138,7 @@ impl Model {
         Ok(Self {
             array: (*name).into(),
             keys: [(*first).into(), (*second).into()],
-            fields, draft, editable: flag.into(), rules,
+            types, fields, draft, editable: flag.into(), rules,
         })
     }
 }
