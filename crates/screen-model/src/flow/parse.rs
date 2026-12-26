@@ -7,7 +7,7 @@ type Schema = BTreeMap<String, (Type, bool)>;
 
 fn scalar_type(word: &str) -> Option<Type> {
     match word {
-        "text" => Some(Type::Text),
+        "string" | "text" => Some(Type::Text),
         "count" => Some(Type::Count),
         "bool" => Some(Type::Bool),
         _ => None,
@@ -25,12 +25,58 @@ fn literal(word: &str, (ty, nullable): (Type, bool)) -> Option<Scalar> {
     }
 }
 
+// Flow literals have just one numeric type (u32). Screen integers and array
+// percentages use their own declarations and do not participate in this inference.
+fn declaration<'a>(text: &'a str, words: &[&'a str], line: usize)
+    -> Result<Option<(&'a str, &'a str, &'a str)>, Diagnostic>
+{
+    if let ["field", key, kind, value] = words {
+        if identifier(key) {
+            return Ok(Some((key, kind, value)));
+        }
+    }
+    let (left, value) = match text.split_once('=') {
+        Some((left, value)) => (left.trim(), Some(value.trim())),
+        None => (text.trim(), None),
+    };
+    let (key, kind) = match (left.split_once(':'), value) {
+        (Some((key, ty)), _) if identifier(key.trim()) => (key.trim(), ty.trim()),
+        (None, Some(initial)) if identifier(left) => {
+            let ty = match initial {
+                "true" | "false" => "bool",
+                s if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => "count",
+                s if s.starts_with('"') => "string",
+                _ => return Err(error("type", line, left)),
+            };
+            (left, ty)
+        }
+        _ => return Ok(None),
+    };
+    let value = match value {
+        Some(s) => s,
+        None if kind.ends_with('?') => "null",
+        None => return Err(error("missing-initial", line, key)),
+    };
+    if value.starts_with('"') && (value.len() < 2 || !value.ends_with('"')
+        || value[1..value.len()-1].contains('"')) {
+        return Err(error("syntax", line, key));
+    }
+    Ok(Some((key, kind, value)))
+}
+
 fn effect(name: &str, policy: Policy, args: &[&str], schema: &Schema, line: usize) -> Result<Effect, Diagnostic> {
     let mut arguments = BTreeMap::new();
-    for arg in args {
-        let (key, source) = match arg.split_once(':') {
-            Some((key, ty)) => (key, Some(scalar_type(ty).ok_or_else(|| error("type", line, ty))?)),
-            None if schema.contains_key(*arg) => (*arg, None),
+    let mut args = args.iter().copied().peekable();
+    while let Some(arg) = args.next() {
+        let typed = arg.split_once(':').or_else(|| {
+            args.next_if(|next| next.starts_with(':')).map(|suffix| (arg, &suffix[1..]))
+        });
+        let (key, source) = match typed {
+            Some((key, ty)) => {
+                let ty = if ty.is_empty() { args.next().ok_or_else(|| error("type", line, key))? } else { ty };
+                (key, Some(scalar_type(ty).ok_or_else(|| error("type", line, ty))?))
+            }
+            None if schema.contains_key(arg) => (arg, None),
             None => return Err(error("unknown-field", line, arg)),
         };
         if !identifier(key) || arguments.insert(key.into(), source).is_some() {
@@ -124,17 +170,20 @@ impl Machine {
         for (i, text) in lines {
             let line = i + 1;
             let words: Vec<_> = text.split_whitespace().collect();
-            match words.as_slice() {
-                ["field", key, kind, value] if current.is_none() && identifier(key) => {
+            if current.is_none() {
+                if let Some((key, kind, value)) = declaration(text, &words, line)? {
                     let base = kind.strip_suffix('?').unwrap_or(kind);
                     let ty = scalar_type(base).ok_or_else(|| error("type", line, kind))?;
                     let spec = (ty, kind.ends_with('?'));
                     let initial = literal(value, spec).ok_or_else(|| error("type", line, value))?;
-                    if schema.insert((*key).into(), spec).is_some() {
+                    if schema.insert(key.into(), spec).is_some() {
                         return Err(error("duplicate-field", line, key));
                     }
-                    values.insert((*key).into(), initial);
+                    values.insert(key.into(), initial);
+                    continue;
                 }
+            }
+            match words.as_slice() {
                 [kind @ ("page" | "modal"), state, params @ ..] if current.is_none() => {
                     if !declared.contains(*state) {
                         return Err(error("unknown-state", line, state));

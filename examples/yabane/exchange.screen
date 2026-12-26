@@ -1,16 +1,16 @@
 screen exchange idle reading preview failed applied
-field candidate text? null
-field count count 0
-field error text? null
+candidate: string?
+count = 0
+error: string?
 
 input read from idle preview failed reading -> reading
   set candidate null
   set count 0
   set error null
-  start parseCsv reject csv:text
+  start parseCsv reject csv: string
 
 input refresh from reading -> reading
-  start parseCsv latest csv:text
+  start parseCsv latest csv: string
 
 cancel cancelRead from reading -> idle
 
@@ -23,4 +23,4 @@ outcome failure from reading -> failed
 
 input apply from preview -> applied
   when count > 0
-  request updatePlan candidate replace:bool
+  request updatePlan candidate replace: bool

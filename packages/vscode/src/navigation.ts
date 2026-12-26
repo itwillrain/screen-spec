@@ -114,13 +114,14 @@ export class Navigation {
       } else if (kind === "model" || kind === "data" || kind === "draft") {
         const fields: Value[] = [];
         for (let j = brace + 1; j < end;) {
-          if (!identifier(this.word(j)) || !identifier(this.word(j + 1))) {
+          const typeIndex = j + (this.word(j + 1) === ":" ? 2 : 1);
+          if (!identifier(this.word(j)) || !identifier(this.word(typeIndex))) {
             j++;
             continue;
           }
-          fields.push({ ...t[j], type: this.declaredType(j + 1) });
+          fields.push({ ...t[j], type: this.declaredType(typeIndex) });
           this.decl.add(t[j].start);
-          j += 2;
+          j = typeIndex + 1;
           if (this.word(j) === "[") j += 2;
           if (this.word(j) === "?") j++;
           if (this.word(j) === "=") j += 2;

@@ -234,3 +234,22 @@ it("call の操作名だけを外部参照として扱う", async () => {
     service.dispose();
   }
 });
+
+it("コロン付きのモデル・配列・下書きでも型補完と参照先を保つ", async () => {
+  const service = new DslService(dir + "dist");
+  try {
+    const text = shop
+      .replace("id string amount int", "id: string amount: int")
+      .replace("items Product[] selected Product?", "items: Product[] selected: Product?")
+      .replace("agreed bool", "agreed: bool");
+    const doc = await service.inspect(text);
+    expect(doc.issue).toBeUndefined();
+    const at = text.indexOf("item.amount") + 5;
+    expect(doc.completions(at)).toEqual(["id", "amount"]);
+    expect(doc.definition(at)).toMatchObject({ start: text.indexOf("amount: int") });
+    expect(doc.definition(text.indexOf("agreed &&"))).toMatchObject({ start: text.indexOf("agreed: bool") });
+    expect(doc.completions(text.indexOf("submit(item)") + 7)).toEqual(["item"]);
+  } finally {
+    service.dispose();
+  }
+});
