@@ -1528,7 +1528,7 @@ test("M38: replay checkout counterexamples and verify recovery without treating 
 });
 
 test(
-  "M40: compare checkout and sensor recovery against browser controls",
+  "M40/M45: compare checkout and sensor recovery against browser controls",
   {
     skip:
       !process.env.GITHUB_ACTIONS && !process.env.CHROMIUM && "Set CHROMIUM to run browser checks locally",
@@ -1540,6 +1540,10 @@ test(
       cli(["compile", fixture(t)("cart.screen", deliveryChange().source), "--contracts", contracts]).stdout,
     );
     const air = JSON.parse(cli(["compile", "experiments/phase7/air.screen"]).stdout);
-    await verifyBrowser(cart, air);
+    const catalog = JSON.parse(cli(["compile", "experiments/ir-verification/catalog.screen"]).stdout);
+    const optional = JSON.parse(
+      cli(["compile", fixture(t)("optional.screen", deliveryChange().form), "--contracts", contracts]).stdout,
+    );
+    await verifyBrowser(cart, air, { catalog, optional });
   },
 );
