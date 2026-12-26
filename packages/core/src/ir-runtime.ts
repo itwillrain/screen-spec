@@ -338,11 +338,12 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
         requireValue(event === "click" || event === "enter" || event === "change");
         if (Object.hasOwn(input, "value")) {
           requireValue(v.bind && ["number", "text", "checkbox"].includes(v.kind));
-          if (v.range) {
+          if (v.range && input.value !== null) {
             const n = integer(input.value);
             requireValue(n >= integer(evaluate(v.range[0], env)) && n <= integer(evaluate(v.range[1], env)));
           }
           assign(v.bind, input.value, env);
+          if (input.value === null) validateData();
         }
         const inv = v[event];
         if (inv) start(inv, env, row, out, 0);
@@ -434,6 +435,7 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
       const before = model;
       try {
         const { view } = locate(id, key);
+        if (view.change && !actions.get(view.change.name)?.from.includes(model.state)) return false;
         return view.click ? runtime.send(id, { key }) !== false : !!view.bind;
       } catch (e) {
         if (e === denied) return false;

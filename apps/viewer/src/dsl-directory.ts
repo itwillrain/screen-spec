@@ -1,10 +1,15 @@
 import { analyzeProject, analyzeTestData, type ProjectTestData } from "@screen-spec/core";
-import type { CompositionIr } from "@screen-spec/core/runtime";
+import type { ScreenIr, CompositionIr } from "@screen-spec/core/runtime";
+import type { Source } from "../experiments/dsl-review/navigation";
 import type { Revision } from "../experiments/dsl-review/compare";
 import type { ScreenView } from "./screen-view";
 
-type Item = { id: string; title: string; kind: "csv" | "weekly" };
-export type DslScreen = Item & Revision<CompositionIr> & { ir: CompositionIr };
+type Item = { id: string; title: string; kind: "csv" | "weekly" | "matrix" };
+export type DslScreen = Item &
+  (
+    | (Revision<CompositionIr> & { kind: "csv" | "weekly"; ir: CompositionIr })
+    | (Source & { kind: "matrix"; ir: ScreenIr })
+  );
 export type DslProject = { items: (Item & { fields: string[] })[]; screens: Record<string, DslScreen> };
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
 export async function loadDsl(): Promise<DslProject> {
@@ -16,7 +21,7 @@ export async function loadDsl(): Promise<DslProject> {
     !project.items.every(
       (item) =>
         /^[a-z0-9-]+$/.test(item.id) &&
-        ["csv", "weekly"].includes(item.kind) &&
+        ["csv", "weekly", "matrix"].includes(item.kind) &&
         Array.isArray(item.fields) &&
         item.fields.every((id) => typeof id === "string" && id.length > 0),
     ) ||

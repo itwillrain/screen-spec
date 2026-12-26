@@ -2,17 +2,18 @@
 
 ## 編集する画面定義
 
-CSVと週別の仕様変更は次の2ファイルに集約する。各画面に表示項目、操作、失敗後の復帰をまとめている。
+CSV・週別・2名×2週の仕様変更は次の3ファイルに集約する。各画面に表示項目、操作、失敗後の復帰をまとめている。
 
 | 画面 | 正本 | 実行時に確認すること |
 | --- | --- | --- |
 | CSV取り込み | [screens/exchange.screen](screens/exchange.screen) | 未受信と0件、追加と入替、再読込・取消後の遅延応答 |
 | 週別アサイン | [screens/weekly.screen](screens/weekly.screen) | 複合キー、空欄と明示0、期間外の保持、試算と反映 |
+| 2名×2週 | [screens/matrix.screen](screens/matrix.screen) | 固定4セルの初期表示、初回変更、メンバーと週の識別 |
 
 [CLIの準備](../../crates/screen-model/README.md)後にリポジトリ直下で実行する。
 
 ```sh
-node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/matrix.screen.yaml examples/yabane/*.fixtures.yaml
+node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/*.fixtures.yaml
 node packages/cli/dist/index.js compile examples/yabane/screens/weekly.screen --viewer
 node experiments/m34-2-composition/sync.mjs --write
 node --test packages/cli/test/screen.e2e.mjs
@@ -22,13 +23,13 @@ node --test packages/cli/test/screen.e2e.mjs
 
 ## 画面とテストデータの対応（#116）
 
-CSV・週別の画面定義は上記のDSLだけを編集する。画面IDはディレクトリ名 `yabane` と宣言名から決まり、Fixtureの `screen` と一致する。検証時は画面とFixtureを同じ `validate` に渡す。正本を渡さなければ参照先が不明という警告が出る。
+CSV・週別・2名×2週の画面定義は上記のDSLだけを編集する。画面IDはディレクトリ名 `yabane` と宣言名から決まり、Fixtureの `screen` と一致する。検証時は画面とFixtureを同じ `validate` に渡す。正本を渡さなければ参照先が不明という警告が出る。
 
 | 画面ID | 独立したテストデータ | 確認すること |
 | --- | --- | --- |
 | `yabane-exchange` | [CSV 2件](exchange.fixtures.yaml) | 追加・入替、未受信と0件、失敗と取消 |
 | `yabane-weekly` | [週別 5件](weekly.fixtures.yaml) | 表示・編集可否・実効値、試算失敗と反映再試行 |
-| `yabane-matrix` | [2名×2週](matrix.fixtures.yaml) | 別画面の [matrix.screen.yaml](matrix.screen.yaml) で最初のセル変更までを確認 |
+| `yabane-matrix` | [2名×2週](matrix.fixtures.yaml) | 別画面の [matrix.screen](screens/matrix.screen) で最初のセル変更までを確認 |
 
 CSVの再読込で以前の受信値が消えた状態は、0件の受信とは区別する。週別の0〜100への入力補正と期間判定はホスト側で行う。
 
@@ -73,7 +74,7 @@ W04〜W06 は変更関数の入力例。ブラウザでのキー入力途中の�
 
 ## 2名×2週で同じセルを追跡する
 
-[画面](matrix.screen.yaml) と [初期データ](matrix.fixtures.yaml) はテスト用に4セルを固定した抜粋。実際のYabaneは8週を表示する。初回表示と最初の変更だけを扱う。
+[画面](screens/matrix.screen) と [初期データ](matrix.fixtures.yaml) はテスト用に4セルを固定した抜粋。実際のYabaneは8週を表示する。初回表示と最初の変更だけを扱う。
 
 | メンバー | 12月14日週 | 12月21日週 |
 | --- | --- | --- |
@@ -81,19 +82,19 @@ W04〜W06 は変更関数の入力例。ブラウザでのキー入力途中の�
 | 鈴木（b） | b14 は期間外で0、保持値50、編集不可 | b21 は30、編集可 |
 
 1. `original` と `reversed` をそれぞれ初期状態にする。配列の順序だけが違う。レイアウトの並べ替え機能は想定しない。
-2. `openMatrix` の期待値で a14 と b14 の編集可否を確認する。別試験で鈴木の開始週を14日に変更すると b14 は50、編集可になる。
+2. Viewerは読込時に `openButton` から `openMatrix` を実行する。`ready` で a14 と b14 の編集可否を確認する。可変行を使う週別DSLの別試験で鈴木の開始週を14日に変更すると b14 は50、編集可になる。
 3. 初期状態から `changeWeek` に `{ memberId: "b", weekStart: "2026-12-21", rawValue: "65" }` を渡す。両方の並びで b21 だけが65になる。b14 の保持値は50のまま。
-4. 再度初期状態から a21 に50を入力し、反映せずに消去する。実効値は80に戻り、元の計画は変わらない。
+4. 複数回の変更は週別DSLで確認する。再度初期状態から a21 に50を入力し、反映せずに消去する。実効値は80に戻り、元の計画は変わらない。
 
-`eventContext` は受け渡す値の型を宣言する。具体的な値の供給、セル更新、前後比較は実装側の責務として残る。[検証結果と判断](../../docs/domain/yabane.md) も参照。
+Viewerは `rawValue` を空文字なら null、それ以外は整数に変換して対象セルに送る。DSLが範囲と遷移を検査し、変更したメンバーと週を記録する。例として `{"observe":["b21"],"steps":[{"send":"openButton"},{"send":"b21","value":65}]}` を `matrix.json` に保存し、`node packages/cli/dist/index.js trace examples/yabane/screens/matrix.screen matrix.json` で再生する。固定例の `b14` は期間外表示専用。保持値・期間変更・再編集・試算は週別DSLを同じFixtureで照合する。[検証結果と判断](../../docs/domain/yabane.md) も参照。
 
 ## リポジトリでの再確認
 
 依存関係を導入済みの Screen Spec ルートで実行する。
 
 ```sh
-pnpm run validate examples/yabane/matrix.screen.yaml examples/yabane/matrix.fixtures.yaml
-pnpm run testgen examples/yabane/matrix.screen.yaml --test-data examples/yabane/matrix.fixtures.yaml --format markdown
+pnpm run validate examples/yabane/screens/matrix.screen examples/yabane/matrix.fixtures.yaml
+pnpm run testgen examples/yabane/screens/matrix.screen --test-data examples/yabane/matrix.fixtures.yaml --format markdown
 node packages/cli/dist/index.js testgen examples/yabane/screens/weekly.screen --test-data examples/yabane/weekly.fixtures.yaml --format markdown
 ```
 

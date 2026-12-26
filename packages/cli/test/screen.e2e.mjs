@@ -769,6 +769,7 @@ test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", async (
   for (const [path, name, count] of [
     [weeklyScreen, "weekly", 5],
     [csvScreen, "exchange", 2],
+    ["examples/yabane/screens/matrix.screen", "matrix", 2],
   ]) {
     const args = ["--test-data", "examples/yabane/" + name + ".fixtures.yaml", "--format", "csv"];
     const rows = (file) =>
@@ -804,7 +805,7 @@ test("validate resolves project fixtures against compiled screens and keeps real
   const save = fixture(t);
   const csv = "examples/yabane/exchange.fixtures.yaml";
   const weeklyData = "examples/yabane/weekly.fixtures.yaml";
-  const matrix = "examples/yabane/matrix.screen.yaml";
+  const matrix = "examples/yabane/screens/matrix.screen";
   const validate = (...files) => cli(["validate", ...files]);
   const result = validate(
     csv,
@@ -962,4 +963,50 @@ test("DSL quickstart diagnoses the typo and verifies the corrected screen", (t) 
     [false, true, true],
   );
   assert.equal(trace.steps[2].after.state, "applied");
+});
+
+test("matrix DSL preserves cell IDs, state, event keys and nullable rates", async (t) => {
+  const file = "examples/yabane/screens/matrix.screen";
+  const save = fixture(t);
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = JSON.parse(cli(["compile", file]).stdout);
+  const fields = ["a14", "a21", "b14", "b21"];
+  const fixtures = await casesFor("matrix");
+  for (const { given, expected } of fixtures) {
+    const initial = {};
+    for (const member of given.members) {
+      for (const day of ["14", "21"]) {
+        const id = member.id + day;
+        const view = ir.views.find((v) => v.id === id);
+        if (view.bind) initial[view.bind[0]] = member.weeks["2026-12-" + day] ?? null;
+      }
+    }
+    const rt = createCompiledRuntime(ir, initial);
+    assert.equal(rt.snapshot().state, "opening");
+    assert.equal(rt.send("a14", { value: 12 }), false);
+    rt.send("openButton");
+    assert.equal(rt.snapshot().state, "ready");
+    const values = () => Object.fromEntries(fields.map((id) => [id, rt.read(id) ?? ""]));
+    assert.deepEqual(values(), expected.fields);
+    assert.equal(rt.send("b14", { value: 70 }), false);
+    for (const value of [-1, 101, 1.5, "", false]) assert.equal(rt.send("b21", { value }), false);
+    assert.deepEqual(values(), expected.fields);
+    rt.send("b21", { value: 65 });
+    assert.equal(rt.snapshot().state, "edited");
+    assert.deepEqual(values(), { ...expected.fields, b21: 65 });
+    assert.equal(rt.snapshot().data.memberId, "b");
+    assert.equal(rt.snapshot().data.weekStart, "2026-12-21");
+    assert.equal(rt.send("a21", { value: 10 }), false);
+  }
+  const plan = { observe: fields, steps: [{ send: "openButton" }, { send: "a14", value: null }] };
+  const result = JSON.parse(cli(["trace", file, save("matrix.json", JSON.stringify(plan))]).stdout);
+  assert.deepEqual(
+    result.steps[0].after.items.map((x) => x.available),
+    [true, true, false, true],
+  );
+  assert.ok(result.initial.items.every((item) => !item.available));
+  assert.ok(result.steps[1].after.items.every((item) => !item.available));
+  assert.equal(result.steps[1].after.state, "edited");
+  assert.equal(result.steps[1].after.items[0].value, null);
+  cli(["testgen", file, "--test-data", "examples/yabane/matrix.fixtures.yaml"]);
 });

@@ -10,6 +10,12 @@ async function example(path: string): Promise<EvaluationScreen> {
   return ((await resolveDocument(file)) as { screen: EvaluationScreen }).screen;
 }
 
+// Isolate the evaluator's shared-target behavior. The CLI suite exercises the compiled cells.
+const sharedCells: EvaluationScreen = {
+  fields: { a14: { eventId: "changeWeek" }, b14: { eventId: "changeWeek" } },
+  events: { changeWeek: { from: "ready", to: "edited" } },
+};
+
 describe("条件評価", () => {
   it.each([
     ['fields.value == ""', "", true],
@@ -63,8 +69,8 @@ describe("Operation Availability と Branch 選択", () => {
     });
   });
 
-  it("Yabane の期間と試算の判定は独立。期待値を観測値に使わない", async () => {
-    const edit = prepareOperation(await example("yabane/matrix.screen.yaml"), "changeWeek", "a14");
+  it("Yabane の期間と試算の判定は独立。期待値を観測値に使わない", () => {
+    const edit = prepareOperation(sharedCells, "changeWeek", "a14");
     // Isolate the external gate. The real preview lifecycle is exercised in the compiled CLI suite.
     const apply = prepareOperation(
       { events: { applyPlan: { from: "editing", to: "applied" } } },
@@ -202,8 +208,8 @@ describe("評価対象の境界", () => {
     expect(scans).toBe(0);
   });
 
-  it("共通 Event の操作対象が曖昧な場合は判定不能", async () => {
-    const screen = await example("yabane/matrix.screen.yaml");
+  it("共通 Event の操作対象が曖昧な場合は判定不能", () => {
+    const screen = sharedCells;
     expect(prepareOperation(screen, "changeWeek").evaluate({ state: "ready", fields: {} })).toMatchObject({
       kind: "inconclusive",
       reason: "unsupported-operation",
