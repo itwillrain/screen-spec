@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { createCompiledRuntime, toViewerIr } from "@screen-spec/core/runtime";
+import { cartInput, catalogSelection } from "./handoff.mjs";
 import { paths } from "./checkout.mjs";
 import { mountAir, mountCheckout } from "./demo.mjs";
 
@@ -92,44 +93,29 @@ async function runOrder(page, ir, id, duplicate) {
       requests.set(index, call.id);
       if (call.api === "Store.createOrder") count++;
     }
+    // Read the observable controls in one browser round trip. Missing nodes
+    // must not turn into false, zero or a successful negative check.
+    const actual = await page.evaluate(() => {
+      const find = (id) => document.getElementById(id);
+      const orders = find("orders")?.textContent;
+      const submit = find("Review.submit");
+      return {
+        count: orders?.trim() ? Number(orders) : undefined,
+        submit: submit?.getClientRects().length ? !submit.matches(":disabled") : undefined,
+        consent: find("CartBody.consent")?.checked,
+        route: find("CartBody.route")?.checked,
+      };
+    });
     const snapshot = rt.snapshot();
     const expectedCount = cases[id][1].filter((stepNumber) => stepNumber <= index + 1).length;
-    compare(
-      ir,
-      "Review.submit",
-      sequence,
-      expectedCount,
-      count,
-      Number(await control("orders").textContent()),
-    );
+    compare(ir, "Review.submit", sequence, expectedCount, count, actual.count);
     const expectedSubmit = step.send === "CartBody.next" && accepted;
-    compare(
-      ir,
-      "Review.submit",
-      sequence,
-      expectedSubmit,
-      rt.available("Review.submit"),
-      await control("Review.submit").isEnabled(),
-    );
+    compare(ir, "Review.submit", sequence, expectedSubmit, rt.available("Review.submit"), actual.submit);
     if (step.reply?.kind === "failure" || step.send === "CartBody.item.quantity") {
-      compare(
-        ir,
-        "CartBody.consent",
-        sequence,
-        false,
-        snapshot.data.agreed,
-        await control("CartBody.consent").isChecked(),
-      );
+      compare(ir, "CartBody.consent", sequence, false, snapshot.data.agreed, actual.consent);
     }
     if (index >= 3 && id !== "R1") {
-      compare(
-        ir,
-        "CartBody.route",
-        sequence,
-        true,
-        snapshot.data.routeChecked,
-        await control("CartBody.route").isChecked(),
-      );
+      compare(ir, "CartBody.route", sequence, true, snapshot.data.routeChecked, actual.route);
     }
   }
   compare(
@@ -179,12 +165,103 @@ async function recover(page, ir, acknowledged, forget) {
   }
 }
 
-export async function verifyBrowser(cart, sensor) {
+async function assess(page, catalog, ir, { limit, required, allowFour, allowWithoutRoute }) {
+  const products = [
+    { id: "desk", quantity: 1, limit: 1 },
+    { id: "chair", quantity: 2, limit },
+  ];
+  const pick = (n) => catalogSelection(catalog, products, "chair", n);
+  if (allowFour) assert.equal(pick(4).quantity, 4);
+  else assert.throws(() => pick(4), /Rejected selection/);
+  const initial = cartInput(catalog, ir, pick(2));
+  const rt = createCompiledRuntime(toViewerIr(ir).program, initial);
+  await page.setContent(checkout);
+  await page.evaluate(mountCheckout, { item: initial.items[0], requireRoute: required });
+  const quantity = page.getByLabel("数量");
+  await quantity.fill("4");
+  await quantity.blur();
+  const change = (value) => rt.send("CartBody.item.quantity", { key: ["chair"], value });
+  let calls = change(4);
+  compare(
+    ir,
+    "CartBody.item.quantity",
+    ["select chair", "4"],
+    allowFour,
+    calls !== false,
+    await quantity.evaluate((el) => el.checkValidity()),
+  );
+  if (!allowFour) {
+    await quantity.fill("3");
+    await quantity.blur();
+    calls = change(3);
+  }
+  const n = allowFour ? 4 : 3;
+  assert.equal(calls[0].args[0][0].quantity, n);
+  const response = { kind: "success", result: { id: "offer", total: n * 600 } };
+  assert.deepEqual(rt.replyScreen(calls[0].id, response), []);
+  await page.evaluate((r) => window.receive(r), response);
+  await page.getByLabel("金額同意").check();
+  rt.send("CartBody.consent", { value: true });
+  const next = page.getByText("購入手続きへ");
+  compare(
+    ir,
+    "CartBody.next",
+    ["quote", "consent"],
+    allowWithoutRoute,
+    rt.available("CartBody.next"),
+    await next.isEnabled(),
+  );
+  if (!allowWithoutRoute) {
+    await page.getByLabel("搬入確認").check();
+    rt.send("CartBody.route", { value: true });
+  }
+  await next.click();
+  assert.deepEqual(rt.send("CartBody.next"), []);
+  await page.getByText("確定", { exact: true }).click();
+  assert.deepEqual(rt.send("Review.submit")[0].args, ["offer"]);
+  assert.equal(await page.locator("#orders").textContent(), "1");
+}
+
+export async function verifyBrowser(cart, sensor, { catalog, optional }) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? "/usr/bin/google-chrome" });
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(2500);
-    for (const id of Object.keys(cases)) await runOrder(page, cart, id, false);
+    // The two changes must also work independently.
+    await assess(page, catalog, optional, {
+      limit: 3,
+      required: false,
+      allowFour: false,
+      allowWithoutRoute: true,
+    });
+    await assess(page, catalog, optional, {
+      limit: 4,
+      required: false,
+      allowFour: true,
+      allowWithoutRoute: true,
+    });
+    await assess(page, catalog, cart, {
+      limit: 3,
+      required: true,
+      allowFour: false,
+      allowWithoutRoute: false,
+    });
+    await assess(page, catalog, cart, {
+      limit: 4,
+      required: true,
+      allowFour: true,
+      allowWithoutRoute: false,
+    });
+    // Reuse one browser, with at most two independent pages.
+    const other = await browser.newPage();
+    other.setDefaultTimeout(2500);
+    const orders = Object.keys(cases);
+    await Promise.all(
+      [page, other].map(async (target, index) => {
+        for (let i = index; i < orders.length; i += 2) await runOrder(target, cart, orders[i], false);
+      }),
+    );
+    await other.close();
     for (const seen of [false, true]) await recover(page, sensor, seen, false);
     await page.locator("#acknowledge").evaluate((element) => element.remove());
     const missing = await visibleControl(page.locator("#acknowledge"));

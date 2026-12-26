@@ -1,5 +1,5 @@
 // Test-only browser clients. They receive synthetic replies and never contact a server.
-export function mountCheckout({ duplicate }) {
+export function mountCheckout({ duplicate = false, item = { quantity: 2, limit: 3 }, requireRoute = true }) {
   const button = (name) => document.getElementById(name);
   let state = "ready",
     quote = null;
@@ -8,8 +8,17 @@ export function mountCheckout({ duplicate }) {
   const submit = button("Review.submit"),
     next = button("CartBody.next");
   const orders = button("orders");
+  const quantity = button("CartBody.item.quantity");
+  quantity.min = "1";
+  quantity.max = String(item.limit);
+  quantity.value = String(item.quantity);
   function paint() {
-    next.disabled = state !== "ready" || !quote || !agree.checked || !route.checked;
+    next.disabled =
+      state !== "ready" ||
+      !quantity.checkValidity() ||
+      !quote ||
+      !agree.checked ||
+      (requireRoute && !route.checked);
     submit.disabled = state !== "reviewing" && !(duplicate && state === "ordering");
     button("Review.back").disabled = state !== "reviewing";
     button("status").textContent = state;
@@ -20,7 +29,7 @@ export function mountCheckout({ duplicate }) {
     paint();
   }
   button("CartBody.retry").onclick = invalidate;
-  button("CartBody.item.quantity").onchange = invalidate;
+  quantity.oninput = invalidate;
   agree.onchange = paint;
   route.onchange = paint;
   next.onclick = () => {
