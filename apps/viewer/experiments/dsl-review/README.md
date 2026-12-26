@@ -1,6 +1,6 @@
 # 専用DSLの動作確認
 
-#122 / #116 / #204 の統合DSLとRuntimeを確認するローカル実験。通常ViewerやPagesには含めない。3つの入力例の項目名・操作名を使うため、任意の画面を描画する機能はない。
+#122 / #116 / #204 の統合DSLとRuntimeを確認するローカル実験。CSV・週別の操作部品は通常Viewerでも使う。商品一覧と任意の変更案は実験専用。3つの入力例の項目名・操作名を使うため、任意の画面を描画する機能はない。
 
 ## 起動
 
@@ -14,11 +14,33 @@ pnpm --filter @screen-spec/viewer run review:dsl
 
 表示されたローカルURLを開く。終了は Ctrl+C。実行時に各原本を `screen-check FILE --ir` でコンパイルし、原文と生成結果を実験用の dist に含める。定義を変更したら再起動する。信頼できるローカルの生成物だけを使う。既存のコンパイラを指定する場合は環境変数 `SCREEN_CHECK` に絶対パスを渡す。
 
-## 通常Viewerへの組み込み準備
+## 通常Viewerで使う
+
+リポジトリ直下から実行する。ビルド時に Cargo で screen-check をオフラインビルドする。既存バイナリを使う場合は SCREEN_CHECK に絶対パスを指定する。公開向けの生成処理は SCREEN_REVIEW_AFTER を参照しない。
+
+```sh
+pnpm --filter @screen-spec/viewer run build
+pnpm --filter @screen-spec/viewer run preview
+```
+
+- 一覧で CSV取り込み / 週別アサインを選ぶ。直接リンクは `?screen=yabane-exchange` と `?screen=yabane-weekly`。一覧とナビは同じIDのYAMLと統合する。原本パス、宣言行、操作履歴・再生、組み込みの変更例との比較を利用できる。
+- 「従来の仕様を開く（YAML）」から項目一覧や編集画面へ移動する。従来の tab・field・mode=edit 付きURLは旧表示を優先する。問題一覧・検証件数や遷移の情報は引き続きYAML由来。DSL単独時はコンパイル済みの画面のみを収録する。旧YAMLとFixtureの削除は別判断。
+- `specs/dsl/first.json` は索引とCSVを含み、週別本文と操作用JSは必要になった時点で読み込む。索引取得に失敗した場合はメッセージと従来の一覧を表示する。
+
+Chromium導入後、上記ビルドと同じ VIEWER_BASE で以下を実行する。ローカルの Chromium を使う際は CHROMIUM_PATH を指定できる。
+
+```sh
+pnpm --filter @screen-spec/viewer run check:dsl
+pnpm --filter @screen-spec/viewer run check:dsl --scale
+```
+
+通常版の実ビルドを一時コピーし、1280px・320pxで一覧、旧リンク、定義往復とURLコピー、5手、比較、索引障害、画面YAML一覧が空の状態を確認する。--scale ではコピー内の3つのYAML索引を空にし、CSV・週別を半数ずつ実コンパイルした180・300画面を同じViewerで各12回測る。初期表示は先頭の直接リンクから表示値の描画まで。通常の検索・キーボード選択で末尾へ移動し、操作と再生を確認する。概要の遷移図描画や実運用の混在比率はこの値に含まない。
+
+## 実験専用の入口
 
 - `dsl-review.tsx` の `DslReview` は専用ルートで使うReactコンポーネント。起動処理を `review.tsx` に分離し、スタイルは `.dsl-review` 内に限定した。通常Viewerの `App` や `?experiment=impact` と同時にはマウントせず、ハッシュを専有する。ホストはテーマと末尾が / の信頼済み配信先を渡す。例は `<DslReview folder="/screen-spec/viewer/dsl/" />`。
 - `first.json` に索引とCSVの変更前後を同梱。週別と商品一覧は選択時だけ取得し、同じプロジェクト内で再利用する。切替時に未完了の取得を中断し、画面IDが異なる応答を拒否する。キャッシュ対象は定義だけ。URLから任意の取得先を受け付けない。
-- `--check` は `/screen-spec/viewer/dsl/` で起動し、直接リンク、再試行、読込中の切替も検査する。通常Viewerの起動経路・公開物には未接続。原文と変更案を含むため実験の dist をそのまま公開しない。
+- `--check` は `/screen-spec/viewer/dsl/` で起動し、直接リンク、再試行、読込中の切替も検査する。原文と変更案を含むため実験の dist をそのまま公開しない。
 
 ## 表示の確認
 

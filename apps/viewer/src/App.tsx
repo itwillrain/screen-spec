@@ -1,11 +1,14 @@
+import { directory, folder, legacyLocation, loadDsl, type DslProject } from "./dsl-directory";
+import { useScreen } from "../experiments/dsl-review/project";
 import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { analyzeProject } from "@screen-spec/core";
 import { loadAllScreens, fetchLoader, type ScreenView } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
 import { ScreenGraph } from "./ScreenGraph";
 
+type Panel = typeof import("./DslPanel").default;
 type Editor = typeof import("./ScreenEditor").ScreenEditor;
 
 function EditorPanel({ screen, onClose }: { screen: ScreenView; onClose: () => void }) {
@@ -41,7 +44,7 @@ function EditorPanel({ screen, onClose }: { screen: ScreenView; onClose: () => v
 type State =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; screens: ScreenView[] };
+  | { status: "ready"; screens: ScreenView[]; project?: DslProject };
 
 // 'overview' か画面 id
 type Selection = "overview" | string;
@@ -78,6 +81,7 @@ export function App() {
   const [selected, setSelected] = useState<Selection>(
     () => new URLSearchParams(window.location.search).get("screen") ?? "overview",
   );
+  const [legacy, setLegacy] = useState(legacyLocation);
   const [navFilter, setNavFilter] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const [problems, setProblems] = useState(false);
@@ -92,8 +96,18 @@ export function App() {
 
   const setEditMode = (next: boolean) => {
     setEditing(next);
+    setLegacy(true);
     const url = new URL(window.location.href);
-    next ? url.searchParams.set("mode", "edit") : url.searchParams.delete("mode");
+    if (next) url.searchParams.set("mode", "edit");
+    else {
+      url.searchParams.delete("mode");
+      if (
+        !url.searchParams.has("tab") &&
+        state.status === "ready" &&
+        state.project?.items.some((item) => item.id === selected)
+      )
+        url.searchParams.set("tab", "overview");
+    }
     pushLocation(url);
   };
 
@@ -104,14 +118,16 @@ export function App() {
   };
 
   const selectScreen = (selection: Selection, field?: string, section?: string, reference?: string) => {
-    if (selection === selected && !field && !editing) {
+    if (selection === selected && !field && !editing && !section && !legacy) {
       setNavOpen(false);
       mainRef.current?.focus();
       return;
     }
     setSelected(selection);
+    setLegacy(Boolean(field || section));
     setEditing(false);
     const url = new URL(window.location.href);
+    url.hash = "";
     for (const key of [
       "mode",
       "tab",
@@ -149,6 +165,7 @@ export function App() {
     () =>
       installNavigation(() => {
         const params = new URLSearchParams(location.search);
+        setLegacy(legacyLocation());
         setEditing(params.get("mode") === "edit");
         setSelected(params.get("screen") ?? "overview");
         setNavOpen(false);
@@ -160,9 +177,9 @@ export function App() {
     const base = import.meta.env.BASE_URL;
     const specsBase = new URL(`${base}specs/`, window.location.origin).href;
     let cancelled = false;
-    loadAllScreens(specsBase, fetchLoader)
-      .then((screens) => {
-        if (!cancelled) setState({ status: "ready", screens });
+    Promise.all([loadAllScreens(specsBase, fetchLoader), loadDsl().catch(() => undefined)])
+      .then(([screens, project]) => {
+        if (!cancelled) setState({ status: "ready", screens, project });
       })
 
       .catch((e: unknown) => {
@@ -173,6 +190,10 @@ export function App() {
     };
   }, []);
 
+  const entries = useMemo(
+    () => (state.status === "ready" ? directory(state.screens, state.project) : []),
+    [state],
+  );
   if (state.status === "loading") {
     return (
       <main className="page">
@@ -191,15 +212,17 @@ export function App() {
 
   const screens = state.screens;
   const current = selected === "overview" ? undefined : screens.find((s) => s.id === selected);
+  const selectedEntry = entries.find((s) => s.id === selected);
+  const showDsl = selectedEntry?.dsl && (!current || (!editing && !legacy));
   const nq = navFilter.trim().toLowerCase();
   const matched = nq
-    ? screens.filter(
+    ? entries.filter(
         (s) =>
           s.id.toLowerCase().includes(nq) ||
           s.name.toLowerCase().includes(nq) ||
           s.group?.toLowerCase().includes(nq),
       )
-    : screens;
+    : entries;
   const navScreens = problems ? matched.filter((s) => s.diagnostics.length) : matched;
   const clearSearch = () => {
     setNavFilter("");
@@ -213,7 +236,7 @@ export function App() {
       if (items) items.push(screen);
       else groups.set(group, [screen]);
       return groups;
-    }, new Map<string, ScreenView[]>()),
+    }, new Map<string, typeof entries>()),
   ];
 
   return (
@@ -248,10 +271,10 @@ export function App() {
           {sidebarCollapsed ? (
             <span
               className="sidebar-current"
-              title={current?.name ?? "画面一覧"}
-              aria-label={`現在の画面: ${current?.name ?? "画面一覧"}`}
+              title={selectedEntry?.name ?? "画面一覧"}
+              aria-label={`現在の画面: ${selectedEntry?.name ?? "画面一覧"}`}
             >
-              {current?.name?.slice(0, 1) ?? "⌂"}
+              {selectedEntry?.name?.slice(0, 1) ?? "⌂"}
             </span>
           ) : null}
           <div
@@ -344,6 +367,12 @@ export function App() {
                           onClick={() => selectScreen(s.id)}
                         >
                           {s.name || s.id}
+                          {s.dsl && (
+                            <span className="badge" aria-hidden="true">
+                              {" "}
+                              DSL
+                            </span>
+                          )}
                           {problems ? (
                             <span className="explorer-diagnostics">
                               エラー {s.issueCount}・警告 {s.warnings.length}
@@ -367,10 +396,20 @@ export function App() {
         </nav>
 
         <main id="main-content" className="page" ref={mainRef} tabIndex={-1}>
-          {selected !== "overview" && !current ? (
+          {!state.project && <p role="alert">DSLの索引を読み込めません。従来の画面を表示します。</p>}
+          {selectedEntry?.dsl && current && !editing && (
+            <button
+              className="link"
+              onClick={() => selectScreen(selected, undefined, showDsl ? "overview" : undefined)}
+            >
+              {showDsl ? "従来の仕様を開く（YAML）" : "DSLで操作を確認"}
+            </button>
+          )}
+          {selected !== "overview" && !selectedEntry ? (
             <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
           ) : null}
-          {current && editing ? (
+          {state.project && <DslSelection project={state.project} id={showDsl ? selected : undefined} />}
+          {showDsl ? null : current && editing ? (
             <EditorPanel screen={current} onClose={() => setEditMode(false)} />
           ) : current ? (
             <ScreenDetail
@@ -386,7 +425,7 @@ export function App() {
               <header className="page-head">
                 <p className="eyebrow">overview</p>
                 <h1>画面一覧</h1>
-                <p className="muted">{screens.length} 画面。ナビから各画面の詳細を開けます。</p>
+                <p className="muted">{entries.length} 画面。ナビから各画面の詳細を開けます。</p>
               </header>
 
               <section aria-label="問題一覧">
@@ -445,7 +484,7 @@ export function App() {
               <section>
                 <h2>画面間遷移</h2>
                 <p className="muted">各画面の transitions を集約した画面遷移図です。</p>
-                <ScreenGraph screens={screens} />
+                <ScreenGraph screens={entries} />
               </section>
 
               <section>
@@ -461,14 +500,17 @@ export function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {screens.map((s) => (
+                    {entries.map((s) => (
                       <tr key={s.id}>
                         <td>
                           <button className="link" onClick={() => selectScreen(s.id)}>
                             <code>{s.id}</code>
                           </button>
                         </td>
-                        <td>{s.name}</td>
+                        <td>
+                          {s.name}
+                          {s.dsl && " · DSL"}
+                        </td>
                         <td>{s.group ?? <span className="muted">その他</span>}</td>
                         <td>{s.route ? <code>{s.route}</code> : <span className="muted">—</span>}</td>
                         <td>
@@ -489,4 +531,43 @@ export function App() {
       </div>
     </>
   );
+}
+
+// Keep the definition cache mounted across selections, but never retain a live session.
+function DslSelection({ project, id }: { project: DslProject; id?: string }) {
+  const { screen, failed, retry } = useScreen(project, folder, id);
+  const [Panel, setPanel] = useState<Panel | null>();
+  const needed = Boolean(id) && Panel === undefined;
+  useEffect(() => {
+    if (!needed) return;
+    let active = true;
+    import("./DslPanel").then(
+      (module) => {
+        if (active) setPanel(() => module.default);
+      },
+      () => {
+        if (active) setPanel(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [needed]);
+  if (!id) return null;
+  if (failed || Panel === null)
+    return (
+      <p role="alert">
+        DSLを読み込めません。
+        <button
+          onClick={() => {
+            retry();
+            if (!Panel) setPanel(undefined);
+          }}
+        >
+          再試行
+        </button>
+      </p>
+    );
+  if (!screen || !Panel) return <p role="status">DSLを読み込み中…</p>;
+  return <Panel key={id} screen={screen} />;
 }

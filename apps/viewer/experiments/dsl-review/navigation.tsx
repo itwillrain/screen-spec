@@ -15,8 +15,8 @@ function subscribe(update: () => void) {
 }
 
 function navigate(hash: string, replace = false) {
-  if (replace) history.replaceState(null, "", hash);
-  else history.pushState({ review: session }, "", hash);
+  if (replace) history.replaceState({ ...history.state, review: undefined }, "", hash);
+  else history.pushState({ ...history.state, review: session }, "", hash);
   window.dispatchEvent(new Event(navigationEvent));
 }
 
@@ -69,7 +69,11 @@ export function SourceDialog({ example, line, close }: { example: Source; line: 
   const [notice, setNotice] = useState("");
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(location.origin + location.pathname + location.hash);
+      const url = new URL(location.href);
+      const screen = url.searchParams.get("screen");
+      url.search = "";
+      if (screen) url.searchParams.set("screen", screen);
+      await navigator.clipboard.writeText(url.href);
       setNotice("定義のURLをコピーしました。");
     } catch {
       setNotice("コピーできません。アドレスバーからURLをコピーしてください。");

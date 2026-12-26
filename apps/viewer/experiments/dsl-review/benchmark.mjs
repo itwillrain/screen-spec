@@ -18,7 +18,7 @@ const idFor = (i) => "sample-" + String(i).padStart(3, "0");
 
 // Generate distinct programs and compile both revisions. Never time the compiler
 // as part of a browser operation. Both loading strategies use the same objects.
-function generate(count, examples, compile, dir, out) {
+export function generate(count, examples, compile, dir, out) {
   const folder = resolve(out, String(count));
   mkdirSync(folder);
   const items = [],
@@ -67,7 +67,8 @@ function generate(count, examples, compile, dir, out) {
 
 // Capture event dispatch to the first frame after the expected DOM change.
 // Wall time includes Playwright actionability, transport and locator checks.
-async function trial(browser, url, size, load) {
+export async function trial(browser, url, size, load) {
+  const normal = load === "viewer";
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   try {
     const page = await context.newPage();
@@ -124,7 +125,9 @@ async function trial(browser, url, size, load) {
     const wall = {};
     const button = (name) => page.getByRole("button", { name, exact: true });
     const start = performance.now();
-    await page.goto(url + "?size=" + size + "&load=" + load, { waitUntil: "domcontentloaded" });
+    await page.goto(normal ? url + "?screen=sample-000" : url + "?size=" + size + "&load=" + load, {
+      waitUntil: "domcontentloaded",
+    });
     const input = page.getByRole("searchbox");
     await expect(input).toBeVisible();
     wall.searchReady = performance.now() - start;
@@ -139,14 +142,17 @@ async function trial(browser, url, size, load) {
       ),
     );
     const initialFiles = resources
-      .filter((r) => r.path.endsWith(".json"))
+      .filter((r) => r.path.endsWith(".json") && (!normal || r.path.includes("/specs/dsl/")))
       .map((r) => r.path.split("/").at(-1))
       .sort();
-    assert.deepEqual(initialFiles, load === "index" ? ["index.json", "sample-000.json"] : [load + ".json"]);
+    assert.deepEqual(
+      initialFiles,
+      load === "index" ? ["index.json", "sample-000.json"] : [(normal ? "first" : load) + ".json"],
+    );
     result.transfer = resources.reduce((sum, r) => sum + r.bytes, 0);
     result.encoded = resources.reduce((sum, r) => sum + r.body, 0);
     assert.ok(result.encoded > 0);
-    await expect(page.locator("nav button")).toHaveCount(size);
+    await expect(page.locator(normal ? "[data-nav-id]" : "nav button")).toHaveCount(size);
     async function time(key, event, selector, action, text = "") {
       await page.evaluate((args) => window.watch(...args), [selector, event, text]);
       const started = performance.now();
@@ -159,7 +165,13 @@ async function trial(browser, url, size, load) {
       assert.ok(Number.isFinite(result[key]), key + " did not reach its frame");
     }
     const last = idFor(size - 1);
-    await time("search", "input", 'nav[data-count="1"] button', () => input.fill(last), last);
+    await time(
+      "search",
+      "input",
+      normal ? "nav .nav-group li:only-child [data-nav-id]" : 'nav[data-count="1"] button',
+      () => input.fill(last),
+      last,
+    );
     const selected = '[data-screen="' + last + '"]';
     await time("select", "keydown", selected + " dl", () => input.press("Enter"));
     await expect(button("期間内に戻す")).toBeEnabled();
@@ -204,12 +216,15 @@ async function trial(browser, url, size, load) {
       () => button("計画に反映").click(),
       "updatePlan",
     );
-    await expect(page.getByRole("status")).toContainText("updatePlan");
-    const paths = await page.evaluate(() =>
-      performance
-        .getEntriesByType("resource")
-        .map((r) => new URL(r.name).pathname.split("/").at(-1))
-        .filter((path) => path.endsWith(".json")),
+    await expect(page.locator("[data-screen]").getByRole("status")).toContainText("updatePlan");
+    const paths = await page.evaluate(
+      (normal) =>
+        performance
+          .getEntriesByType("resource")
+          .filter((r) => !normal || new URL(r.name).pathname.includes("/specs/dsl/"))
+          .map((r) => new URL(r.name).pathname.split("/").at(-1))
+          .filter((path) => path.endsWith(".json")),
+      normal,
     );
     assert.deepEqual(paths, load === "all" ? ["all.json"] : [...initialFiles, last + ".json", csv + ".json"]);
     result.totalTransfer = await page.evaluate(() =>
@@ -231,7 +246,7 @@ async function trial(browser, url, size, load) {
   }
 }
 
-function summary(rows) {
+export function summary(rows) {
   function stats(items) {
     return Object.fromEntries(
       Object.keys(items[0]).map((key) => {

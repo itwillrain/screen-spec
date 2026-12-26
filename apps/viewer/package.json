@@ -7,6 +7,7 @@
   "scripts": {
     "copy-specs": "node scripts/copy-specs.mjs",
     "review:dsl": "tsc -p experiments/dsl-review/tsconfig.json && node experiments/dsl-review/run.mjs",
+    "check:dsl": "node scripts/check-dsl.mjs",
     "dev": "pnpm run copy-specs && vite",
     "build": "pnpm run copy-specs && vite build",
     "preview": "vite preview",

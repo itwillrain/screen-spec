@@ -1,0 +1,61 @@
+import type { CompositionIr } from "@screen-spec/core/runtime";
+import type { Revision } from "../experiments/dsl-review/compare";
+import type { ScreenView } from "./screen-view";
+
+type Item = { id: string; title: string; kind: "csv" | "weekly" };
+export type DslScreen = Item & Revision<CompositionIr> & { ir: CompositionIr };
+export type DslProject = { items: Item[]; screens: Record<string, DslScreen> };
+export const folder = import.meta.env.BASE_URL + "specs/dsl/";
+export async function loadDsl(): Promise<DslProject> {
+  const response = await fetch(folder + "first.json");
+  if (!response.ok) throw new Error("DSLの索引を取得できません。");
+  const project: DslProject = await response.json();
+  if (
+    !Array.isArray(project.items) ||
+    !project.items.every((item) => /^[a-z0-9-]+$/.test(item.id) && ["csv", "weekly"].includes(item.kind)) ||
+    new Set(project.items.map((item) => item.id)).size !== project.items.length
+  )
+    throw new Error("DSLの索引が不正です。");
+  return project;
+}
+
+export function directory(screens: ScreenView[], project?: DslProject) {
+  const entries = screens.map((s) => ({
+    id: s.id,
+    name: s.name,
+    group: s.group,
+    route: s.route,
+    valid: s.valid,
+    issueCount: s.issueCount,
+    warnings: s.warnings,
+    diagnostics: s.diagnostics,
+    transitions: s.transitions,
+    dsl: false,
+  }));
+  const byId = new Map(entries.map((s) => [s.id, s]));
+  for (const { id, title } of project?.items ?? []) {
+    const old = byId.get(id);
+    byId.set(id, {
+      group: "Yabane",
+      route: undefined,
+      valid: true,
+      issueCount: 0,
+      warnings: [],
+      diagnostics: [],
+      transitions: [],
+      ...old,
+      id,
+      name: title,
+      dsl: true,
+    });
+  }
+  return Array.from(byId.values());
+}
+
+export function legacyLocation() {
+  const params = new URLSearchParams(location.search);
+  return (
+    params.get("mode") === "edit" ||
+    ["tab", "field", "component", "instance", "design", "event", "api"].some((key) => params.has(key))
+  );
+}

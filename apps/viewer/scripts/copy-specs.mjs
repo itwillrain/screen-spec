@@ -52,6 +52,8 @@ export function copySpecs(examplesDir = defaultExamplesDir, outDir = defaultOutD
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const manifests = copySpecs();
+  const { writeDslProject } = await import("./dsl-project.mjs");
+  writeDslProject(resolve(defaultOutDir, "dsl"));
   console.log(
     `[copy-specs] copied specs and wrote manifests (${manifests.screens.length} screens, ${manifests.testData.length} testData, ${manifests.components.length} component documents)`,
   );
