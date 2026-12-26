@@ -1,3 +1,4 @@
+import "../../../experiments/m36-fields/rules.node-test.mjs";
 import "../../../experiments/phase7/navigation.node-test.mjs";
 import { notificationDocument } from "../../../examples/pages/notifications/project.mjs";
 import "../../../experiments/admin-migration/notification.node-test.mjs";
@@ -2289,5 +2290,16 @@ test(
   },
   async () => {
     await import("../../../experiments/phase7/identity-browser.mjs");
+  },
+);
+
+test(
+  "M36.1: compare browser input and programmatic values",
+  {
+    skip:
+      !process.env.GITHUB_ACTIONS && !process.env.CHROMIUM && "Set CHROMIUM to run browser checks locally",
+  },
+  async () => {
+    await import("../../../experiments/m36-fields/limits-browser.mjs");
   },
 );
