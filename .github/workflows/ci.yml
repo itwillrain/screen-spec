@@ -52,12 +52,6 @@ jobs:
       - name: Install dependencies
         if: steps.changes.outputs.markdown != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Inventory for DSL migration
-        if: github.event_name == 'pull_request'
-        run: |
-          git grep -lE '\.screen\.ya?ml|resolveDocument\(|validateDocument\(|buildScreenView\(' -- '*.ts' '*.tsx' '*.mjs' '*.lua' '*.yml' '*.md' '*.vim' | sed 's/^/MIGREF /'
-          git ls-files | grep -E '(vim|performance|bench|measure|\.screen\.ya?ml$)' | sed 's/^/FILES /'
-
       - name: Check formatting, lint, types, dependencies and tests
         if: steps.changes.outputs.markdown != 'true'
         run: pnpm run check:ci

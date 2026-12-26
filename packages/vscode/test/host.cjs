@@ -1,3 +1,5 @@
+/* VS Code loads extension tests through CommonJS. */
+/* oxlint-disable typescript/no-require-imports */
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
