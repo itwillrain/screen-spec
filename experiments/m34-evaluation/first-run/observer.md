@@ -1,6 +1,6 @@
 # M34.5 計測担当者用（#121・#159）
 
-参加者には [課題](README.md) だけを開始時に渡す。本流への統合後に実施する。予行でブランチを使う場合は clone に `--branch test/m34-5-first-run-121` を加える。記録には実行後の `git rev-parse HEAD` を残す。
+参加者には [課題](README.md) だけを開始時に渡す。本流への統合後に実施する。記録には実行後の `git rev-parse HEAD` を残す。
 
 ## 条件
 
@@ -10,12 +10,12 @@
 
 ## 時計と記録
 
-1. 課題を初めて見せた瞬間に外部時計を開始。読む時間、clone、起動、失敗、相談、やり直しを含めて止めない。準備完了時（初回の診断表示）にもラップを取る。
+1. 課題を初めて見せた瞬間に外部時計を開始。読む時間、clone、起動、失敗、相談、やり直しを含めて止めない。準備完了時（初回の診断表示）にも開始からの累計 firstDiagnosticMs を取る。editAndRecheckMs は総時間からその値を引いた修正・再検証時間。ラップがない場合は内訳だけが未計測となり、総時間の判定は残る。
 2. 「再検証成功」の表示で停止。300 秒を超えても最後まで測る。中断・起動失敗はその時刻と理由を残す。再起動時は最初の時計を保ち、複数起動分の内訳が不明なら null。未実施は未計測。
 3. 出力 JSON の4項目を下の雛形に転記する。setupMs は一時コピーとビルド、operationMs は初回検証から編集・再検証まで。elapsedMs は外部時計の総時間で、ミリ秒に切り上げる。outsideMs は総時間から内部2区間を引いた残りで、初読・取得・起動・終了等を含む。二重加算しない。
 
 ```json
-{"participant":null,"clean":null,"helped":null,"elapsedMs":null,"outcome":null,"attempts":null,"setupMs":null,"operationMs":null}
+{"participant":null,"clean":null,"helped":null,"elapsedMs":null,"firstDiagnosticMs":null,"outcome":null,"attempts":null,"setupMs":null,"operationMs":null}
 ```
 
 匿名の記録を作業ツリー外に保存し、ルートで次を実行する。
@@ -30,6 +30,27 @@ withinFiveMinutes は初見・クリーン・無支援・再検証成功かつ�
 |---|---|---|---|---|---|
 |未実施|—|未計測|未計測|未判定|—|
 
+## 失敗時の記録
+
+|状況|outcome|対応|
+|---|---|---|
+|clone・Node 起動・ビルド失敗|setup-failed|出力がないときも外部時計と停止箇所を残す。取得権限、Node の版、rustc・リンカー、一時領域を確認する。|
+|q・入力終了・強制中断|stopped|最後に確認できた操作と時刻を残す。記録のない秒数は null とする。|
+|構文エラー・別の数量違反|継続中|同じファイルで修正を続ける。失敗した回も検証回数に含む。|
+|再検証成功|verified|初回診断と再検証で最低2回。総時間が内部時間の合計以下なら初読・取得の計測漏れを確認する。|
+
 ## 開発者の予行
+
+初見者には以下を渡さない。ルートで同じ条件を5回実行する。
+
+```sh
+for i in 1 2 3 4 5; do
+  node experiments/m34-evaluation/first-run/rehearse.mjs local || break
+done
+```
+
+local は手元のコミット済み HEAD を毎回新しい一時領域に浅く clone する。未コミット変更は含まない。統合後に GitHub からの取得も含める場合は local を github に替える。信頼できる main を実行できる環境で使う。clone の上限は120秒、子プロセスは60秒。失敗時は停止箇所を記録し、成功だけで集計しない。
+
+開始は clone 直前、終了は成功表示。出力の SHA と取得元が同じ試行だけで中央値と最大値を報告する。毎回ビルドし、実際の端末出力を読んで一時ファイルを自動修正する。OS・Git・ツールチェーンのキャッシュは共有し得る。初読・人の編集を含まず、5分判定は常に null。
 
 `node --test experiments/m34-evaluation/first-run/trial.integration.mjs` で構文エラー、固定上限、修正成功、中断、時間境界を確認する。初期値では chair の 4 が通り、一律 3 にすると desk の 5 が通らない。商品の limit を上限として両方を満たす。正本は変更しない。このテストは通常 CI 外で実行する。
