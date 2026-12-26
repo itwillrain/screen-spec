@@ -1459,3 +1459,70 @@ test("M37: hand off the selected row and fail closed at edit boundaries", async 
   contract.api.components.schemas.UserInput.properties.email.maxLength = 50;
   assert.equal(check({})[0].code, "api-limit");
 });
+
+test("M38: replay checkout counterexamples and verify recovery without treating a cutoff as success", async (t) => {
+  const { paths, inspect, viewerPlan, explore } = await import("../../../experiments/phase7/checkout.mjs");
+  const { deliveryChange, edit } = await import("../../../experiments/ir-verification/delivery.mjs");
+  const { catalogSelection, cartInput } = await import("../../../experiments/phase7/handoff.mjs");
+  const { replayScreen, toViewerIr } = await import("@screen-spec/core/runtime");
+  const { violations, controls } = JSON.parse(readFileSync("experiments/m34-evaluation/cases.json", "utf8"));
+  const file = fixture(t);
+  const source = deliveryChange().source;
+  const compile = (s, status = 0) =>
+    cli(["compile", file("order.screen", s), "--contracts", contracts], status);
+  const build = (s) => JSON.parse(compile(s).stdout);
+  const ir = build(source);
+  const catalog = JSON.parse(cli(["compile", "experiments/ir-verification/catalog.screen"]).stdout);
+  const initial = cartInput(
+    catalog,
+    ir,
+    catalogSelection(
+      catalog,
+      [
+        { id: "desk", quantity: 1, limit: 1 },
+        { id: "chair", quantity: 1, limit: 3 },
+      ],
+      "chair",
+      2,
+    ),
+  );
+  const started = performance.now();
+  const proof = explore(ir, initial);
+  console.log("M38", proof, performance.now() - started, process.memoryUsage().rss);
+  assert.equal(proof.status, "verified");
+  assert.equal(explore(ir, initial, 1).status, "inconclusive");
+  for (const path of Object.keys(paths))
+    assert.equal(inspect(ir, ir, initial, path).status, "verified", path);
+  for (const [, , a, b] of controls)
+    assert.equal(explore(build(edit(source, a, b)), initial).status, "verified");
+  function detect(bad, id) {
+    const report = inspect(ir, bad, initial, id);
+    assert.equal(report.status, "counterexample", id);
+    const plan = viewerPlan(report);
+    const replay = replayScreen(toViewerIr(bad), plan);
+    assert.equal(replay.steps.length, report.trace.length);
+    assert.deepEqual(
+      replay.steps.map((x) => [x.accepted, x.requests, x.after.state]),
+      report.trace.map((x) => [x.accepted, x.requests, x.state]),
+    );
+    console.log("M38 counterexample", id, report.firstChange, report.trace.length);
+    return report;
+  }
+  for (const [id, , a, b] of violations) {
+    const changed = edit(source, a, b);
+    if (id === "U2") assert.match(compile(changed, 1).stderr, /policy/);
+    else detect(build(changed), id);
+  }
+  detect(build(edit(source, "!items.empty && ", "")), "empty");
+  detect(build(edit(source, "failure -> ready {", "failure -> completed {")), "declined");
+  const duplicate = structuredClone(ir);
+  const call = duplicate.actions.find((a) => a.name === "submitOrder").call;
+  call.pending = "reviewing";
+  call.mode = "latest";
+  assert.equal(
+    detect(duplicate, "U2")
+      .trace.flatMap((x) => x.requests)
+      .filter((x) => x === "Store.createOrder").length,
+    2,
+  );
+});
