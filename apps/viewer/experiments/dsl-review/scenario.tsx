@@ -3,7 +3,7 @@ import type { ComparisonMemory } from "./compare";
 import { agrees, confirm, outcome } from "./trace";
 import { Comparison, differences, type Revision, type Observation, type Session, type Step } from "./compare";
 import { SourceButton, type Source } from "./navigation";
-import { useLayoutEffect, useState } from "react";
+import { type Ref, useLayoutEffect, useRef, useState } from "react";
 
 function measure<T extends Session>(session: T, execute: Step<T>["execute"]): Observation {
   const before = session.observe();
@@ -23,6 +23,7 @@ export function useScenario<I, T extends Session>(
   lineFor?: LineFor,
   memory?: ScenarioMemory<T>,
 ) {
+  const replayButton = useRef<HTMLButtonElement>(null);
   const create = () => factory(ir);
   const [steps, setSteps] = useState<Step<T>[]>(() => memory?.steps.read() ?? []);
   const [session] = useState(() => {
@@ -48,9 +49,17 @@ export function useScenario<I, T extends Session>(
     perform,
     last: steps.at(-1)?.result,
     count: steps.length,
+    focusReplay: steps.length ? () => replayButton.current?.focus() : undefined,
     history: (
       <>
-        <Timeline create={create} steps={steps} example={revision} lineFor={lineFor} memory={memory} />
+        <Timeline
+          replayButton={replayButton}
+          create={create}
+          steps={steps}
+          example={revision}
+          lineFor={lineFor}
+          memory={memory}
+        />
         <Comparison
           memory={memory}
           key={steps.length}
@@ -82,12 +91,14 @@ function Difference({ before, after }: Pick<Observation, "before" | "after">) {
 }
 
 function Timeline<T extends Session>({
+  replayButton,
   create,
   steps,
   example,
   lineFor,
   memory,
 }: {
+  replayButton: Ref<HTMLButtonElement>;
   create: () => T;
   steps: Step<T>[];
   example: Source;
@@ -205,7 +216,9 @@ function Timeline<T extends Session>({
               </button>
             )}
             <button onClick={() => replay(index)}>ここまで再生</button>
-            <button onClick={() => replay(steps.length - 1)}>全手順を再生</button>
+            <button ref={replayButton} onClick={() => replay(steps.length - 1)}>
+              全手順を再生
+            </button>
             {lineFor && (
               <SourceButton
                 name="csv"

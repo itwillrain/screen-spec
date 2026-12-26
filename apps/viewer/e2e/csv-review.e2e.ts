@@ -161,14 +161,17 @@ test("検証パネルは開いたときに生成し、閉じても判定結果�
 });
 
 for (const width of [320, 375, 1280]) {
-  test("再生から前進Tabで選択手順の定義を開いて戻る " + width, async ({ page }) => {
+  test("受信から再生、前進Tabで選択手順の定義を開いて戻る " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(csv);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const source = button("この手順の定義へ");
     async function replay(count: number, definition: RegExp, partial = false) {
       const action = button(partial ? "ここまで再生" : "全手順を再生");
-      await action.press("Enter");
+      if (count === 1) {
+        await expect(action).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else await action.press("Enter");
       await expect(page.locator(".timeline")).toContainText(count + "手を再生し、すべて");
       await expect(action).toBeFocused();
       await page.keyboard.press("Tab");
@@ -185,6 +188,11 @@ for (const width of [320, 375, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
     await press(page, "2件を受信");
+    await expect(button("2件を受信")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(button("再生ボタンへ")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".timeline")).not.toContainText("1手を再生し");
     await replay(1, /outcome success/);
     await page.getByRole("checkbox").check();
     for (const name of ["Aを読込", "Bを再読込", "B成功（2件）", "A成功（遅延）", "計画に反映"])
@@ -194,3 +202,20 @@ for (const width of [320, 375, 1280]) {
     await replay(3, /input read/, true);
   });
 }
+
+test("0件受信から再生ボタンへ移動し初期化すると移動先を外す", async ({ page }) => {
+  await page.goto(csv);
+  const jump = page.getByRole("button", { name: "再生ボタンへ" });
+  await expect(page.locator(".timeline")).toContainText("0手");
+  await expect(jump).toHaveCount(0);
+  await press(page, "0件を受信");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(jump).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "全手順を再生" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".timeline")).toContainText("1手を再生し、すべて");
+  await press(page, "初期状態に戻す");
+  await expect(jump).toHaveCount(0);
+});
