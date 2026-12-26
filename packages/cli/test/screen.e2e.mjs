@@ -1560,6 +1560,38 @@ test(
   },
 );
 
+// Check the public examples against the candidate compiler output. Keep the
+// scenario expectations below independent of both sources.
+function checkAdminScreen(ir, screen, namespace) {
+  assert.equal(ir.title, screen.name);
+  assert.equal(
+    ir.initial,
+    Object.keys(screen.states).find((id) => screen.states[id].initial),
+  );
+  for (const id of Object.keys(screen.fields))
+    assert.ok(
+      ir.views.some((v) => v.id === id),
+      screen.id + "." + id,
+    );
+  for (const [id, event] of Object.entries(screen.events)) {
+    const action = ir.actions.find((a) => a.name === id);
+    assert.ok(action, screen.id + "." + id);
+    assert.deepEqual(action.from, [event.from]);
+    for (const path of event.branches ?? [event]) {
+      if (!path.action) {
+        // Conditional, local-only branches are exercised by the role matrix.
+        if (!event.branches) assert.equal(action.start.to ?? event.from, path.to);
+        continue;
+      }
+      const call = action.call ?? ir.actions.find((a) => a.name === action.start.effects[0][1].name).call;
+      assert.equal(call.api, namespace + "." + screen.apiBindings[path.action.apiCall].openapi.operationId);
+      assert.equal(call.pending, path.to);
+      if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
+      if (path.onError) assert.equal(call.failure.to, path.onError.to);
+    }
+  }
+}
+
 test("role list and detail preserve the selected ID and reject unrelated responses", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const { parseYaml } = await import("@screen-spec/core");
@@ -1568,25 +1600,7 @@ test("role list and detail preserve the selected ID and reject unrelated respons
     const file = root + name + ".screen";
     const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
     const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
-    assert.equal(ir.title, screen.name);
-    assert.equal(ir.initial, "loading");
-    for (const id of Object.keys(screen.fields))
-      assert.ok(
-        ir.views.some((v) => v.id === id),
-        id,
-      );
-    for (const [id, event] of Object.entries(screen.events)) {
-      const action = ir.actions.find((a) => a.name === id);
-      assert.deepEqual(action.from, [event.from]);
-      if (event.action) {
-        const fetch = ir.actions.find((a) => a.name === action.start.effects[0][1].name);
-        assert.equal(fetch.call.pending, event.to);
-        assert.equal(
-          fetch.call.api,
-          "Permissions." + screen.apiBindings[event.action.apiCall].openapi.operationId,
-        );
-      } else assert.equal(action.start.to ?? event.from, event.to);
-    }
+    checkAdminScreen(ir, screen, "Permissions");
     return { ir, screen };
   }
   const list = compile("role-list"),
@@ -1665,28 +1679,7 @@ test("notification selection, archive and edit stay bound to the requested item"
     const file = root + name + ".screen";
     const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
     const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
-    assert.equal(ir.title, screen.name);
-    for (const id of Object.keys(screen.fields))
-      assert.ok(
-        ir.views.some((v) => v.id === id),
-        id,
-      );
-    for (const [id, event] of Object.entries(screen.events)) {
-      const action = ir.actions.find((a) => a.name === id);
-      assert.deepEqual(action.from, [event.from]);
-      if (event.action || event.branches) {
-        const call = action.call ?? ir.actions.find((a) => a.name === action.start.effects[0][1].name).call;
-        for (const path of event.branches ?? [event]) {
-          assert.equal(
-            call.api,
-            "Notifications." + screen.apiBindings[path.action.apiCall].openapi.operationId,
-          );
-          assert.equal(call.pending, path.to);
-          if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
-          if (path.onError) assert.equal(call.failure.to, path.onError.to);
-        }
-      } else assert.equal(action.start.to ?? event.from, event.to);
-    }
+    checkAdminScreen(ir, screen, "Notifications");
     return (initial) => createCompiledRuntime(ir, initial);
   };
   const list = compile("list"),
@@ -1798,4 +1791,98 @@ test("notification selection, archive and edit stay bound to the requested item"
   form.reply(save.id, { kind: "unknown" });
   assert.equal(form.snapshot().state, "uncertain");
   assert.equal(form.send("saveButton"), false);
+});
+
+test("user list passes the selected ID and user edit respects actor and target independently", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const { adminContract, checkUpdate } = await import("../../../experiments/phase7/handoff.mjs");
+  const { list, edit, api, fields } = await adminContract();
+  const root = "examples/pages/users/";
+  function compile(name, screen) {
+    const ir = JSON.parse(
+      cli(["compile", root + name + ".screen", "--contracts", root + "contracts.tsv"]).stdout,
+    );
+    checkAdminScreen(ir, screen, "Users");
+    return ir;
+  }
+  const listIr = compile("list", list),
+    editIr = compile("edit", edit);
+  const user = { id: "U2", name: "A", email: "a@example.test", role: "admin" };
+  const users = createCompiledRuntime(listIr, { userRows: [user] });
+  users.send("loadedButton");
+  users.send("keyword", { value: "A" });
+  users.send("role", { value: "admin" });
+  users.send("sizeInput", { value: 50 });
+  const [load] = users.send("sizeButton");
+  assert.deepEqual(load.args, ["A", "admin", 1, 50]);
+  assert.equal(users.send("row.open", { key: ["U2"] }), false);
+  users.reply(load.id, {
+    kind: "success",
+    result: { data: [{ ...user, id: "U1" }, user], total: 2, page: 1, pageSize: 50 },
+  });
+  users.send("loadedButton");
+  users.send("row.open", { key: ["U2"] });
+  const userId = users.snapshot().data.selectedId;
+  assert.equal(userId, "U2");
+  const open = (actor, targetRole, overrides = {}) => {
+    const access = edit.accessControl.roles[actor];
+    const allowed = (id) => (access?.events?.[id] ?? access?.events?.["*"])?.execute === true;
+    const editable = (key) => access?.fields?.[key]?.edit ?? access?.fields?.["*"]?.edit ?? false;
+    return createCompiledRuntime(editIr, {
+      userId,
+      loadedId: user.id,
+      fullName: user.name,
+      address: user.email,
+      assignedRole: targetRole,
+      canEdit: allowed("edit"),
+      canSubmit: allowed("submit"),
+      canRetry: allowed("retry"),
+      canCancel: allowed("cancel"),
+      canNavigate: allowed("navigateFromSidebar"),
+      canLogout: allowed("logout"),
+      canChangeRole: editable("role"),
+      canChangeAlt: editable("altEmail"),
+      canChangeName: editable("name"),
+      canChangeEmail: editable("email"),
+      ...overrides,
+    });
+  };
+  for (const actor of ["admin", "editor", "viewer", "unknown"]) {
+    for (const targetRole of ["admin", "editor", "viewer"]) {
+      const rt = open(actor, targetRole);
+      const accept = (actor === "admin" || actor === "editor") && targetRole !== "viewer";
+      assert.equal(rt.send("editButton") !== false, accept);
+      assert.equal(rt.send("name", { value: "B" }) !== false, accept);
+      assert.equal(rt.send("role", { value: "editor" }) !== false, accept && actor === "admin");
+      assert.equal(rt.send("submitButton") !== false, accept);
+    }
+  }
+  for (const data of [{ userId: "" }, { loadedId: "U1" }, { canEdit: false }]) {
+    assert.equal(open("admin", "admin", data).send("editButton"), false);
+  }
+  const blocked = open("editor", "admin", { canSubmit: false });
+  blocked.send("editButton");
+  assert.equal(blocked.send("submitButton"), false);
+  assert.deepEqual(
+    checkUpdate({ list, edit, fields, api }, { actor: "editor", targetRole: "admin", args: { userId } }),
+    [],
+  );
+  const page = open("admin", "admin");
+  page.send("editButton");
+  assert.deepEqual(page.send("altEmail", { value: "other@example.test" }), []);
+  page.send("name", { value: "B" });
+  const [first] = page.send("submitButton");
+  assert.deepEqual(first.args, ["U2", "B", user.email, "admin"]);
+  assert.equal(page.send("submitButton"), false);
+  page.reply(first.id, { kind: "failure", code: "VALIDATION_ERROR" });
+  assert.equal(page.snapshot().state, "editing");
+  const [second] = page.send("submitButton");
+  page.reply(second.id, { kind: "failure" });
+  assert.equal(page.snapshot().state, "error");
+  page.send("retryButton");
+  const [third] = page.send("submitButton");
+  assert.equal(page.reply(second.id, { kind: "success", result: { data: user } }), false);
+  page.reply(third.id, { kind: "success", result: { data: { ...user, name: "B" } } });
+  assert.equal(page.snapshot().state, "viewing");
+  assert.equal(page.snapshot().messages.at(-1), "更新しました");
 });

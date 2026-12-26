@@ -1,0 +1,59 @@
+screen UserList "ユーザー一覧画面" {
+  model User { id string name string email string role string }
+  model UserPage { data User[] total int page int pageSize int }
+  data {
+    userRows User[]
+    userTotal int = 0
+    userPage int = 1
+    userPageSize int = 20
+    selectedId string = ""
+  }
+  draft { query string = "" filter string = "" requestedPage int = 1 requestedSize int = 20 }
+  state { initial loading, loaded, empty }
+  button loadedButton "取得完了" -> onLoaded
+  button emptyButton "該当なし" -> onEmpty
+  text keyword "検索キーワード" bind query when loaded
+  text role "ロール絞り込み" bind filter when loaded
+  button searchButton "検索する" -> search
+  button sortButton "並べ替え" -> sortUsers
+  button navigationButton "監査ログ" -> navigateFromSidebar
+  button logoutButton "ログアウト" -> logout
+  number pageInput "移動先" bind requestedPage when loaded { range 1..2147483647 }
+  number sizeInput "表示件数" bind requestedSize when loaded
+  button pageButton "ページ移動" -> changePage
+  button sizeButton "件数変更" -> changePageSize
+  label currentPage "現在ページ" = userPage
+  label totalCount "総件数" = userTotal
+  label size "表示件数" = userPageSize
+  repeat row in userRows key row.id {
+    label name "氏名" = row.name when loaded
+    label email "メールアドレス" = row.email when loaded
+    label rowRole "ロール" = row.role when loaded
+    button open "編集" -> openUser(row.id) when loaded
+  }
+  action onLoaded: loading -> loaded require !fetchUsers.pending && !userRows.empty
+  action onEmpty: loading -> empty require !fetchUsers.pending && userRows.empty
+  action openUser(chosen: string): loaded { selectedId = chosen }
+  action navigateFromSidebar: loaded -> loaded
+  action logout: loaded -> loaded
+  action search: loaded { run fetchUsers(1, userPageSize) }
+  action sortUsers: loaded { run fetchUsers(userPage, userPageSize) }
+  action changePage: loaded { run fetchUsers(requestedPage, userPageSize) }
+  action changePageSize: loaded require requestedSize == 20 || requestedSize == 50 || requestedSize == 100 {
+    run fetchUsers(1, requestedSize)
+  }
+  action fetchUsers(target: int, count: int): loaded {
+    selectedId = ""
+    call Users.listUsers(query, filter, target, count) {
+      concurrency reject
+      pending -> loading
+      success -> loading {
+        userRows = result.data
+        userTotal = result.total
+        userPage = result.page
+        userPageSize = result.pageSize
+      }
+      failure -> loaded { show "ユーザー一覧を取得できませんでした" }
+    }
+  }
+}
