@@ -14,6 +14,8 @@ import { useScreen } from "../experiments/dsl-review/project";
 import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
 import {
+  lazy,
+  Suspense,
   useContext,
   type ReactNode,
   Activity,
@@ -25,10 +27,11 @@ import {
 } from "react";
 import type { ProjectTestData } from "@screen-spec/core";
 import { loadViewerProject, fetchLoader } from "./screen-view";
-import { ScreenDetail } from "./ScreenDetail";
+
 import "./review-layout.css";
 import { ScreenGraph } from "./ScreenGraph";
 
+const ScreenDetail = lazy(async () => ({ default: (await import("./ScreenDetail")).ScreenDetail }));
 type Panel = typeof import("./DslPanel").default;
 type State =
   | { status: "loading" }
@@ -450,13 +453,15 @@ export function App() {
               query={query}
             >
               {!showDsl && current && (
-                <ScreenDetail
-                  key={current.id}
-                  screen={current}
-                  screens={screens}
-                  onNavigate={(id) => selectScreen(id, undefined, "transitions")}
-                  onNavigateField={selectScreen}
-                />
+                <Suspense fallback={<p role="status">設計詳細を読み込み中…</p>}>
+                  <ScreenDetail
+                    key={current.id}
+                    screen={current}
+                    screens={screens}
+                    onNavigate={(id) => selectScreen(id, undefined, "transitions")}
+                    onNavigateField={selectScreen}
+                  />
+                </Suspense>
               )}
             </DslSelection>
           </CurrentScreen>

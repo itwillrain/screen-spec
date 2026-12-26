@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 
-test("一覧は先頭行を初期表示し、図を展開するまでMermaidを取得しない", async ({ page }) => {
+test("一覧は先頭行を初期表示し、未使用の図と設計詳細を取得しない", async ({ page }) => {
   const chunks: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("mermaid.core-")) chunks.push(r.url());
+    if (r.url().includes("mermaid.core-") || r.url().includes("ScreenDetail-")) chunks.push(r.url());
   });
   await page.setViewportSize({ width: 1363, height: 936 });
   await page.goto("/");
