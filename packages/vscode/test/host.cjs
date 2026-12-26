@@ -31,7 +31,7 @@ exports.run = async () => {
     assert.fail(JSON.stringify(vscode.languages.getDiagnostics(doc.uri)));
   }
   await replace(8, "wrong");
-  await waitFor((ds) => ds.some((d) => d.code === "not-draft"));
+  await waitFor((ds) => ds.some((d) => d.code === "not-draft" && d.range.start.isEqual(start)));
   const list = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", doc.uri, start);
   assert.ok(list.items.some((i) => i.label === "override"));
   await replace(5, "override");
@@ -45,4 +45,9 @@ exports.run = async () => {
     ),
   );
   console.log("VS Code Screen Spec OK");
+  if (process.env.RUNNER_TEMP)
+    require("node:fs").writeFileSync(
+      path.join(process.env.RUNNER_TEMP, "editor-result"),
+      "VS Code Screen Spec OK",
+    );
 };

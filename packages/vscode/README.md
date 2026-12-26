@@ -48,7 +48,6 @@ export SCREEN_SPEC_EFFECTS='{"Store.createOrder":"change","Lab.setPower":"change
 ```
 
 - VS Code 拡張と stdio LSP はそれぞれ最初の DSL 解析時に同梱の Rust プロセスを起動し、同じ文書の同じ版を再利用します。1文書の上限は UTF-8 で 4 MiB。バイナリは実行環境ごとにビルドし、`dist/native/release/screen-editor`（Windows は .exe）を JS と一緒に配置します。
-- 旧画面 YAML は移行中の既存例のために残しています。DSL との自動変換や二重保存は行いません。
 
 ### 外部操作から OpenAPI に移動する
 
@@ -97,7 +96,7 @@ nvim --headless -u NONE -l packages/vscode/test/neovim.lua
 
 ### Neovim 0.11 以降
 
-LazyVim では `lua/config/autocmds.lua`、素の Neovim では `init.lua` に追加します。信頼できるプロジェクトのルートに空の `.screen-spec-root` ファイルを置いて有効にします。参照先の未保存編集も同期するため、対象ルート内の共通 YAML・JSON にも接続します。DSL だけを使う場合は filetypes から yaml と json を外せます。
+LazyVim では `lua/config/autocmds.lua`、素の Neovim では `init.lua` に追加します。信頼できるプロジェクトのルートに空の `.screen-spec-root` ファイルを置いて有効にします。参照先の未保存編集も同期するため、対象ルート内のOpenAPI YAML・JSON にも接続します。DSL だけを使う場合は filetypes から yaml と json を外せます。
 
 ```lua
 vim.filetype.add({ extension = { screen = "screen_spec" } })
@@ -112,7 +111,7 @@ vim.lsp.config("screen_spec", {
 vim.lsp.enable("screen_spec")
 ```
 
-`:checkhealth vim.lsp` で接続を確認します。LazyVim ではユーザー編集画面の保存ボタンの `submit` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
+`:checkhealth vim.lsp` で接続を確認します。LazyVim では週別画面の `cell.override` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
 
 ### Vim + vim-lsp
 

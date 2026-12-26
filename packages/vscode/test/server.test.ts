@@ -190,6 +190,7 @@ it.each(["vim-lsp", "standard"])(
         });
       }
       for (const [sample, action] of [
+        ["../yabane/screens/matrix", "openMatrix"],
         ["audit/log", "search"],
         ["permissions/role-list", "search"],
         ["permissions/role-detail", "showUsers"],

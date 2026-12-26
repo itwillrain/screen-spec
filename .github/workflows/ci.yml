@@ -59,7 +59,6 @@ jobs:
         if: github.event_name == 'pull_request' && steps.changes.outputs.markdown != 'true'
         run: |
           if git diff --quiet HEAD^1 HEAD -- packages/vscode/; then exit 0; fi
-          git grep -lE 'exchange-v01|validateSpec\(|legacyReview|parseYaml\(|stringifyYaml\(' -- '*.ts' '*.tsx' '*.mjs' '*.js' | sed 's/^/SCAN /'
           for i in {1..7}; do node --import tsx packages/vscode/test/measure.ts 300; done
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends neovim
@@ -74,7 +73,8 @@ jobs:
             sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y code
           fi
           code --version
-          timeout 90s xvfb-run -a code --disable-gpu --disable-extensions --user-data-dir="$RUNNER_TEMP/code" --extensions-dir="$RUNNER_TEMP/addons" --extensionDevelopmentPath="$PWD/packages/vscode" --extensionTestsPath="$PWD/packages/vscode/test/host.cjs" "$PWD"
+          timeout 90s xvfb-run -a /usr/share/code/code --disable-gpu --disable-extensions --user-data-dir="$RUNNER_TEMP/code" --extensions-dir="$RUNNER_TEMP/addons" --extensionDevelopmentPath="$PWD/packages/vscode" --extensionTestsPath="$PWD/packages/vscode/test/host.cjs" "$PWD"
+          grep -Fx "VS Code Screen Spec OK" "$RUNNER_TEMP/editor-result"
 
       - name: Check the built CLI against the offline compiler
         if: steps.changes.outputs.markdown != 'true'

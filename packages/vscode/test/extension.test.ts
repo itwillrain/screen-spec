@@ -146,6 +146,7 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
 
 it.each([
   ["weekly", "editable inPeriod", "unknown-name"],
+  ["screens/matrix", "-> openMatrix", "action"],
   ["screens/weekly", "bind cell.override", "not-draft"],
   ["screens/exchange", "importCsv.received.count", "unknown-received"],
   ["exchange", "copy count", "unknown-field"],
