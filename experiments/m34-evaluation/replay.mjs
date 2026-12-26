@@ -5,6 +5,7 @@ import { createCompiledRuntime } from "../../packages/core/src/compiled-runtime.
 import { createScreenEngine } from "../../packages/core/src/ir-runtime.ts";
 import { compile } from "../ir-verification/compile.mjs";
 import { deliveryChange, edit } from "../ir-verification/delivery.mjs";
+import { sourceFor } from "./trace-fixture.mjs";
 import { checkRecovery } from "../ir-verification/recovery.mjs";
 
 export function compare(expected, before, after) {
@@ -177,10 +178,7 @@ function cartTrace(ir) {
 }
 
 export function evaluate() {
-  const doc = readFileSync("docs/domain/composition-syntax.md", "utf8").replaceAll("\r\n", "\n");
-  const [match, ...others] = doc.matchAll(/^```text\n(screen Exchange [\s\S]*?)\n```/gm);
-  assert.ok(match && others.length === 0, "Expected one Exchange screen");
-  const source = match[1];
+  const source = sourceFor("csv");
   const base = compile(source);
   const reject = compile(edit(source, "start parseCsv latest", "start parseCsv reject"));
   const unguarded = compile(edit(source, "      require hasTasks\n", ""));
@@ -202,7 +200,7 @@ export function evaluate() {
     return compare(r3, before, cartTrace(compile(edit(cartSource, from, to))));
   }
   const fixed = violations.find(([id]) => id === "R3");
-  const keep = edit(cartSource, fixed[2], "call Store.quote");
+  const keep = sourceFor("keep");
   const cart = {
     keep: compare(r3, before, cartTrace(compile(keep))),
     fixed: variant(fixed),

@@ -57,25 +57,30 @@ node --import tsx experiments/m34-evaluation/replay.mjs "$(git rev-parse HEAD)"
 - CSVは4手目のA失敗が accepted=false、preview・2件・反映可能を維持し、5手目に updatePlan を発行。候補文字列・エラー本文は公開トレースの対象外。内部検査で補う。Bを発行しない reject 版にBの応答を渡すと無効な手順になるので、この計画をそのまま流用しない。
 - Cartの基準版とkeep版は5手目に金額と同意欄が非表示。内部値の差が公開トレースで初めて見えるのは6手目。keep版を基準版として検査すると不一致になることも確認した。
 
-#204 のAPIがある作業コピーで同じコンパイラをビルドし、評価ファイルを置いてから実行する。入力はテスト用の架空値だけ。下記では基準版とkeep版を個別に検査する。
+### 画面の原文・Viewer入力・再生結果を渡す
+
+[生成手順](trace-fixture.mjs) の第1引数は csv（再読込）、cart（基準）、keep（同意解除漏れ）。第2引数は source（画面DSL）、viewer（viewer-v1）、trace（screen-trace-v1、既定）。#204 以降の同じ版のソースとコンパイラを使う。生成物を手で編集したり、別の版の定義行を流用したりしない。
 
 ```bash
-set -o pipefail
+set -eo pipefail
+dir=experiments/m34-evaluation
 for mode in csv cart keep; do
-  node --import tsx --input-type=module - "$mode" <<'JS' | node experiments/m34-evaluation/trace-check.mjs "$mode" || exit 1
-import { readFileSync } from "node:fs";
-import { compile } from "./experiments/ir-verification/compile.mjs";
-import { deliveryChange, edit } from "./experiments/ir-verification/delivery.mjs";
-import { toViewerIr } from "./packages/core/src/viewer-ir.ts";
-import { replayScreen } from "./packages/core/src/screen-replay.ts";
-const mode = process.argv[2];
-const csv = mode === "csv";
-const plan = JSON.parse(readFileSync("experiments/m34-evaluation/trace-" + (csv ? "csv" : "cart") + ".json", "utf8"));
-let source = csv
-  ? readFileSync("docs/domain/composition-syntax.md", "utf8").replaceAll("\r\n", "\n").match(/^screen Exchange [\s\S]*?^\}/m)[0]
-  : deliveryChange().source;
-if (mode === "keep") source = edit(source, "agreed = false\n    call Store.quote", "call Store.quote");
-console.log(JSON.stringify(replayScreen(toViewerIr(compile(source)), plan)));
-JS
+  node --import tsx "$dir/trace-fixture.mjs" "$mode" trace |
+    node "$dir/trace-check.mjs" "$mode"
 done
 ```
+
+CSVは #207 の examples/yabane/screens/exchange.screen がある版では直接読む。導入前の版は設計資料の統合画面を使用。旧単体フローは使わない。FORMSは既存の搬入確認の変更を適用し、keep だけ再計算時の同意解除を削る。検査は observe の全項目が原文の宣言行を指すことも確認する。ボタンの宣言位置と操作を制限する条件式の位置は別。
+
+②で必要な場合だけ一時ディレクトリに取り出す。どちらのCartにも同じ trace-cart.json を渡す。CSVでは trace-csv.json を使う。
+
+```bash
+dir=experiments/m34-evaluation
+out=$(mktemp -d)
+for mode in cart keep; do
+  node --import tsx "$dir/trace-fixture.mjs" "$mode" source > "$out/$mode.screen"
+  node --import tsx "$dir/trace-fixture.mjs" "$mode" viewer > "$out/$mode.json"
+done
+```
+
+#204 で両Cartの合計・金額同意・搬入確認・購入手続きは抽出後38〜41行目。画面上で照合するのは、5手目に金額と同意が非表示、6手目に金額1,800・搬入確認ありのまま同意と確認可否が異なり、7手目で再一致すること。これらは公開トレースでの結果であり、初見の人が根拠を発見できたかは別に測る。

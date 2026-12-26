@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compare, evaluate } from "./replay.mjs";
@@ -51,4 +52,28 @@ test("replay real CSV and Cart sources with independent controls", () => {
   assert.equal(cart.keep.rows.at(-1).after.state, "reviewing");
   assert.equal(cart.fixed.first, "request A");
   assert.equal(cart.label.first, null);
+});
+
+test("use the standalone CSV when available and keep R3 edits isolated", async () => {
+  const { sourceFor } = await import("./trace-fixture.mjs");
+  const csv = sourceFor("csv");
+  assert.match(csv, /^screen Exchange /);
+  const cart = sourceFor("cart");
+  assert.match(cart, /routeChecked bool = false/);
+  assert.equal(sourceFor("keep"), cart.replace("agreed = false\n    call Store.quote", "call Store.quote"));
+  assert.throws(() => sourceFor("unknown"));
+});
+
+test("check both viewer traces and reject the consent leak as a baseline", () => {
+  const run = (script, mode, input) =>
+    execFileSync(
+      process.execPath,
+      [...process.execArgv, "experiments/m34-evaluation/" + script + ".mjs", mode],
+      { input, stdio: "pipe", encoding: "utf8" },
+    );
+  for (const mode of ["csv", "cart", "keep"]) {
+    const raw = run("trace-fixture", mode);
+    assert.match(run("trace-check", mode, raw), /steps matched/);
+    if (mode === "keep") assert.throws(() => run("trace-check", "cart", raw), /AssertionError/);
+  }
 });
