@@ -4,7 +4,7 @@ import * as ajvFormats from "ajv-formats";
 // スキーマは JSON import でインライン化する。fs 相対パスに依存しないため、
 // core を別アプリ（Viewer 等）へバンドルしても壊れない。
 import schema from "./schema/screen.schema.json" with { type: "json" };
-import { parseYaml } from "./parse.js";
+import { parseSpec, parseYaml } from "./parse.js";
 import { findResidualRefs, resolveRefs, RefError, type DocumentLoader } from "./resolve.js";
 import { analyzeScreen, analyzeTestData } from "./analyze.js";
 import { hasResponsePath } from "./openapi.js";
@@ -161,12 +161,12 @@ export async function validateSpec(
 
   let raw: unknown;
   try {
-    raw = parseYaml(rawText);
+    raw = parseSpec(rawText, entryUri);
   } catch (e) {
     return {
       valid: false,
       warnings: [],
-      issues: [{ stage: "raw", path: "/", message: `YAML parse error: ${(e as Error).message}` }],
+      issues: [{ stage: "raw", path: "/", message: `Spec parse error: ${(e as Error).message}` }],
     };
   }
 

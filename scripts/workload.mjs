@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
-import { parseYaml, stringifyYaml } from "@screen-spec/core";
 
 export function workload(extra) {
-  const doc = parseYaml(
-    readFileSync(new URL("../packages/core/test/fixtures/exchange-v01.yaml", import.meta.url), "utf8"),
+  const doc = JSON.parse(
+    readFileSync(new URL("../packages/core/test/fixtures/exchange-v01.view.json", import.meta.url), "utf8"),
   );
   const { fields, events, layout } = doc.screen;
   for (let i = 1; i <= extra; i++) {
@@ -13,7 +12,7 @@ export function workload(extra) {
     events[eventId] = { ...events.apply, target };
     layout.sections[0].fields.push(target);
   }
-  return stringifyYaml(doc);
+  return JSON.stringify(doc);
 }
 
 export function regression(before, after, floor) {

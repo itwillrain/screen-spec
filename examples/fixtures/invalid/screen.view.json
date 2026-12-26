@@ -1,0 +1,13 @@
+{
+  "specVersion": "0.1",
+  "screen": {
+    "id": "Bad_ID",
+    "name": "だめな画面",
+    "fields": {
+      "Email": {
+        "$ref": "../../components/fields.yaml#/components/fields/EmailField",
+        "label": "これは上書きのつもり"
+      }
+    }
+  }
+}

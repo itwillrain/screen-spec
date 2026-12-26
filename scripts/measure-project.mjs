@@ -34,12 +34,12 @@ if (process.argv[3] === "impact") {
     const initial = performance.now() - start;
     const uri = urls.at(-1);
     const text = cache.get(uri);
-    const fault = text.replace("eventId: apply27", "eventId: typo");
-    const corrected = text.replace(
-      "eventId: apply27\n      enabledWhen: fields.candidateTaskCount != 0",
-      "eventId: apply27\n      enabledWhen: fields.candidateTaskCount == 1",
-    );
-    assert.notEqual(corrected, text);
+    const doc = JSON.parse(text);
+    doc.screen.fields.applyButton27.eventId = "typo";
+    const fault = JSON.stringify(doc);
+    doc.screen.fields.applyButton27.eventId = "apply27";
+    doc.screen.fields.applyButton27.enabledWhen = "fields.candidateTaskCount == 1";
+    const corrected = JSON.stringify(doc);
     const times = [];
     for (let i = 0; i < 10; i++) {
       const t0 = performance.now();

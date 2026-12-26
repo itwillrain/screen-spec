@@ -11,43 +11,11 @@ import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
 import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import type { ProjectTestData } from "@screen-spec/core";
-import { loadViewerProject, fetchLoader, type ScreenView } from "./screen-view";
+import { loadViewerProject, fetchLoader } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
 import { ScreenGraph } from "./ScreenGraph";
 
 type Panel = typeof import("./DslPanel").default;
-type Editor = typeof import("./ScreenEditor").ScreenEditor;
-
-function EditorPanel({ screen, onClose }: { screen: ScreenView; onClose: () => void }) {
-  const [Editor, setEditor] = useState<Editor | null>();
-  useEffect(() => {
-    let active = true;
-    import("./ScreenEditor").then(
-      ({ ScreenEditor }) => {
-        if (active) setEditor(() => ScreenEditor);
-      },
-      () => {
-        if (active) setEditor(null);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
-  if (Editor === null) {
-    return (
-      <div role="alert">
-        編集画面を読み込めませんでした。
-        <button type="button" onClick={onClose}>
-          Viewerへ戻る
-        </button>
-      </div>
-    );
-  }
-  if (!Editor) return <p role="status">編集画面を読み込み中…</p>;
-  return <Editor screen={screen} onClose={onClose} />;
-}
-
 type State =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -100,23 +68,6 @@ export function App() {
     () => new URLSearchParams(window.location.search).get("mode") === "edit",
   );
   const mainRef = useRef<HTMLElement>(null);
-
-  const setEditMode = (next: boolean) => {
-    setEditing(next);
-    setLegacy(true);
-    const url = new URL(window.location.href);
-    if (next) url.searchParams.set("mode", "edit");
-    else {
-      url.searchParams.delete("mode");
-      if (
-        !url.searchParams.has("tab") &&
-        state.status === "ready" &&
-        state.project?.items.some((item) => item.id === selected)
-      )
-        url.searchParams.set("tab", "overview");
-    }
-    pushLocation(url);
-  };
 
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
@@ -223,8 +174,8 @@ export function App() {
   const screens = state.screens;
   const current = selected === "overview" ? undefined : screens.find((s) => s.id === selected);
   const selectedEntry = entries.find((s) => s.id === selected);
-  const generated = current?.sourceUri.endsWith(".view.json");
-  const showDsl = selectedEntry?.dsl && (!current || (generated && editing) || (!editing && !legacy));
+
+  const showDsl = selectedEntry?.dsl && (!current || editing || !legacy);
   const nq = navFilter.trim().toLowerCase();
   const matched = nq
     ? entries.filter(
@@ -416,7 +367,7 @@ export function App() {
               className="link"
               onClick={() => selectScreen(selected, undefined, showDsl ? "overview" : undefined)}
             >
-              {showDsl ? (generated ? "設計詳細を開く" : "従来の仕様を開く（YAML）") : "DSLで操作を確認"}
+              {showDsl ? "設計詳細を開く" : "DSLで操作を確認"}
             </button>
           )}
           {selected !== "overview" && !selectedEntry ? (
@@ -429,16 +380,13 @@ export function App() {
               id={showDsl ? selected : undefined}
             />
           )}
-          {showDsl ? null : current && editing && !generated ? (
-            <EditorPanel screen={current} onClose={() => setEditMode(false)} />
-          ) : current ? (
+          {showDsl ? null : current ? (
             <ScreenDetail
               key={current.id}
               screen={current}
               screens={screens}
               onNavigate={(id) => selectScreen(id, undefined, "transitions")}
               onNavigateField={selectScreen}
-              onEdit={generated ? undefined : () => setEditMode(true)}
             />
           ) : (
             <>

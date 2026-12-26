@@ -13,7 +13,7 @@ export function publishAdmin(out, items) {
     mkdirSync(dirname(resolve(out, "..", path)), { recursive: true });
     const { example, document } = compileAdmin(id);
     const file = path + ".view.json";
-    if (files.includes(path + ".screen.yaml") || files.includes(file)) throw Error("Duplicate screen: " + id);
+    if (files.includes(file)) throw Error("Duplicate screen: " + id);
     const transitions = Object.entries(document.screen.transitions).map(([key, t]) => ({ key, ...t }));
     const fields = toViewerIr(example.ir).items.map((view) => view.id);
     items.push({ id, title: example.title, kind: example.kind, fields, transitions });

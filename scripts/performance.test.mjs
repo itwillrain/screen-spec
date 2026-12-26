@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parseYaml, validateSpec } from "@screen-spec/core";
 import { createScreenRuntime } from "@screen-spec/core/runtime";
 import { workload, regression } from "./workload.mjs";
 
-const uri = "file:///exchange.screen.yaml";
+const uri = "file:///exchange.view.json";
 const noRefs = () => {
   throw new Error("unexpected reference");
 };
@@ -31,16 +30,4 @@ it("相対差と絶対差の両方がしきい値以上なら調査対象にす�
   expect(regression(100, 120, 20)).toBe(true);
   expect(regression(100, 119, 10)).toBe(false);
   expect(regression(1, 1.5, 1)).toBe(false);
-});
-
-it("入門手順の誤った遷移先を診断し、1箇所の修正で警告も解消する", async () => {
-  const guide = readFileSync(new URL("../docs/domain/quickstart.md", import.meta.url), "utf8");
-  const source = guide.match(/```yaml\n([\s\S]*?)```/)[1];
-  const bad = await validateSpec(source, uri, noRefs);
-  expect(bad.valid).toBe(false);
-  expect(bad.issues).toContainEqual(
-    expect.objectContaining({ stage: "analyze", message: expect.stringContaining("applid") }),
-  );
-  const fixed = source.replace("to: applid", "to: applied");
-  expect(await validateSpec(fixed, uri, noRefs)).toEqual({ valid: true, issues: [], warnings: [] });
 });

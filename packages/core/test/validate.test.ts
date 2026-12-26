@@ -40,6 +40,28 @@ describe("YAML serialization", () => {
   });
 });
 
+function validateModel(text: string, uri: string, load: DocumentLoader) {
+  return validateSpec(JSON.stringify(parseYaml(text)), uri.replace(/\.yaml$/, ".view.json"), load);
+}
+
+it.each(["old.screen.yaml", "old.screen.yml", "alias.yaml", "alias.json", "bad.view.json"])(
+  "画面YAMLを拒否 %s",
+  async (name) => {
+    const result = await validateSpec(
+      'specVersion: "0.1"\nscreen: {id: old, name: Old}',
+      "file:///" + name,
+      nodeFileLoader,
+    );
+    expect(result.valid).toBe(false);
+    expect(result.issues[0].stage).toBe("raw");
+  },
+);
+it("外部参照でも旧画面の読込を拒否する", async () => {
+  await expect(
+    resolveRefs({ $ref: "old.yaml#/screen" }, "file:///test.view.json", () => "screen: {id: old}"),
+  ).rejects.toThrow(/画面YAML/);
+});
+
 describe("validateDocument", () => {
   it("画面ファイル（$ref 参照つき）が妥当", async () => {
     const result = await validateDocument(example("pages/users/edit.view.json"));
@@ -55,7 +77,7 @@ describe("validateDocument", () => {
   });
 
   it("不正ファイルは invalid（id/キー命名・$ref純粋性の違反を検出）", async () => {
-    const result = await validateDocument(example("fixtures/invalid/screen.screen.yaml"));
+    const result = await validateDocument(example("fixtures/invalid/screen.view.json"));
     expect(result.valid).toBe(false);
     expect(result.issues.length).toBeGreaterThan(0);
   });
@@ -344,7 +366,7 @@ describe("期待結果とAPIエラー構文（ADR 0003）", () => {
   };
 
   it("expects と onError.cases の最小構文が妥当", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: example
@@ -384,7 +406,7 @@ screen:
   });
 
   it("不正なHTTP status はスキーマエラー", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: example
@@ -409,7 +431,7 @@ screen:
   });
 
   it("フィールド期待値の value と expression は同時指定不可", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: example
@@ -498,7 +520,7 @@ describe("権限マトリクス（ADR 0004）", () => {
   });
 
   it("旧permissions形式は後方互換で引き続き妥当", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: legacy
@@ -519,7 +541,7 @@ screen:
   });
 
   it("roleキーはcamelCaseに限定する", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: example
@@ -628,7 +650,7 @@ screen:
 
   it("operationId が存在すれば warning なし", async () => {
     const text = screenFor("getIt");
-    const r = await validateSpec(text, `${BASE}screen.yaml`, loaderFor(text));
+    const r = await validateModel(text, `${BASE}screen.yaml`, loaderFor(text));
     expect(r.valid).toBe(true);
     expect(r.warnings).toEqual([]);
   });
@@ -665,7 +687,7 @@ screen:
         mapping:
           fields.name: data.missing`;
     const loader: DocumentLoader = (uri) => (uri.endsWith("api.yaml") ? richApi : text);
-    const result = await validateSpec(text, `${BASE}screen.yaml`, loader);
+    const result = await validateModel(text, `${BASE}screen.yaml`, loader);
     expect(result.valid).toBe(false);
     expect(result.issues).toContainEqual(
       expect.objectContaining({
@@ -677,14 +699,14 @@ screen:
 
   it("operationId が無ければ openapi warning", async () => {
     const text = screenFor("nope");
-    const r = await validateSpec(text, `${BASE}screen.yaml`, loaderFor(text));
+    const r = await validateModel(text, `${BASE}screen.yaml`, loaderFor(text));
     expect(r.warnings.some((w) => w.stage === "openapi")).toBe(true);
   });
 });
 
 describe("compose廃止", () => {
   it("composeを含むFieldはschema error", async () => {
-    const result = await validateSpec(
+    const result = await validateModel(
       `specVersion: "0.1"
 screen:
   id: s
@@ -848,7 +870,7 @@ describe("バリデーション語彙（ADR 0002）", () => {
     throw new Error("no external refs");
   };
   const validateInline = (validations: string) =>
-    validateSpec(
+    validateModel(
       `specVersion: "0.1"\nscreen:\n  id: s\n  name: S\n  fields:\n    a:\n      label: A\n      type: text\n${validations}`,
       `${BASE}s.yaml`,
       loader,

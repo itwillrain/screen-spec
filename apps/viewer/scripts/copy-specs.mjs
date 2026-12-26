@@ -21,9 +21,11 @@ function yamlFiles(root, directory = root) {
 }
 
 export function discoverSpecFiles(root) {
-  const yaml = yamlFiles(root).filter((path) => !path.split("/").some((part) => part.includes("invalid")));
+  const yaml = yamlFiles(root).filter(
+    (path) => !/\.screen\.ya?ml$/i.test(path) && !path.split("/").some((part) => part.includes("invalid")),
+  );
   return {
-    screens: yaml.filter((path) => path.endsWith(".screen.yaml")).sort(),
+    screens: [],
     testData: yaml.filter((path) => path.endsWith(".fixtures.yaml")).sort(),
     components: yaml
       .filter((path) => {
@@ -39,7 +41,10 @@ export function copySpecs(examplesDir = defaultExamplesDir, outDir = defaultOutD
   mkdirSync(outDir, { recursive: true });
 
   for (const entry of readdirSync(examplesDir, { withFileTypes: true })) {
-    cpSync(resolve(examplesDir, entry.name), resolve(outDir, entry.name), { recursive: entry.isDirectory() });
+    cpSync(resolve(examplesDir, entry.name), resolve(outDir, entry.name), {
+      recursive: entry.isDirectory(),
+      filter: (path) => !/\.screen\.ya?ml$/i.test(path),
+    });
   }
 
   const manifests = discoverSpecFiles(examplesDir);

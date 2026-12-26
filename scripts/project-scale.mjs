@@ -20,14 +20,14 @@ export function project(count) {
     components: { fields: { Apply: doc.screen.fields.applyButton } },
   });
   doc.screen.fields.applyButton = { $ref: "shared.yaml#/components/fields/Apply" };
-  const linked = stringifyYaml(doc);
+  const linked = JSON.stringify(doc);
   const files = new Map();
   for (let i = 0; i < count; i++) {
     const id = "sample-" + i;
     const text = (i % 3 === 0 ? linked : local)
       .replace("yabane-exchange", id)
       .replace("CSV取り込み", "比較画面 " + i);
-    files.set(id + ".screen.yaml", text);
+    files.set(id + ".view.json", text);
   }
   return { files, shared };
 }

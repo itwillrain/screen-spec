@@ -15,7 +15,7 @@ async function screen(path: string): Promise<Screen> {
 }
 
 // Compatibility only. The canonical behavior is tested against compiled screens in screen.e2e.mjs.
-const compatibilityFile = fileURLToPath(new URL("./fixtures/exchange-v01.yaml", import.meta.url));
+const compatibilityFile = fileURLToPath(new URL("./fixtures/exchange-v01.view.json", import.meta.url));
 const { screen: legacy } = (await resolveDocument(compatibilityFile)) as { screen: Screen };
 
 it("v0.1 互換の固定入力と独立した Fixture が有効", async () => {

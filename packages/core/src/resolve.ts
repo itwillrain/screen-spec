@@ -1,4 +1,4 @@
-import { parseYaml } from "./parse.js";
+import { parseSpec } from "./parse.js";
 
 /**
  * $ref 解決に関するエラー。
@@ -90,7 +90,7 @@ async function loadDoc(uri: string, ctx: ResolveContext): Promise<unknown> {
     } catch {
       throw new RefError(`Referenced document could not be loaded: ${uri}`);
     }
-    ctx.cache.set(uri, parseYaml(text));
+    ctx.cache.set(uri, parseSpec(text, uri));
   }
   return ctx.cache.get(uri);
 }

@@ -1,4 +1,3 @@
-import { editableUserExample } from "./compatibility";
 import { expect, test } from "@playwright/test";
 
 test("Viewerで画面要素とComponent内部Fieldを確認できる", async ({ context, page }) => {
@@ -137,35 +136,9 @@ test("Viewerで画面要素とComponent内部Fieldを確認できる", async ({ 
   expect(consoleErrors).toEqual([]);
 });
 
-test("互換用の編集画面で関連文書を開きYAMLを変更できる", async ({ page }) => {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") consoleErrors.push(message.text());
-  });
-
-  await editableUserExample(page);
-  await page.goto("/?screen=user-list&tab=fields");
-  await page.getByRole("button", { name: "編集", exact: true }).click();
-  await expect(page.getByText("screen-spec editor")).toBeVisible();
-  await expect(page.getByRole("button", { name: "screen", exact: true })).toBeVisible();
-  const relatedDocument = page.getByRole("button", { name: /関連 · ui\.yaml/ });
-  await expect(relatedDocument).toBeVisible();
-  await relatedDocument.click();
-  await expect(page.getByRole("button", { name: "components", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /画面 · editor-example\.screen\.yaml/ }).click();
-  await page.getByRole("button", { name: "YAML", exact: true }).click();
-  const yamlEditor = page.getByRole("textbox", { name: "YAMLを編集" });
-  await expect(yamlEditor).toContainText("screen:");
-  await yamlEditor.fill(
-    (await yamlEditor.inputValue()).replace("ユーザー一覧画面", "ユーザー一覧画面（編集中）"),
-  );
-  await expect(yamlEditor).toHaveValue(/ユーザー一覧画面（編集中）/);
-  await expect(page.getByText("検証OK")).toBeVisible();
-  await page.getByRole("button", { name: "Viewerへ戻る" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "ユーザー一覧画面" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "読み込みエラー" })).toHaveCount(0);
-  expect(pageErrors).toEqual([]);
-  expect(consoleErrors).toEqual([]);
+test("生成詳細から旧画面エディタを開けない", async ({ page }) => {
+  await page.goto("/?screen=user-list&tab=raw");
+  await expect(page.getByRole("tab", { name: "生成データ" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "編集", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "YAMLを編集" })).toHaveCount(0);
 });

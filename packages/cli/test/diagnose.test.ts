@@ -8,7 +8,7 @@ const fixture = (name: string) => fileURLToPath(new URL(`fixtures/${name}`, impo
 it("CLIで分岐の隠蔽とNo Matchを機械可読な形式で確認する", () => {
   const result = spawnSync(
     process.execPath,
-    [cli, "diagnose", fixture("overlap.screen.yaml"), "edit", fixture("overlap.domain.json")],
+    [cli, "diagnose", fixture("overlap.view.json"), "edit", fixture("overlap.domain.json")],
     { encoding: "utf8" },
   );
   expect(result.status, result.stderr).toBe(0);
@@ -23,7 +23,7 @@ it("CLIで分岐の隠蔽とNo Matchを機械可読な形式で確認する", ()
 });
 
 it("存在しない Event と引数不足を診断成功扱いしない", () => {
-  const file = fixture("overlap.screen.yaml");
+  const file = fixture("overlap.view.json");
   const domain = fixture("overlap.domain.json");
   const invalid = spawnSync(process.execPath, [cli, "diagnose", file, "missing", domain], {
     encoding: "utf8",

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const [mode, phase, directory, operation] = process.argv.slice(2);
 
 async function measure(phase, dir, id) {
-  const file = resolve(dir, "screen.yaml");
+  const file = resolve(dir, "screen.view.json");
   const output = resolve(dir, "screen.mjs");
   let batch;
   let count;
@@ -84,7 +84,7 @@ async function report() {
   const dir = mkdtempSync(resolve(".screen-bench-"));
   try {
     for (const extra of [0, 300]) {
-      writeFileSync(resolve(dir, "screen.yaml"), workload(extra));
+      writeFileSync(resolve(dir, "screen.view.json"), workload(extra));
       for (const phase of ["validate", "build", "evaluate"]) {
         const key = (extra ? "large." : "small.") + phase;
         const args = [fileURLToPath(import.meta.url), "--worker", phase, dir, extra ? "apply300" : "apply"];

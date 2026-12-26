@@ -1,3 +1,4 @@
+import { parseYaml } from "@screen-spec/core";
 import { expect, it } from "vitest";
 import { activation, diagnosticTarget, displayValueOf, expectationRows } from "./overview-model";
 import { buildScreenView } from "./screen-view";
@@ -35,9 +36,9 @@ it("分岐ごとの期待値に応答条件を残す", () => {
 });
 
 it("実際の警告から項目を特定し、存在しない対象は原文へ戻す", async () => {
-  const screen = await buildScreenView(
-    "https://example.test/review.yaml",
-    async () => `specVersion: "0.1"
+  const screen = await buildScreenView("https://example.test/review.view.json", async () =>
+    JSON.stringify(
+      parseYaml(`specVersion: "0.1"
 screen:
   id: review
   name: Review
@@ -50,7 +51,8 @@ screen:
     ready: { initial: true }
   events:
     save: { trigger: click, from: ready, to: ready }
-`,
+`),
+    ),
   );
   const targets = screen.diagnostics.map((d) => diagnosticTarget(screen, d.path));
   expect(targets).toContainEqual({ kind: "field", key: "role" });

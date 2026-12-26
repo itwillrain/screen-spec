@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 
 type TokenType = "text" | "comment" | "key" | "string" | "number" | "boolean" | "punct" | "dash";
 type Token = { type: TokenType; text: string };
@@ -47,42 +47,5 @@ export function CodeHighlight({ source }: { source: string }) {
         ),
       )}
     </>
-  );
-}
-
-/** Editable textarea with a highlighted overlay kept in sync on input and scroll. */
-export function CodeEditor({
-  value,
-  onChange,
-  className,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  className?: string;
-  ariaLabel: string;
-}) {
-  const preRef = useRef<HTMLPreElement>(null);
-  const syncScroll = (event: React.UIEvent<HTMLTextAreaElement>) => {
-    if (!preRef.current) return;
-    preRef.current.scrollTop = event.currentTarget.scrollTop;
-    preRef.current.scrollLeft = event.currentTarget.scrollLeft;
-  };
-  return (
-    <div className={`code-editor ${className ?? ""}`}>
-      <pre className="code-editor-highlight" aria-hidden="true" ref={preRef}>
-        <code>
-          <CodeHighlight source={`${value}\n`} />
-        </code>
-      </pre>
-      <textarea
-        className="code-editor-input"
-        aria-label={ariaLabel}
-        value={value}
-        spellCheck={false}
-        onChange={(event) => onChange(event.target.value)}
-        onScroll={syncScroll}
-      />
-    </div>
   );
 }

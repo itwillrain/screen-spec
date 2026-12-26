@@ -48,7 +48,7 @@ async function report(dir, extra) {
   const { resolveDocument } = await import("@screen-spec/core/node");
   const { generateScreenModule } = await import("@screen-spec/core");
   const { build } = await import("vite");
-  const path = resolve(dir, "screen.yaml");
+  const path = resolve(dir, "screen.view.json");
   writeFileSync(path, workload(extra));
   const { screen } = await resolveDocument(path);
   const id = extra ? "apply300" : "apply";

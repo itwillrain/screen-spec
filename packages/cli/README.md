@@ -11,8 +11,8 @@ npm install --save-dev @screen-spec/cli
 ## Usage
 
 ```sh
-npx screen-spec validate specs/pages/users/edit.screen.yaml
-npx screen-spec testgen specs/pages/users/edit.screen.yaml --format markdown
+npx screen-spec validate examples/yabane/screens/weekly.screen
+npx screen-spec testgen examples/yabane/screens/weekly.screen --format markdown
 ```
 
 複数の画面とFixtureをまとめて `validate` に渡すと、画面間遷移やFixtureの参照も検査します。DSLの画面はコンパイラの共通IRから画面IDと項目IDを取り出します。指定していない画面や存在しない項目には警告を出します。混在入力で画面IDが重複するとエラーになります。
@@ -27,7 +27,7 @@ node packages/cli/dist/index.js validate examples/yabane/screens/*.screen exampl
 
 ## 監査ログの移行検証
 
-[監査ログの操作例](../../examples/pages/audit/log.screen) は管理系の移行テスト用。公開Viewerの正本は [画面YAML](../../examples/pages/audit/log.screen.yaml)。公開の画面索引には重複登録しない。既存の6イベント、検索条件、一覧行とページ情報を照合する。
+[監査ログの操作例](../../examples/pages/audit/log.screen) が公開Viewerの正本。既存の6イベント、検索条件、一覧行とページ情報を照合する。
 
 ```sh
 node packages/cli/dist/index.js validate examples/pages/audit/log.screen --contracts examples/pages/audit/contracts.tsv

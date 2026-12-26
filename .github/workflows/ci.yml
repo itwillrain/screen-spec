@@ -126,7 +126,8 @@ jobs:
         if: steps.changes.outputs.admin == 'true' && steps.changes.outputs.markdown != 'true'
         run: |
           pnpm exec playwright install chromium --only-shell
-          pnpm exec playwright test users.e2e.ts behavior.e2e.ts notifications.e2e.ts audit.e2e.ts roles.e2e.ts screen-graph.e2e.ts
+          pnpm --filter @screen-spec/viewer run check:dsl --operations --scale
+          pnpm exec playwright test users.e2e.ts behavior.e2e.ts notifications.e2e.ts audit.e2e.ts roles.e2e.ts screen-graph.e2e.ts editor-loading.e2e.ts viewer-smoke.e2e.ts review.e2e.ts verification.e2e.ts overview.e2e.ts
 
       - name: Install Playwright browser
         if: github.event_name == 'workflow_dispatch'

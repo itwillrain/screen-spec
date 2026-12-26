@@ -11,9 +11,9 @@ export function load() {
   const read = (path) => parseYaml(readFileSync(path, "utf8"));
   for (const file of readdirSync(root, { recursive: true }).sort()) {
     const id = sources.find(({ base }) => file.split(sep).join("/") === base + ".screen")?.id;
-    if (!id && !file.endsWith(".screen.yaml")) continue;
+    if (!id) continue;
     const path = resolve(root, file);
-    const { screen } = id ? compileAdmin(id).document : read(path);
+    const { screen } = compileAdmin(id).document;
     screens.push(screen);
     for (const { openapi } of Object.values(screen.apiBindings ?? {})) {
       const api = resolve(dirname(path), openapi.specRef);

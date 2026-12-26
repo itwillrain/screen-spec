@@ -116,7 +116,7 @@ CI と同じ Node.js 22 系（22.13 以上）と pnpm 11.25.0 で `pnpm install 
 
 ```bash
 pnpm run build:packages
-node packages/cli/dist/index.js diagnose packages/cli/test/fixtures/overlap.screen.yaml edit packages/cli/test/fixtures/overlap.domain.json
+node packages/cli/dist/index.js diagnose packages/cli/test/fixtures/overlap.view.json edit packages/cli/test/fixtures/overlap.domain.json
 ```
 
 JSON で診断・具体例を返します。定義域の指定方法、探索上限、判定不能の扱いは [評価規則](docs/domain/evaluation.md#m8-の有限定義域と分岐診断) を参照してください。既存の validate / testgen の結果は変わりません。
