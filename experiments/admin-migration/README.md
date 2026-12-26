@@ -18,3 +18,9 @@ node experiments/admin-migration/check.mjs candidate.json
 ## Role 検索
 
 通常画面の string.length は読み取り専用の int。HTML の maxlength と同じ UTF-16 コード単位で数える（「確」は1、🌸は2）。Role 一覧は入力途中の値を保持し、50を超えると検索・並べ替え共通の fetchRoles を拒否する。50以下に戻すと再試行できる。
+
+## Role 一覧から詳細への移行試験
+
+共通 DataTable の行キー・列・ソートイベントとコンパイル後の repeat を照合し、画像の参照先・10個の対応先・矩形の範囲を検査する。openRole 後の selectedId を詳細の必須 roleId に渡す。URL のみパス要素をエンコードし、API には元の ID を渡す。再検索・並べ替えで選択を解除した後は遷移できない。
+
+roles.mjs は移行試験専用。遷移情報を未取得（unavailable）、未定義または不完全（undefined）、明示的に0件（none）、取得済み（known）に分ける。未取得のときは空配列を補わない。遷移・画像・共通 UI はまだ旧定義から取得する。画像の描画、ユーザー一覧の絞り込み引数、通常 Viewer の接続は未検証。

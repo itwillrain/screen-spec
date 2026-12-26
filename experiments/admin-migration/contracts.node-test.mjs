@@ -1,3 +1,4 @@
+import { roleLinks, roleDestination } from "./roles.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareContracts, routeGaps } from "./contracts.mjs";
@@ -102,4 +103,24 @@ test("admin migration isolates each of the nine #116 counterexamples", () => {
     } else if (replacement === "pop") assert.deepEqual(changes, [pointer + "/" + parent[key].length]);
     else assert.deepEqual(changes, [pointer]);
   }
+});
+
+test("Role navigation keeps missing sources, undefined contracts and explicit empty sets distinct", () => {
+  assert.equal(roleLinks(undefined).status, "unavailable");
+  assert.equal(roleLinks({}).status, "undefined");
+  assert.equal(roleLinks({ transitions: {} }).status, "none");
+  assert.equal(roleLinks({ transitions: null }).status, "undefined");
+  assert.equal(roleLinks({ transitions: [] }).status, "undefined");
+  const { screens } = load();
+  const list = screens.find((s) => s.id === "role-list");
+  const detail = screens.find((s) => s.id === "role-detail");
+  assert.deepEqual(roleLinks(list).links, [{ id: "toRoleDetail", trigger: "openRole", to: "role-detail" }]);
+  assert.deepEqual(
+    roleLinks(detail).links.map((link) => link.to),
+    ["user-list", "role-list"],
+  );
+  assert.equal(roleDestination(list, detail, { selectedId: "" }), undefined);
+  assert.equal(roleDestination(list, detail, { selectedId: "R/2" }).url, "/roles/R%2F2");
+  detail.params.path.roleId.required = false;
+  assert.equal(roleDestination(list, detail, { selectedId: "R2" }), undefined);
 });
