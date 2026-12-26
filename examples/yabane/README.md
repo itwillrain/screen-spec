@@ -26,12 +26,12 @@ node --test packages/cli/test/screen.e2e.mjs
 
 | 旧画面 | 照合済み | 削除前に切り替える経路 |
 | --- | --- | --- |
-| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | 公開Viewerの一覧とリンク、yabane-exchange のFixture参照、failed の4入力を検査する verify、preview の分岐2件を数える coverage |
-| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | 公開Viewerの一覧とリンク、yabane-weekly のFixture参照、testgen --test-data の初期表示5件、エディタの旧形式の実習 |
+| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | 公開Viewerの一覧とリンク、yabane-exchange のFixture参照 |
+| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | 公開Viewerの一覧とリンク、yabane-weekly のFixture参照、エディタの旧形式の実習 |
 
 操作再生で観測した結果と、全入力の検証や網羅率は別に扱う。CSVの旧イベントが失敗後に期待する0と、DSLの受信記録なしは同じ意味にしない。週別の0〜100への入力補正と期間判定は引き続きホスト側で行う。
 
-削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。下記のYAMLコマンドは移行中の比較用。
+削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。CSV・週別の verify、CSVの coverage、両画面の testgen は旧画面YAMLを読まずに実行できる。FixtureのYAMLは独立したテストデータとして残す。
 
 ## 週別アサイン
 
@@ -93,20 +93,19 @@ W04〜W06 は変更関数の入力例。ブラウザでのキー入力途中の�
 ```sh
 pnpm run validate examples/yabane/matrix.screen.yaml examples/yabane/matrix.fixtures.yaml
 pnpm run testgen examples/yabane/matrix.screen.yaml --test-data examples/yabane/matrix.fixtures.yaml --format markdown
-pnpm run validate examples/yabane/weekly.screen.yaml examples/yabane/weekly.fixtures.yaml
-pnpm run testgen examples/yabane/weekly.screen.yaml --test-data examples/yabane/weekly.fixtures.yaml --format markdown
+node packages/cli/dist/index.js testgen examples/yabane/screens/weekly.screen --test-data examples/yabane/weekly.fixtures.yaml --format markdown
 ```
 
-2名×2週の生成対象は遷移2件と初期表示2件。1セルの生成対象は遷移1件と初期表示5件。W01〜W06 は手動レビュー用であり、自動生成の件数には含まれない。
+2名×2週の生成対象は遷移2件と初期表示2件。週別DSLの配列・操作の項目に初期表示5件が加わる。W01〜W06 は手動レビュー用であり、自動生成の件数には含まれない。
 
 ## CSV 取り込み（M11）
 
 [旧画面](exchange.screen.yaml)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。既存の Event と Field を使い、読込開始・成功・失敗と反映方法の選択を確認する。
 
 ```sh
-pnpm run validate examples/yabane/exchange.screen.yaml examples/yabane/exchange.fixtures.yaml
-node packages/cli/dist/index.js verify examples/yabane/exchange.screen.yaml apply examples/yabane/exchange.failed.domain.json
-node packages/cli/dist/index.js coverage examples/yabane/exchange.screen.yaml apply examples/yabane/exchange.apply.coverage.json examples/yabane/exchange.fixtures.yaml
+node packages/cli/dist/index.js testgen examples/yabane/screens/exchange.screen --test-data examples/yabane/exchange.fixtures.yaml
+node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen apply examples/yabane/exchange.failed.domain.json
+node packages/cli/dist/index.js coverage examples/yabane/screens/exchange.screen apply examples/yabane/exchange.apply.coverage.json examples/yabane/exchange.fixtures.yaml
 ```
 
-失敗状態では候補数 0 / 1 と追加 / 入替の全4入力で反映不可。preview 状態の2つの Fixture では分岐網羅率 2/2 となる。これは明示した観測入力での評価であり、CSV 解析・値の消去・計画更新を実行した結果ではない。[判定表と検証限界](../../docs/domain/language-design.md) を参照。
+失敗状態では候補数 0 / 1 と追加 / 入替の全4入力で反映不可。preview 状態の2つの Fixture では通知引数の網羅率 2/2 となる。旧画面の追加に対応するのが `replace=false`、入替が `replace=true`。これは明示した観測入力での評価であり、CSV 解析・値の消去・計画更新を実行した結果ではない。[判定表と検証限界](../../docs/domain/language-design.md) を参照。

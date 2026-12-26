@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { resolve as resolvePath } from "node:path";
+import { basename, dirname, resolve as resolvePath } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { EvaluationScreen, ProjectScreen, ProjectTestData } from "@screen-spec/core";
+import { toViewerIr, type ViewerIr } from "@screen-spec/core/runtime";
 import { compileSource, runScreen } from "./compile.js";
 
 function printUsage(): void {
@@ -10,11 +11,11 @@ function printUsage(): void {
   screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
   screen-spec trace <file.screen> <events.json> [--contracts <api.tsv>]
   screen-spec validate <file.yaml> [<file.yaml> ...]
-  screen-spec testgen <file.screen> [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
+  screen-spec testgen <file.screen> [--test-data <fixtures.yaml>] [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
-  screen-spec diagnose <screen.yaml> <eventId> <domain.json>
-  screen-spec verify <screen.yaml> <eventId> <domain.json>
-  screen-spec coverage <screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]`);
+  screen-spec diagnose <file.screen|screen.yaml> <eventId> <domain.json>
+  screen-spec verify <file.screen|screen.yaml> <eventId> <domain.json>
+  screen-spec coverage <file.screen|screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]`);
 }
 
 interface TestgenOptions {
@@ -54,10 +55,42 @@ function parseTestgenOptions(args: string[]): TestgenOptions | undefined {
   return options.screen ? options : undefined;
 }
 
+function compiledScreen(path: string, ir: Parameters<typeof toViewerIr>[0]) {
+  const viewer = toViewerIr(ir);
+  const dir = dirname(resolvePath(path));
+  const name = viewer.program.name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const id = basename(dir) === "screens" ? basename(dirname(dir)) + "-" + name : name;
+  return { ...viewer, id };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function fixtureItems(screen: ViewerIr & { id: string }, data: unknown) {
+  if (!record(data) || data.screen !== screen.id || !Array.isArray(data.fixtures))
+    throw new Error("Expected testData for " + screen.id);
+  const ids = new Set<string>();
+  const fields = new Set(screen.items.map((item) => item.id));
+  for (const fixture of data.fixtures) {
+    if (!record(fixture) || typeof fixture.id !== "string" || !fixture.id.trim() || ids.has(fixture.id))
+      throw new Error("Invalid or duplicate Fixture ID");
+    ids.add(fixture.id);
+    const expected = fixture.expected;
+    if (
+      expected !== undefined &&
+      (!record(expected) ||
+        (expected.fields !== undefined &&
+          (!record(expected.fields) || Object.keys(expected.fields).some((id) => !fields.has(id)))))
+    )
+      throw new Error("Invalid fixture expectations for " + fixture.id);
+  }
+  return data;
+}
+
 async function runTestgen(args: string[]): Promise<number> {
   const { generateTestItems, testItemsToCsv, testItemsToMarkdown } = await import("@screen-spec/core");
   const options = parseTestgenOptions(args);
-  if (!options?.screen || (options.screen.endsWith(".screen") ? options.testData : options.contracts)) {
+  if (!options?.screen || (!options.screen.endsWith(".screen") && options.contracts)) {
     printUsage();
     return 2;
   }
@@ -70,7 +103,19 @@ async function runTestgen(args: string[]): Promise<number> {
       );
       if (typeof stdout === "number") return stdout;
       const { screenItems } = await import("./screen-items.js");
-      items = screenItems(JSON.parse(stdout));
+      const ir = JSON.parse(stdout);
+      items = screenItems(ir);
+      if (options.testData) {
+        if (ir.format && ir.format !== "composition-v1") {
+          printUsage();
+          return 2;
+        }
+        const screen = compiledScreen(options.screen, ir);
+        const { parseYaml } = await import("@screen-spec/core");
+        const doc = parseYaml(readFileSync(resolvePath(options.testData), "utf8"));
+        const data = fixtureItems(screen, record(doc) ? doc.testData : undefined);
+        items.push(...generateTestItems({ id: screen.id }, data));
+      }
     } else {
       const { resolveDocument } = await import("@screen-spec/core/node");
       const screenDocument = (await resolveDocument(resolvePath(options.screen))) as { screen?: unknown };
@@ -108,7 +153,6 @@ async function runTestgen(args: string[]): Promise<number> {
 async function runEvaluation(args: string[], command: "diagnose" | "verify" | "coverage"): Promise<number> {
   const { diagnoseBranches, calculateBranchCoverage, parseYaml, verifyOperationUnavailable } =
     await import("@screen-spec/core");
-  const { validateDocument, resolveDocument } = await import("@screen-spec/core/node");
   const [path, eventId, domainPath, ...fixturePaths] = args;
   if (
     (command === "coverage" ? args.length < 4 : args.length !== 3) ||
@@ -118,30 +162,41 @@ async function runEvaluation(args: string[], command: "diagnose" | "verify" | "c
     return 2;
   }
   try {
-    const absolutePath = resolvePath(path);
-    const validation = await validateDocument(absolutePath);
-    if (!validation.valid) {
-      for (const issue of validation.issues) console.error(`✗ [${issue.stage}] ${issue.message}`);
-      return 1;
+    let screen: (EvaluationScreen | ViewerIr) & { id: string };
+    if (path.endsWith(".screen")) {
+      const stdout = compileSource(path, []);
+      if (typeof stdout === "number") return stdout;
+      screen = compiledScreen(path, JSON.parse(stdout));
+    } else {
+      const { validateDocument, resolveDocument } = await import("@screen-spec/core/node");
+      const absolutePath = resolvePath(path);
+      const validation = await validateDocument(absolutePath);
+      if (!validation.valid) {
+        for (const issue of validation.issues) console.error(`✗ [${issue.stage}] ${issue.message}`);
+        return 1;
+      }
+      const document = (await resolveDocument(absolutePath)) as {
+        screen?: EvaluationScreen & { id: string };
+      };
+      if (!document.screen) throw new Error("Expected a screen document");
+      screen = document.screen;
     }
-    const document = (await resolveDocument(absolutePath)) as { screen?: EvaluationScreen & { id: string } };
-    if (!document.screen) throw new Error("Expected a screen document");
     const domain: unknown = JSON.parse(readFileSync(resolvePath(domainPath), "utf8"));
     if (command === "coverage") {
       // Fixture の given の明示値だけを読み、Viewer と同じ射影規則で評価する。
       const testData = fixturePaths.map(
         (file) => (parseYaml(readFileSync(resolvePath(file), "utf8")) as { testData?: unknown })?.testData,
       );
-      const report = calculateBranchCoverage(document.screen, eventId, domain, testData);
+      const report = calculateBranchCoverage(screen, eventId, domain, testData);
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
       return 0;
     }
     if (command === "verify") {
-      const report = verifyOperationUnavailable(document.screen, eventId, domain);
+      const report = verifyOperationUnavailable(screen, eventId, domain);
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
       return report.status === "verified" ? 0 : report.status === "counterexample" ? 3 : 4;
     }
-    const report = diagnoseBranches(document.screen, eventId, domain);
+    const report = diagnoseBranches(screen, eventId, domain);
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     return 0;
   } catch (error) {

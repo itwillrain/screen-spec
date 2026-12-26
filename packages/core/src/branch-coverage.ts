@@ -1,10 +1,6 @@
+import { resolveOperation, type OperationScreen } from "./compiled-operation.js";
 import { diagnoseBranches, type BranchDiagnostic, type BranchDiagnostics } from "./branch-diagnostics.js";
-import {
-  prepareOperation,
-  type EvaluationInput,
-  type EvaluationScreen,
-  type OperationResult,
-} from "./evaluate.js";
+import { type EvaluationInput, type OperationResult } from "./evaluate.js";
 import { isRecord, isScalar, readDomain } from "./input-domain.js";
 
 export interface FixtureCoverage {
@@ -56,7 +52,7 @@ function readGivenPath(given: unknown, path: readonly string[]): unknown {
 
 /** 検証・参照解決済み単一画面と、その画面の testData 文書本体から Branch Coverage を算出する。 */
 export function calculateBranchCoverage(
-  screen: EvaluationScreen & { id: string },
+  screen: OperationScreen & { id: string },
   eventId: string,
   rawConfig: unknown,
   testData: readonly unknown[],
@@ -68,7 +64,7 @@ export function calculateBranchCoverage(
     throw new Error("Invalid Branch Coverage configuration");
   }
   const domain = readDomain(rawConfig.domain);
-  if (screen.states && !Object.hasOwn(screen.states, domain.state))
+  if ("states" in screen && screen.states && !Object.hasOwn(screen.states, domain.state))
     throw new Error(`Unknown state "${domain.state}"`);
   const mapping = rawConfig.fixtureFields;
   if (!isRecord(mapping) || Object.keys(mapping).length !== domain.fields.length) {
@@ -87,7 +83,7 @@ export function calculateBranchCoverage(
     return { field, path: path as string[], candidates: new Set<unknown>(candidates) };
   });
   const diagnostics = diagnoseBranches(screen, eventId, rawConfig.domain);
-  const operation = prepareOperation(screen, eventId, domain.target);
+  const { operation } = resolveOperation(screen, eventId, domain);
   const selectable = new Set(
     diagnostics.branches.filter((branch) => branch.status === "selectable").map((branch) => branch.id),
   );

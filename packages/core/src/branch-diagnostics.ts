@@ -1,10 +1,5 @@
-import {
-  prepareOperation,
-  type ConditionResult,
-  type EvaluationInput,
-  type EvaluationScreen,
-  type OperationResult,
-} from "./evaluate.js";
+import { resolveOperation, type OperationScreen } from "./compiled-operation.js";
+import { type ConditionResult, type EvaluationInput, type OperationResult } from "./evaluate.js";
 
 import { domainSize, enumerateInputs, readDomain } from "./input-domain.js";
 
@@ -41,21 +36,20 @@ export interface BranchDiagnostics {
 
 /** 検証済みの単一 Branched Event を、明示された Input Domain の範囲で診断する。 */
 export function diagnoseBranches(
-  screen: EvaluationScreen,
+  screen: OperationScreen,
   eventId: string,
   rawDomain: unknown,
 ): BranchDiagnostics {
   const domain = readDomain(rawDomain);
-  const event = screen.events && Object.hasOwn(screen.events, eventId) ? screen.events[eventId] : undefined;
-  if (!event?.branches?.length) throw new Error(`Event "${eventId}" is not a Branched Event`);
-  const operation = prepareOperation(screen, eventId, domain.target);
+  const { operation, branches } = resolveOperation(screen, eventId, domain);
+  if (!branches.length) throw new Error(`Event "${eventId}" is not a Branched Event`);
   // 選択された条件だけでなく、先行 Branch に隠れた後続条件も独立に調べる。
-  const branchIndex = new Map(event.branches.map((branch, index) => [branch.id, index]));
+  const branchIndex = new Map(branches.map((branch, index) => [branch.id, index]));
   const size = domainSize(domain);
   const report: BranchDiagnostics = {
     ...size,
     counts: { selected: 0, denied: 0, noMatch: 0, inconclusive: 0 },
-    branches: event.branches.map((branch) => ({
+    branches: branches.map((branch) => ({
       id: branch.id,
       status: "inconclusive",
       conditionTrueCount: branch.otherwise === true ? null : 0,

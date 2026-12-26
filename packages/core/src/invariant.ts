@@ -1,14 +1,9 @@
-import {
-  prepareOperation,
-  type AvailabilityResult,
-  type EvaluationInput,
-  type EvaluationScreen,
-  type OperationResult,
-} from "./evaluate.js";
+import { resolveOperation, type OperationScreen } from "./compiled-operation.js";
+import { type AvailabilityResult, type EvaluationInput, type OperationResult } from "./evaluate.js";
 import { domainSize, enumerateInputs, readDomain } from "./input-domain.js";
 
 export interface OperationCounterexample {
-  /** Resolved Specification の Event の JSON Pointer。 */
+  /** 解決済み画面の Event または viewer-v1 のボタンの JSON Pointer。 */
   location: string;
   eventId: string;
   target?: string;
@@ -33,15 +28,16 @@ export interface InvariantVerification {
 
 /** 明示された観測状態で、指定した Event の操作を開始できないという不変条件を検証する。 */
 export function verifyOperationUnavailable(
-  screen: EvaluationScreen,
+  screen: OperationScreen,
   eventId: string,
   rawDomain: unknown,
 ): InvariantVerification {
   const domain = readDomain(rawDomain);
-  if (!screen.events || !Object.hasOwn(screen.events, eventId)) throw new Error(`Unknown Event "${eventId}"`);
-  if (screen.states && !Object.hasOwn(screen.states, domain.state))
+  if (!("format" in screen) && (!screen.events || !Object.hasOwn(screen.events, eventId)))
+    throw new Error(`Unknown Event "${eventId}"`);
+  if ("states" in screen && screen.states && !Object.hasOwn(screen.states, domain.state))
     throw new Error(`Unknown state "${domain.state}"`);
-  const operation = prepareOperation(screen, eventId, domain.target);
+  const { operation, location } = resolveOperation(screen, eventId, domain);
   const size = domainSize(domain);
   const report: InvariantVerification = {
     ...size,
@@ -54,7 +50,7 @@ export function verifyOperationUnavailable(
     if (availability.kind === "allowed") {
       // 反例の代表入力だけ Branch も評価する。No Match は操作不可ではない。
       report.counterexample ??= {
-        location: `/screen/events/${eventId.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+        location,
         eventId,
         target: domain.target,
         input,
