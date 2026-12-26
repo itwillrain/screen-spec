@@ -2,11 +2,12 @@ import { useEffect, useId, useState } from "react";
 import { renderMermaid } from "./mermaid-loader";
 import type { ScreenView } from "./screen-view";
 
+type GraphScreen = Pick<ScreenView, "id" | "name" | "transitions">;
 function safeId(id: string): string {
   return id.replace(/[^\w]/g, "_");
 }
 
-function toMermaid(screens: ScreenView[]): string {
+function toMermaid(screens: GraphScreen[]): string {
   const known = new Map(screens.map((s) => [s.id, s.name || s.id]));
   const lines: string[] = ["flowchart LR"];
   // ノード（読み込まれた画面）
@@ -35,7 +36,7 @@ function toMermaid(screens: ScreenView[]): string {
   return lines.join("\n");
 }
 
-export function ScreenGraph({ screens }: { screens: ScreenView[] }) {
+export function ScreenGraph({ screens }: { screens: GraphScreen[] }) {
   const id = useId().replace(/:/g, "_");
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");

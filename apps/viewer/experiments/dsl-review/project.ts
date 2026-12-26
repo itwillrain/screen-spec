@@ -9,21 +9,21 @@ export async function load<T>(path: string): Promise<T> {
 }
 
 // One cache per mounted project. Unselected responses cannot replace the active screen.
-export function useScreen<T extends { id: string }>(project: Project<T>, folder: string, id: string) {
+export function useScreen<T extends { id: string }>(project: Project<T>, folder: string, id?: string) {
   const [cache, setCache] = useState(() => new Map(Object.entries(project.screens ?? {})));
   const [failed, setFailed] = useState<string>();
-  const screen = cache.get(id);
+  const screen = id ? cache.get(id) : undefined;
   useEffect(() => {
-    if (screen || failed === id) return;
+    if (!id || screen || failed === id) return;
     const controller = new AbortController();
-    async function read() {
+    async function read(id: string) {
       const response = await fetch(folder + encodeURIComponent(id) + ".json", { signal: controller.signal });
       if (!response.ok) throw new Error("Screen unavailable");
       const value: T = await response.json();
       if (value.id !== id) throw new Error("Wrong screen");
       if (!controller.signal.aborted) setCache((previous) => new Map(previous).set(id, value));
     }
-    void read().catch(() => {
+    void read(id).catch(() => {
       if (!controller.signal.aborted) setFailed(id);
     });
     return () => controller.abort();

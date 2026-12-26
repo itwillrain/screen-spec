@@ -84,6 +84,9 @@ export function installNavigation(onPop: () => void) {
   current = history.state?.viewer ?? entryId();
   history.replaceState({ ...history.state, viewer: current }, "");
   const pop = () => {
+    // A DSL source dialog adds only a hash to the same Viewer visit.
+    // Let the native dialog restore focus when that fragment closes.
+    if (history.state?.viewer === current) return;
     remember();
     current = history.state?.viewer ?? entryId();
     const entry = current;
