@@ -1,6 +1,6 @@
 import { generateTestItems, type ProjectTestData } from "@screen-spec/core";
-import { toViewerIr } from "@screen-spec/core/runtime";
-import { memo, useState, useLayoutEffect } from "react";
+import { prepareButtonObservation, toViewerIr } from "@screen-spec/core/runtime";
+import { memo, useMemo, useState, useLayoutEffect } from "react";
 import { Matrix } from "./Matrix";
 import { Integrated } from "../experiments/dsl-review/integrated";
 import {
@@ -42,7 +42,9 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       <p>応答は模擬データです。別の画面に移動すると操作履歴を消去します。</p>
       <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
-      {screen.kind === "matrix" ? (
+      {screen.kind === "observation" ? (
+        <Observation key={reset} screen={screen} />
+      ) : screen.kind === "matrix" ? (
         <Matrix key={reset} ir={screen.ir} />
       ) : (
         <Integrated key={reset} name={screen.kind} ir={screen.ir} example={screen} />
@@ -97,3 +99,53 @@ const FixtureList = memo(function FixtureList({
     </details>
   );
 });
+
+function Observation({ screen }: { screen: Extract<DslScreen, { kind: "observation" }> }) {
+  const [index, setIndex] = useState(0);
+  const [sent, setSent] = useState(false);
+  const assess = useMemo(() => prepareButtonObservation(screen.ir, screen.button), [screen]);
+  const item = screen.observations[index];
+  if (!item) return <p role="alert">観測入力がありません。</p>;
+  const result = assess(item.values);
+  const label = toViewerIr(screen.ir).items.find((view) => view.id === screen.button)?.label;
+  const message =
+    result.kind === "inconclusive"
+      ? "判定不能 · " + result.reference + (result.reason === "missing-input" ? " が未指定" : " の型が不正")
+      : result.kind === "denied"
+        ? "操作不可"
+        : sent
+          ? "遷移先 · " + result.to
+          : "操作可能";
+  return (
+    <section aria-label="操作条件">
+      <label>
+        観測入力
+        <select
+          value={index}
+          onChange={(e) => {
+            setIndex(Number(e.target.value));
+            setSent(false);
+          }}
+        >
+          {screen.observations.map(({ name }, i) => (
+            <option key={i} value={i}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <dl>
+        {screen.ir.data.map(({ name }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{Object.hasOwn(item.values, name) ? JSON.stringify(item.values[name]) : "未指定"}</dd>
+          </div>
+        ))}
+      </dl>
+      <button disabled={sent || result.kind !== "selected"} onClick={() => setSent(true)}>
+        {label ?? screen.button}
+      </button>
+      <p role="status">{message}</p>
+    </section>
+  );
+}

@@ -1,0 +1,16 @@
+[
+  ["000", {"connected":false,"pending":false,"todo":""}, "denied"],
+  ["001", {"connected":false,"pending":false,"todo":"ready"}, "denied"],
+  ["010", {"connected":false,"pending":true,"todo":""}, "denied"],
+  ["011", {"connected":false,"pending":true,"todo":"ready"}, "denied"],
+  ["100", {"connected":true,"pending":false,"todo":""}, "denied"],
+  ["101", {"connected":true,"pending":false,"todo":"ready"}, "selected"],
+  ["110", {"connected":true,"pending":true,"todo":""}, "denied"],
+  ["111", {"connected":true,"pending":true,"todo":"ready"}, "denied"],
+  ["未取得", {"connected":true,"pending":null,"todo":"ready"}, "denied"],
+  ["短絡", {"connected":false,"pending":null,"todo":"ready"}, "denied"],
+  ["省略", {"connected":true,"todo":"ready"}, "missing-input"],
+  ["型違い", {"connected":true,"pending":"false","todo":"ready"}, "type-mismatch"],
+  ["短絡前の型検査", {"connected":false,"pending":"false","todo":"ready"}, "type-mismatch"],
+  ["短絡前の欠損検査", {"connected":false,"todo":"ready"}, "missing-input"]
+]

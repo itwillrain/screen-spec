@@ -1,0 +1,15 @@
+screen Complete "送信" {
+  data { pending: bool? }
+  draft {
+    connected: bool = false
+    todo: string = ""
+  }
+  state { initial idle, saving }
+
+  checkbox connection "接続" bind connected
+  text task "状態" bind todo
+  button complete "送信" -> submit
+
+  action submit: idle -> saving require
+    connected && pending != null && pending == false && todo == "ready"
+}

@@ -50,3 +50,4 @@ export type { FlowIr } from "./flow-runtime.js";
 export type { CompositionIr } from "./composition-runtime.js";
 export { toViewerIr, type ViewerIr, type ViewerItem } from "./viewer-ir.js";
 export { replayScreen } from "./screen-replay.js";
+export { prepareButtonObservation } from "./compiled-operation.js";

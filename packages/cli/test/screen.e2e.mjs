@@ -1120,3 +1120,126 @@ test("audit DSL sends the OpenAPI query, updates the table and permits retry", a
   assert.equal(example.steps.at(-1).after.state, "loaded");
   cli(["testgen", file, ...options]);
 });
+
+test("M35: explicit observations agree across verify, the runtime and viewer replay", async (t) => {
+  const save = fixture(t);
+  const { prepareButtonObservation, createCompiledRuntime, toViewerIr, replayScreen } =
+    await import("@screen-spec/core/runtime");
+  const { verifyIr } = await import("@screen-spec/core");
+  const file = "experiments/m35-conditions/complete.screen";
+  const source = readFileSync(file, "utf8");
+  const cases = JSON.parse(readFileSync("experiments/m35-conditions/cases.json", "utf8"));
+  const compile = (path) => JSON.parse(cli(["compile", path]).stdout);
+  const ir = compile(file);
+  const assess = prepareButtonObservation(ir, "complete", "idle");
+  for (const [name, fields, expected] of cases) {
+    const allowed = expected === "selected";
+    const uncertain = !["selected", "denied"].includes(expected);
+    const domain = {
+      state: "idle",
+      fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, [v]])),
+    };
+    const report = JSON.parse(
+      cli(
+        ["verify", file, "submit", save("input.json", JSON.stringify(domain))],
+        uncertain ? 4 : allowed ? 3 : 0,
+      ).stdout,
+    );
+    const actual = assess(fields);
+    assert.equal(actual.kind === "inconclusive" ? actual.reason : actual.kind, expected, name);
+    if (uncertain) {
+      assert.equal(actual.reference, "pending");
+      assert.deepEqual(report.inconclusiveExample.result, actual);
+    } else {
+      assert.equal(report.counts[allowed ? "allowed" : "denied"], 1);
+      if (allowed) assert.equal(report.counterexample.result.to, "saving");
+    }
+    // A fresh session initializes omitted data. Observations never do.
+    const plan = {
+      initial: fields,
+      steps: [[{ send: "complete" }]],
+      check: ([step]) => step.accepted === allowed && step.state === (allowed ? "saving" : "idle"),
+    };
+    const verified = verifyIr(ir, plan);
+    if (expected === "type-mismatch") {
+      assert.throws(() => createCompiledRuntime(ir, fields), /Invalid initial/);
+      assert.equal(verified.status, "inconclusive");
+      assert.equal(verified.checked, 0);
+      continue;
+    }
+    assert.equal(verified.status, "verified", name);
+    const rt = createCompiledRuntime(ir, fields);
+    assert.equal(rt.send("complete") !== false, allowed, name);
+    const replay = replayScreen(toViewerIr(ir), {
+      initial: fields,
+      observe: ["complete"],
+      steps: [{ send: "complete" }],
+    });
+    assert.equal(replay.initial.items[0].available, allowed, name);
+    assert.equal(replay.steps[0].accepted, allowed, name);
+    assert.equal(replay.steps[0].after.state, rt.snapshot().state, name);
+  }
+  // Observe actual reads, not just the final truth value. A null guard must skip equality.
+  const traced = structuredClone(ir);
+  const terms = traced.actions[0].guard[1];
+  const equality = terms[2];
+  let reads = 0;
+  Object.defineProperty(terms, "2", {
+    get() {
+      reads++;
+      return equality;
+    },
+  });
+  const probe = prepareButtonObservation(traced, "complete");
+  probe({ connected: false, pending: false, todo: "ready" });
+  probe({ connected: true, pending: null, todo: "ready" });
+  assert.equal(reads, 0);
+  probe({ connected: true, pending: false, todo: "ready" });
+  assert.equal(reads, 1);
+  const { createScreenRuntime } = await import("@screen-spec/core/runtime");
+  const legacy = createScreenRuntime({
+    fields: {
+      complete: {
+        type: "button",
+        eventId: "submit",
+        enabledWhen: 'fields.connected == true && fields.pending == false && fields.todo == "ready"',
+      },
+    },
+    events: { submit: { trigger: "click", target: "complete", from: "idle", to: "saving" } },
+  });
+  for (const [, fields] of cases.slice(0, 8)) {
+    assert.equal(legacy.available("submit", { state: "idle", fields }).reason, "unsupported-expression");
+  }
+  const defaults = compile(
+    save(
+      "defaults.screen",
+      source.replace("pending: bool?", "pending: bool = false").replace("pending != null && ", ""),
+    ),
+  );
+  const missing = { connected: true, todo: "ready" };
+  assert.notEqual(createCompiledRuntime(defaults, missing).send("complete"), false);
+  assert.equal(prepareButtonObservation(defaults, "complete", "idle")(missing).reason, "missing-input");
+  assert.equal(assess({ ...missing, pending: undefined }).reason, "type-mismatch");
+  assert.throws(() => prepareButtonObservation(ir, "task", "idle"), /button/);
+  assert.throws(() => prepareButtonObservation(ir, "complete", "other"), /state/);
+  assert.match(
+    cli(["validate", save("bad.screen", source.replace("pending == false", 'pending == "false"'))], 1).stderr,
+    /type/,
+  );
+  for (const [part, id] of [
+    ["connected && ", "001"],
+    ["pending == false && ", "111"],
+    [' && todo == "ready"', "100"],
+  ]) {
+    const mutant = compile(save("changed.screen", source.replace(part, "")));
+    const check = prepareButtonObservation(mutant, "complete", "idle");
+    assert.deepEqual(
+      cases
+        .slice(0, 8)
+        .filter(([, input]) => check(input).kind === "selected")
+        .map(([key]) => key)
+        .sort(),
+      [id, "101"].sort(),
+    );
+  }
+});

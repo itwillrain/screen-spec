@@ -150,7 +150,10 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     try {
       const url = server.resolvedUrls.local[0];
-      for (const width of [1280, 320]) await check(browser, url, width);
+      for (const width of [1280, 320]) {
+        await check(browser, url, width);
+        await checkConditions(browser, url, width);
+      }
       await checkFixtures(browser, url);
       if (process.argv.includes("--scale")) await scale(browser, url);
     } finally {
@@ -292,5 +295,56 @@ async function checkFixtures(browser, url) {
     );
   } finally {
     await context.close();
+  }
+}
+
+// Inject only observations into the local preview. Expected decisions stay in the test process.
+async function checkConditions(browser, url, width) {
+  const page = await browser.newPage({ viewport: { width, height: 800 } });
+  try {
+    const dir = resolve(root, "../../experiments/m35-conditions");
+    const cases = JSON.parse(readFileSync(resolve(dir, "cases.json"), "utf8"));
+    const example = compile("experiments/m35-conditions/complete.screen", 1);
+    assert.ok(example.ir);
+    const item = {
+      id: "complete",
+      title: example.ir.title,
+      kind: "observation",
+      fields: example.ir.views.map((v) => v.id),
+    };
+    const screen = {
+      ...item,
+      ...example,
+      button: "complete",
+      observations: cases.map(([name, values]) => ({ name, values })),
+    };
+    await page.route("**/specs/dsl/first.json", (route) =>
+      route.fulfill({ json: { items: [item], screens: { complete: screen } } }),
+    );
+    await page.goto(url + "?screen=complete");
+    const region = page.locator('[data-screen="complete"]');
+    const button = region.getByRole("button", { name: "送信", exact: true });
+    for (const [name, , expected] of cases) {
+      await region.getByLabel("観測入力").selectOption({ label: name });
+      const status = region.getByRole("status");
+      if (expected === "selected") {
+        await expect(button).toBeEnabled();
+        await button.click();
+        await expect(status).toContainText("saving");
+      } else {
+        await expect(button).toBeDisabled();
+        await expect(status).toContainText(
+          expected === "denied"
+            ? "操作不可"
+            : expected === "missing-input"
+              ? "pending が未指定"
+              : "pending の型が不正",
+        );
+      }
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    console.log("PASS Viewer conditions", width, cases.length);
+  } finally {
+    await page.close();
   }
 }
