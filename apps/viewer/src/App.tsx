@@ -147,6 +147,7 @@ export function App() {
       "instanceField",
       "roleId",
       "roleOrder",
+      "notificationId",
     ])
       url.searchParams.delete(key);
     if (selection === "overview") url.searchParams.delete("screen");

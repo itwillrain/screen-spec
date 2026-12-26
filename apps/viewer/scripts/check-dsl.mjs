@@ -37,6 +37,9 @@ async function check(browser, url, width) {
       "role-list",
       "role-detail",
       "audit-log",
+      "notification-list",
+      "notification-detail",
+      "notification-edit",
     ])
       await expect(page.locator('[data-nav-id="' + id + '"]')).toHaveCount(1);
     await click("yabane-exchange");
