@@ -51,16 +51,17 @@ function supportedOperand(value: CondOperand) {
   return value.type === "literal" || (value.root === "fields" && value.path.length === 1);
 }
 export function supportsCondition(node: ConditionNode): boolean {
-  if (node.type === "and") return node.parts.every(supportsCondition);
+  if (node.type !== "comparison") return node.parts.every(supportsCondition);
   return (
-    node.type === "comparison" &&
-    (node.op === "==" || node.op === "!=") &&
+    (node.op === "==" ||
+      node.op === "!=" ||
+      [node.left, node.right].every((x) => x.type === "ref" || typeof x.value === "number")) &&
     supportedOperand(node.left) &&
     supportedOperand(node.right)
   );
 }
 
-/** M7: 評価済みの Field 値とパース済みの式から、暗黙の型変換なしに等価比較する。 */
+/** M7: 評価済みの Field 値とパース済みの式から、暗黙の型変換なしに比較する。 */
 export function evaluateCondition(
   condition: ParsedCondition,
   fields: Readonly<Record<string, unknown>>,
@@ -70,24 +71,40 @@ export function evaluateCondition(
   return evaluateNode(condition.ast, fields);
 }
 function evaluateNode(ast: ConditionNode, fields: Readonly<Record<string, unknown>>): ConditionResult {
-  if (ast.type === "and") {
+  if (ast.type !== "comparison") {
     // A false clause cannot hide an invalid observation from verification.
-    let value = true;
+    let value = ast.type === "and";
     for (const part of ast.parts) {
       const result = evaluateNode(part, fields);
       if (result.kind === "inconclusive") return result;
-      value = value && result.value;
+      value = ast.type === "and" ? value && result.value : value || result.value;
     }
     return { kind: "known", value };
   }
-  if (ast.type !== "comparison" || (ast.op !== "==" && ast.op !== "!=")) {
-    return { kind: "inconclusive", reason: "unsupported-expression" };
-  }
+
   const left = operandValue(ast.left, fields);
   if (left.kind === "inconclusive") return left;
   const right = operandValue(ast.right, fields);
   if (right.kind === "inconclusive") return right;
   if (typeof left.value !== typeof right.value) return { kind: "inconclusive", reason: "type-mismatch" };
+  if (ast.op !== "==" && ast.op !== "!=") {
+    const a = left.value,
+      b = right.value;
+    if (typeof a !== "number" || typeof b !== "number")
+      return { kind: "inconclusive", reason: "type-mismatch" };
+    switch (ast.op) {
+      case ">":
+        return { kind: "known", value: a > b };
+      case "<":
+        return { kind: "known", value: a < b };
+      case ">=":
+        return { kind: "known", value: a >= b };
+      case "<=":
+        return { kind: "known", value: a <= b };
+      default:
+        return { kind: "inconclusive", reason: "unsupported-expression" };
+    }
+  }
   return { kind: "known", value: ast.op === "==" ? left.value === right.value : left.value !== right.value };
 }
 
@@ -98,7 +115,8 @@ function prepareGuard(source: string) {
   if (
     !condition.errors.length &&
     ast?.type === "comparison" &&
-    supportsCondition(ast) &&
+    (ast.op === "==" || ast.op === "!=") &&
+    supportedOperand(ast.left) &&
     ast.left.type === "ref" &&
     ast.right.type === "literal" &&
     (typeof ast.right.value === "boolean" || typeof ast.right.value === "string")

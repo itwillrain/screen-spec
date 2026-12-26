@@ -357,7 +357,7 @@ function analyzeVisibility(s: ScreenLike, diagnostics: Diagnostic[]): void {
           severity: "warning",
           code: "unsupported-expression",
           message:
-            "この条件は画面データのRuntimeで評価できません。fields の単一項目とリテラルの ==、!=、および && を使用してください。",
+            "この条件は画面データのRuntimeで評価できません。fields の単一項目・リテラルを参照し、大小比較には数値を使用してください。",
           where: key,
         });
       for (const err of errors) {
@@ -832,7 +832,7 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
               severity: "warning",
               code: "unsupported-expression",
               message:
-                "この条件は画面データのRuntimeで評価できません。fields の単一項目とリテラルの ==、!=、および && を使用してください。",
+                "この条件は画面データのRuntimeで評価できません。fields の単一項目・リテラルを参照し、大小比較には数値を使用してください。",
               where: `${key}.${branchPath}.when`,
             });
           for (const error of errors)
