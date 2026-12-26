@@ -276,8 +276,7 @@ function Edit({ ir, user, users, options }: Sample & { user: User }) {
           <button
             type="button"
             onClick={() => {
-              session.send("cancelButton");
-              location.reload();
+              send("cancelButton");
             }}
           >
             キャンセル

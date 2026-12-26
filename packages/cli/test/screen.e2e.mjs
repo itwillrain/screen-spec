@@ -1612,7 +1612,7 @@ function checkAdminScreen(ir, screen, namespace) {
       assert.equal(call.pending, path.to);
       if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
       if (path.onError) assert.equal(call.failure.to, path.onError.to);
-      if (namespace === "Notifications" && call.unknown) {
+      if ((namespace === "Notifications" || namespace === "Users") && call.unknown) {
         const uncertain = path.onError.cases.find((c) => c.when.code === "RESULT_UNKNOWN");
         assert.equal(uncertain.to, call.unknown.to);
         assert.equal(uncertain.expects.message.text, call.unknown.effects.find(([op]) => op === "show")[1]);
@@ -2007,6 +2007,30 @@ test("user list passes the selected ID and user edit respects actor and target i
   page.reply(third.id, { kind: "success", result: { data: { ...user, name: "B" } } });
   assert.equal(page.snapshot().state, "viewing");
   assert.equal(page.snapshot().messages.at(-1), "更新しました");
+});
+
+test("user DSL and generated design preserve both independent fixture cases", async (t) => {
+  const { copySpecs } = await import("../../../apps/viewer/scripts/copy-specs.mjs");
+  const { publishAdmin } = await import("../../../apps/viewer/scripts/publish-admin.mjs");
+  const root = mkdtempSync(join(tmpdir(), "user-generation-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  copySpecs(resolve("examples"), root);
+  publishAdmin(join(root, "dsl"), []);
+  const base = join(root, "pages/users/edit");
+  const args = ["--test-data", join(root, "fixtures/users/edit.fixtures.yaml"), "--format", "csv"];
+  const fixtureRows = (file, options = []) =>
+    cli(["testgen", file, ...options, ...args])
+      .stdout.split("\n")
+      .filter((row) => row.startsWith("fixture."));
+  const expected = fixtureRows(base + ".view.json");
+  assert.deepEqual(
+    expected.map((row) => row.split(",")[0]),
+    ["fixture.existingEditor.initial", "fixture.adminUser.initial"],
+  );
+  assert.deepEqual(
+    fixtureRows(base + ".screen", ["--contracts", join(root, "pages/users/contracts.tsv")]),
+    expected,
+  );
 });
 
 test("publish admin IR and detailed tabs from the same DSL sources", async () => {

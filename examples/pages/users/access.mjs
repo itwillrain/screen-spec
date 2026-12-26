@@ -53,6 +53,10 @@ export function editSession(runtime, ir, user, actor) {
     read: (id) => rt.read(id),
     send(id, input) {
       const out = rt.send(id, input);
+      if (out && id === "cancelButton") {
+        epoch++;
+        rt = start(actor);
+      }
       return out && out.map((req) => ({ ...req, id: epoch + ":" + req.id }));
     },
     reply(id, result) {

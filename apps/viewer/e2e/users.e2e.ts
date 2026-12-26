@@ -19,6 +19,11 @@ test("選択IDと権限変更をまたいだ古い下書きの破棄", async ({ 
   await expect(ui.getByLabel("ロール", { exact: true })).toBeDisabled();
   await expect(ui.getByLabel("氏名", { exact: true })).toHaveValue("田中太郎");
   await ui.getByLabel("氏名", { exact: true }).fill("田中一郎");
+  await click("キャンセル");
+  await expect(ui.getByLabel("操作者")).toHaveValue("editor");
+  await click("編集する");
+  await expect(ui.getByLabel("氏名", { exact: true })).toHaveValue("田中太郎");
+  await ui.getByLabel("氏名", { exact: true }).fill("田中一郎");
   await click("保存する");
   await expect(ui.getByRole("button", { name: "田中一郎を開く" })).toBeVisible();
 });
