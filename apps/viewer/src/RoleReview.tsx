@@ -1,5 +1,5 @@
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 const roles = [
   { id: "R1", name: "未割当", description: "利用者なし", userCount: 0, permissionCount: 0 },
@@ -12,14 +12,31 @@ export function RoleReview({ ir }: { ir: ScreenIr }) {
 }
 
 function RoleList({ ir }: { ir: ScreenIr }) {
+  const [attempt, setAttempt] = useState(0);
+  return <Search key={attempt} ir={ir} focus={attempt > 0} restart={() => setAttempt((n) => n + 1)} />;
+}
+
+const reversed = () => new URLSearchParams(location.search).get("roleOrder") === "reverse";
+function Search({ ir, focus, restart }: { ir: ScreenIr; focus: boolean; restart: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [reverse, setReverse] = useState(reversed);
+  useLayoutEffect(() => {
+    // Consume the return hint so the panel's global reset starts in the original order.
+    if (reversed()) {
+      const url = new URL(location.href);
+      url.searchParams.delete("roleOrder");
+      history.replaceState(history.state, "", url);
+    }
+    if (focus) input.current?.focus();
+  }, [focus]);
   const [session] = useState(() => {
     const rt = createCompiledRuntime(ir, { roleRows: roles });
     rt.send("loadedButton");
     return rt;
   });
-  const [rows, setRows] = useState(roles);
+  const [rows, setRows] = useState(() => (reverse ? [...roles].reverse() : roles));
   const [error, setError] = useState("");
-  const [reverse, setReverse] = useState(false);
+
   function request(sort: boolean) {
     const output = session.send(sort ? "sortButton" : "searchButton");
     if (!output || !output[0]) {
@@ -47,6 +64,7 @@ function RoleList({ ir }: { ir: ScreenIr }) {
         <label>
           Role名
           <input
+            ref={input}
             disabled={!rows.length}
             onChange={(e) => {
               session.send("keyword", { value: e.currentTarget.value });
@@ -62,7 +80,14 @@ function RoleList({ ir }: { ir: ScreenIr }) {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {!rows.length && <p role="status">該当なし。「初期状態に戻す」で検索をやり直せます。</p>}
+      {!rows.length && (
+        <>
+          <p role="status">該当なし。初期状態に戻すと再検索できます。</p>
+          <button type="button" onClick={restart}>
+            検索をやり直す
+          </button>
+        </>
+      )}
       <ul>
         {rows.map((row) => (
           <li key={row.id}>
@@ -70,8 +95,16 @@ function RoleList({ ir }: { ir: ScreenIr }) {
               onClick={() => {
                 if (session.send("row.open", { key: [row.id] }) === false) return;
                 const selected = session.snapshot().data.selectedId;
-                if (typeof selected === "string" && selected)
-                  location.assign("?screen=role-detail&roleId=" + encodeURIComponent(selected));
+                if (typeof selected !== "string" || !selected) return;
+                const detail = new URL("?screen=role-detail", location.href);
+                detail.searchParams.set("roleId", selected);
+                if (reverse) {
+                  const list = new URL(location.href);
+                  list.searchParams.set("roleOrder", "reverse");
+                  history.replaceState(history.state, "", list);
+                  detail.searchParams.set("roleOrder", "reverse");
+                }
+                location.assign(detail.href);
               }}
             >
               {String(session.read("row.name", [row.id]))}の詳細
@@ -89,8 +122,9 @@ function RoleList({ ir }: { ir: ScreenIr }) {
 }
 
 function RoleDetail({ ir }: { ir: ScreenIr }) {
+  const requested = new URLSearchParams(location.search).get("roleId");
   const [session] = useState(() => {
-    const roleId = new URLSearchParams(location.search).get("roleId") ?? "R2";
+    const roleId = requested ?? "R2";
     const role = roles.find((row) => row.id === roleId);
     if (!role) return;
     const rt = createCompiledRuntime(ir, { roleId, permissionRows: [] });
@@ -112,6 +146,11 @@ function RoleDetail({ ir }: { ir: ScreenIr }) {
   return (
     <section aria-label="Roleの概要">
       <h2>{String(session.read("name"))}</h2>
+      <p>
+        {requested === null
+          ? "Role ID未指定のため、既定の模擬例（R2）を表示しています。"
+          : "Role ID指定（" + requested + "）"}
+      </p>
       <p>{String(session.read("description"))}</p>
       <p>
         利用者 {String(session.read("userCount"))}人 · Permission {String(session.read("permissionCount"))}件
@@ -139,7 +178,8 @@ function RoleDetail({ ir }: { ir: ScreenIr }) {
       )}
       <button
         onClick={() => {
-          if (session.send("backButton") !== false) location.assign("?screen=role-list");
+          if (session.send("backButton") !== false)
+            location.assign(reversed() ? "?screen=role-list&roleOrder=reverse" : "?screen=role-list");
         }}
       >
         一覧へ戻る

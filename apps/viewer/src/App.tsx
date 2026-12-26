@@ -146,6 +146,7 @@ export function App() {
       "instance",
       "instanceField",
       "roleId",
+      "roleOrder",
       "notificationId",
     ])
       url.searchParams.delete(key);

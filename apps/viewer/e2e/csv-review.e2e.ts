@@ -98,6 +98,7 @@ test("検索から検証・再生・定義を往復し共有先には結果を�
   await page.goBack();
   await expect(page.locator(".timeline")).toContainText("1手を再生");
   await expect(check).toContainText("打ち切り");
+  await expect(search).toBeFocused();
   await press(page, "初期状態に戻す");
   await expect(page.locator(".timeline")).toContainText("0手");
 });
@@ -127,6 +128,7 @@ test("0件と未観測を区別し、条件変更後の比較と検証を取り�
   await press(page, "反映条件の定義へ");
   await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/input apply/);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "反映条件の定義へ" })).toBeFocused();
   await press(page, "変更前後で全手順を比較");
   await expect(page.locator(".point")).toContainText("1手目");
   await page.getByText("反映条件を検証", { exact: true }).press("Enter");
@@ -141,4 +143,19 @@ test("0件と未観測を区別し、条件変更後の比較と検証を取り�
   await expect(page.locator(".point")).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".timeline")).toContainText("0手");
+});
+
+test("検証パネルは開いたときに生成し、閉じても判定結果を保持する", async ({ page }) => {
+  await page.goto(csv);
+  const toggle = page.getByText("反映条件を検証", { exact: true });
+  const panel = page.locator('section[aria-label="反映条件の検証"]');
+  await expect(toggle).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await toggle.click();
+  await press(page, "条件を検証");
+  await expect(panel).toContainText("全件操作不可");
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+  await toggle.click();
+  await expect(panel).toContainText("全件操作不可");
 });
