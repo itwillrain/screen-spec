@@ -8,6 +8,7 @@ import {
 } from "./evaluate.js";
 import { createFlowRuntime } from "./flow-runtime.js";
 import type { InputDomain } from "./input-domain.js";
+import { createScreenEngine, type ScreenIr } from "./ir-runtime.js";
 import type { ViewerIr } from "./viewer-ir.js";
 
 export type OperationScreen = EvaluationScreen | ViewerIr;
@@ -16,6 +17,47 @@ type Evaluate = (input: EvaluationInput) => Selection;
 
 function unknown(reference: string, value: unknown): Selection {
   return { kind: "inconclusive", reason: value === undefined ? "missing-input" : "type-mismatch", reference };
+}
+
+function ordinaryButtons(ir: ScreenIr, eventId: string, target?: string) {
+  const matches: { id: string; location: string }[] = [];
+  function walk(views: ScreenIr["views"], prefix: string, path: string) {
+    views.forEach((v, index) => {
+      const id = prefix + v.id;
+      const location = path + "/" + index;
+      if (v.kind === "button" && v.click?.name === eventId && (!target || id === target))
+        matches.push({ id, location });
+      walk(v.children, id + ".", location + "/children");
+    });
+  }
+  walk(ir.views, "", "/program/screen/views");
+  return matches;
+}
+
+function ordinaryOperation(ir: ScreenIr, id: string, domain: InputDomain): Evaluate {
+  if (!ir.states.includes(domain.state)) throw new Error("Unknown screen state");
+  if (ir.data.some((f) => !/^(bool|string|int|money)\??$/.test(f.type)) || ir.actions.some((a) => a.call))
+    throw new Error("Expected a synchronous screen with scalar data");
+  const program = { ...ir, initial: domain.state };
+  return ({ fields }) => {
+    // A draft initializer is not evidence that an observation has this value.
+    for (const { name, type } of ir.data) {
+      if (!Object.hasOwn(fields, name)) return unknown(name, undefined);
+      const value = fields[name];
+      if (value === null && type.endsWith("?")) continue;
+      const valid = type.startsWith("bool")
+        ? typeof value === "boolean"
+        : type.startsWith("string")
+          ? typeof value === "string"
+          : Number.isSafeInteger(value);
+      if (!valid) return unknown(name, value);
+    }
+    const engine = createScreenEngine(program, fields);
+    if (!engine.visible(id)) return { kind: "denied", reason: "visibility" };
+    return engine.runtime.send(id) === false
+      ? { kind: "denied", reason: "enabled" }
+      : { kind: "selected", to: engine.state() };
+  };
 }
 
 // Observe a single operation at rest. No pending request, history or reachability is inferred.
@@ -42,7 +84,21 @@ export function resolveOperation(
       (!domain.target || id === domain.target) &&
       ((b[0] === "apply" && b[1] === eventId) || (b[0] === "input" && b[2] === eventId)),
   );
-  if (buttons.length !== 1) throw new Error(`Expected one button for "${eventId}"`);
+  const ir = program.screen;
+  const ordinary = ir ? ordinaryButtons(ir, eventId, domain.target) : [];
+  if (buttons.length + ordinary.length !== 1) throw new Error(`Expected one button for "${eventId}"`);
+  if (ir && ordinary.length) {
+    if (program.flows.length || program.arrays.length || program.views.length)
+      throw new Error("Cannot isolate an ordinary button in a composition");
+    const { id, location } = ordinary[0];
+    return observed(
+      domain,
+      new Set(ir.data.map((f) => f.name)),
+      ordinaryOperation(ir, id, domain),
+      location,
+      [],
+    );
+  }
   const button = buttons[0],
     b = button.binding;
   const location = "/program/views/" + program.views.indexOf(button);
@@ -152,6 +208,16 @@ export function resolveOperation(
       return result;
     };
   } else throw new Error("Unsupported binding");
+  return observed(domain, fields, select, location, branches);
+}
+
+function observed(
+  domain: InputDomain,
+  fields: Set<string>,
+  select: Evaluate,
+  location: string,
+  branches: { id: string }[],
+): ReturnType<typeof resolveOperation> {
   if (domain.actor || domain.fields.some(([key]) => !fields.has(key)))
     throw new Error("Unsupported actor or observation");
   const evaluate: Evaluate = (input) => {
