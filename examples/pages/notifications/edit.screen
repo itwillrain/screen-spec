@@ -1,0 +1,44 @@
+screen NotificationEdit "お知らせ編集画面" {
+  model Notice { id string title string channel string publishAt string }
+  model NoticeResult { data Notice }
+  data { notificationId string = "" }
+  draft {
+    subject string = ""
+    content string = ""
+    destination string = ""
+    timing string = "now"
+    date string = ""
+  }
+  state { initial editing, previewing, submitting, saved, uncertain }
+  rules {
+    scheduled = timing == "scheduled"
+    ready = subject != "" && content != "" && destination != ""
+  }
+  text title "タイトル" bind subject when editing
+  text body "本文" bind content when editing
+  text channel "配信先" bind destination when editing
+  text deliveryTiming "公開タイミング" bind timing when editing
+  text publishAt "公開日時" bind date when editing && scheduled
+  button previewButton "プレビュー" -> preview
+  label previewTitle "タイトル" = subject when previewing
+  label previewBody "本文" = content when previewing
+  button closeButton "閉じる" -> closePreview when previewing
+  button saveButton "保存する" -> save
+  button cancelButton "キャンセル" -> cancel
+  action preview: editing -> previewing
+  action closePreview: previewing -> editing
+  action cancel: editing -> editing
+  action save: editing require ready && notificationId != "" {
+    call Notifications.updateNotificationById(notificationId, subject, content, destination, timing, date) {
+      concurrency reject
+      pending -> submitting
+      success -> saved {
+        subject = result.data.title
+        destination = result.data.channel
+        date = result.data.publishAt
+      }
+      failure -> editing { show "保存に失敗しました" }
+      unknown -> uncertain { show "保存結果を確認してください" }
+    }
+  }
+}
