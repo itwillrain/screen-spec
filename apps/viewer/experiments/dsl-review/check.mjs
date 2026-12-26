@@ -54,18 +54,22 @@ export async function check(url) {
       await expect(dialog).toHaveCount(0);
       await expect(button(jump)).toBeFocused();
     };
-    const csv = "examples/yabane/exchange.screen";
-    const from = "input apply from preview -> applied";
+    const csv = "exchange.screen";
+    const from = 'button applyButton "計画に反映" -> importCsv.apply(replaceExisting)';
     await visit("現在は idle", csv, from, true);
     await fact("受信した候補数", "未観測");
-    await expect(button("反映を試す")).toBeDisabled();
+    await expect(button("計画に反映")).toBeDisabled();
     await press("0件を受信");
     await expect(comparison).toContainText("未観測 → 0件");
-    await visit("候補が0件", csv, "when count > 0");
+    await visit("候補は0件", csv, from);
     await fact("受信した候補数", "0件");
-    await expect(button("反映を試す")).toBeDisabled();
-    await page.getByRole("checkbox").check();
-    await press(jump);
+    await expect(button("計画に反映")).toBeDisabled();
+    const checkbox = page.getByRole("checkbox", { name: "既存の計画を入れ替える" });
+    await expect(checkbox).toHaveCount(0);
+    await press("2件を受信");
+    await checkbox.check();
+    const replaceDefinition = "既存の計画を入れ替えるの定義";
+    await press(replaceDefinition);
     const direct = page.url();
     expect(new URL(direct).hash).toMatch(/^#csv\/[0-9a-f]{16}\/L\d+$/);
     // Exercise both clipboard paths without touching the user's clipboard.
@@ -87,27 +91,31 @@ export async function check(url) {
     await press("定義のURLをコピー");
     await expect(page.getByRole("dialog")).toContainText("コピーできません");
     await page.goBack();
-    await expect(button(jump)).toBeFocused();
-    await fact("受信した候補数", "0件");
+    await expect(button(replaceDefinition)).toBeFocused();
+    await fact("受信した候補数", "2件");
     await page.goForward();
-    await expect(page.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
+      'checkbox replace "既存の計画を入れ替える" bind replaceExisting when importCsv.hasTasks',
+    );
     await press("理由に戻る");
-    await expect(button(jump)).toBeFocused();
+    await expect(button(replaceDefinition)).toBeFocused();
     await expect(page.getByRole("checkbox")).toBeChecked();
 
     await expect(comparison).toContainText("なし → あり");
     await press("前の手順");
-    await expect(comparison).toContainText("1手目");
-    await replay(1, true);
+    await expect(comparison).toContainText("2手目");
+    await replay(2, true);
     await expect(page.getByRole("checkbox")).toBeChecked();
     await press("次の手順");
     await expect(comparison).toContainText("入替を選択");
     const fresh = await page.context().newPage();
     await fresh.goto(direct);
-    await expect(fresh.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
+    await expect(fresh.getByRole("dialog")).toHaveAccessibleDescription(
+      'checkbox replace "既存の計画を入れ替える" bind replaceExisting when importCsv.hasTasks',
+    );
     await fresh.getByRole("button", { name: "例に戻る" }).click();
     await expect(fresh.getByRole("button", { name: "CSV取り込み" })).toBeFocused();
-    await expect(fresh.getByRole("checkbox")).not.toBeChecked();
+    await expect(fresh.getByRole("checkbox")).toHaveCount(0);
     await expect(fresh.getByRole("region", { name: "操作履歴" })).toContainText("0手");
     await expect(fresh.locator("dl")).toContainText("未観測");
     for (const [link, message] of [
@@ -120,10 +128,15 @@ export async function check(url) {
       await expect(fresh.getByRole("dialog")).toHaveCount(0);
     }
     await fresh.close();
+    await press("0件を受信");
+    await expect(checkbox).toHaveCount(0);
+    await fact("入替", "あり");
     await press("2件を受信");
     await fact("受信した候補数", "2件");
     await noJump();
+    await expect(checkbox).toBeChecked();
     await press("読込失敗");
+    await expect(checkbox).toHaveCount(0);
     await visit("現在は failed", csv, from);
     await fact("受信した候補数", "未観測");
     await fact("状態", "failed");
@@ -131,20 +144,20 @@ export async function check(url) {
     await status("遅延応答を拒否");
     await fact("状態", "idle");
     await fact("受信した候補数", "未観測");
-    await expect(button("反映を試す")).toBeDisabled();
-    await replay(5);
+    await expect(button("計画に反映")).toBeDisabled();
+    await replay(7);
     await press(compare);
     await expect(revision).toContainText("最初の差分は1手目");
     await expect(point).toContainText("反映操作");
     await expect(point).toContainText("変更前 操作不可");
     await expect(point).toContainText("変更後 操作可能");
     await press("次の差分");
-    await expect(point).toContainText("2手目");
+    await expect(point).toContainText("4手目");
     await expect(button("次の差分")).toBeDisabled();
     await press("前の差分");
     await expect(point).toContainText("1手目");
     await revision.getByText("変更した原文を確認").press("Enter");
-    await expect(revision.locator("code").first()).toContainText("when count > 0");
+    await expect(revision.locator("code").first()).toContainText("require hasTasks");
     await fits();
     await expect(comparison).toContainText("遅延応答を拒否");
     await fact("状態", "idle");
@@ -153,8 +166,8 @@ export async function check(url) {
       await expect(timeline).toContainText("0手");
       await press("2件を受信");
       if (replace) await page.getByRole("checkbox").check();
-      await expect(button("反映を試す")).toBeEnabled();
-      await press("反映を試す");
+      await expect(button("計画に反映")).toBeEnabled();
+      await press("計画に反映");
       await status('"replace":' + replace);
       await visit("現在は applied", csv, from);
       await replay(replace ? 3 : 2);
@@ -163,14 +176,24 @@ export async function check(url) {
       await expect(comparison).toContainText("操作可能 → 操作不可");
       await fact("状態", "applied");
       await fact("受信した候補数", "2件");
-      await expect(button("反映を試す")).toBeDisabled();
+      await expect(button("計画に反映")).toBeDisabled();
     }
     await fits();
     await press("週別アサイン");
     await fact("表示値", "0%");
     await fact("下書き", "50%");
     await expect(button("0を入力")).toBeDisabled();
-    await visit("期間外", "examples/yabane/weekly.screen", "editable inPeriod");
+    await visit(
+      "期間外",
+      "weekly.screen",
+      'number weeklyRate "稼働率" bind cell.override display cell.shown',
+    );
+    await press("計画に反映の定義");
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
+      'button applyButton "計画に反映" -> applyPlan',
+    );
+    await page.keyboard.press("Escape");
+    await expect(button("計画に反映の定義")).toBeFocused();
     await fact("下書き", "50%");
     await press("期間内に戻す");
     await noJump();
@@ -191,6 +214,10 @@ export async function check(url) {
     await fact("下書き", "空欄");
     await replay(3);
     await press(compare);
+    await expect(point).toContainText("初期状態");
+    await expect(point).toContainText("b / w1 表示値");
+    await expect(point).toContainText("変更後 70%");
+    for (let i = 0; i < 3; i++) await press("次の差分");
     await expect(point).toContainText("3手目");
     await expect(point).toContainText("変更前 空欄");
     await expect(point).toContainText("変更後 80%");
@@ -201,7 +228,41 @@ export async function check(url) {
     await expect(revision).not.toContainText("最初の差分");
     await expect(timeline).not.toContainText("一致しました");
     await fact("下書き", "50%");
-    await fact("別の行 b / w1", "70%");
+    await fact("b / w1 実効値", "70%");
+    await expect(button("計画に反映")).toBeDisabled();
+    await press("初期状態に戻す");
+    const run = async (...commands) => {
+      for (const command of commands) await press(command);
+    };
+    await run("期間内に戻す", "試算を要求", "試算を要求", "試算成功");
+    await status("試算の古い応答を拒否");
+    await expect(button("計画に反映")).toBeDisabled();
+    await press("試算失敗");
+    await expect(button("計画に反映")).toBeDisabled();
+    await run("試算を要求", "0を入力", "試算成功");
+    await status("試算の古い応答を拒否");
+    await run("試算を要求", "試算成功", "計画に反映", "b / w1 50を入力", "反映成功");
+    await status("反映の古い応答を拒否");
+    await fact("状態", "editing");
+    await fact("反映済み", "50%");
+    await fact("b / w1 反映済み", "空欄");
+    await expect(button("計画に反映")).toBeDisabled();
+    await run("試算を要求", "試算成功", "計画に反映", "反映失敗");
+    await fact("状態", "editing");
+    await fact("反映済み", "50%");
+    await fact("b / w1 反映済み", "空欄");
+    await press("計画に反映");
+    await expect(button("計画に反映")).toBeDisabled();
+    await press("反映成功");
+    await fact("状態", "applied");
+    await fact("反映済み", "0%");
+    await fact("b / w1 反映済み", "50%");
+    await expect(button("計画に反映")).toHaveCount(0);
+    await expect(button("0を入力")).toHaveCount(0);
+    await replay(19);
+    await press(compare);
+    await expect(point).toContainText("初期状態");
+    await fact("状態", "applied");
     await fits();
     await press("商品一覧");
     await noJump();
@@ -250,7 +311,7 @@ export async function check(url) {
     await fact("受信した候補数", "未観測");
     await expect(timeline).toContainText("0手");
     expect(errors).toEqual([]);
-    console.log("PASS: flow-v1, array-v1, screen v1");
+    console.log("PASS: composition-v1 CSV + weekly, screen v1");
   } finally {
     await browser.close();
   }
@@ -269,7 +330,7 @@ export async function checkDiagnostic(url) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "CSV取り込み" }).click();
     await page.getByRole("button", { name: "2件を受信" }).click();
-    await expect(page.getByRole("button", { name: "反映を試す" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeEnabled();
     const compare = page.getByRole("button", { name: "変更前後で全手順を比較" });
     await compare.click();
     await expect(page.getByText(/表示値に差はありません/)).toBeVisible();

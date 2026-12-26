@@ -56,6 +56,15 @@ function candidate(base, expected, from, to, description, dir) {
   const compiled = compile(name, undefined, file);
   if (compiled.ir && (compiled.ir.format ?? compiled.ir.version) !== expected)
     return { error: name + " のIR形式が変更前と一致しません。" };
+  if (
+    expected === "composition-v1" &&
+    base.ir &&
+    compiled.ir &&
+    !base.ir.views.every((view) =>
+      compiled.ir.views.some((other) => other.id === view.id && other.binding[0] === view.binding[0]),
+    )
+  )
+    return { error: name + " の比較に必要な項目IDまたは種類が変更されています。" };
   return { ...compiled, description };
 }
 
@@ -63,24 +72,37 @@ const checking = process.argv.includes("--check");
 const external = checking ? undefined : process.env.SCREEN_REVIEW_AFTER;
 if (checking && process.env.SCREEN_REVIEW_AFTER) console.log("--check は組み込みの変更例を検査します。");
 function prepare() {
-  const csv = compile("examples/yabane/exchange.screen", "flow-v1");
-  const weekly = compile("examples/yabane/weekly.screen", "array-v1");
+  const document = readFileSync(
+    resolve(root, "../../../../docs/domain/composition-syntax.md"),
+    "utf8",
+  ).replaceAll("\r\n", "\n");
+  const blocks = [...document.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match) => match[1]);
+  function screen(name, filename) {
+    const matches = blocks.filter((block) => block.startsWith("screen " + name + " "));
+    if (matches.length !== 1) throw new Error("Missing or ambiguous composition example: " + name);
+    const file = resolve(tmp, "before-" + filename);
+    writeFileSync(file, matches[0] + "\n");
+    return compile(filename, "composition-v1", file);
+  }
   const catalog = compile("experiments/ir-verification/catalog.screen", 1);
 
-  const dir = external || mkdtempSync(resolve(tmpdir(), "screen-after-"));
+  const tmp = mkdtempSync(resolve(tmpdir(), "screen-review-"));
+  const dir = external || tmp;
   try {
+    const csv = screen("Exchange", "exchange.screen");
+    const weekly = screen("Weekly", "weekly.screen");
     return {
       csv: {
         ...csv,
-        after: candidate(csv, "flow-v1", "when count > 0", "", "変更例 · 反映の件数条件を削除", dir),
+        after: candidate(csv, "composition-v1", "require hasTasks", "", "変更例 · 反映の件数条件を削除", dir),
       },
       weekly: {
         ...weekly,
         after: candidate(
           weekly,
-          "array-v1",
+          "composition-v1",
           "then override else 0",
-          "then chosen else 0",
+          "then (override ?? standard) else 0",
           "変更例 · 空欄時に標準値を表示",
           dir,
         ),
@@ -98,7 +120,7 @@ function prepare() {
       },
     };
   } finally {
-    if (!external) rmSync(dir, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true });
   }
 }
 const examples = prepare();

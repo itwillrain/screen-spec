@@ -1,24 +1,24 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createCompiledRuntime, type FlowIr, type ScreenIr } from "@screen-spec/core/runtime";
+import { createCompiledRuntime, type CompositionIr, type ScreenIr } from "@screen-spec/core/runtime";
 import "../../src/themes.css";
 import "./review.css";
 
+import { Integrated } from "./integrated";
 import { useScenario } from "./scenario";
 import { SourceButton, SourceDialog, useReviewLocation } from "./navigation";
 import type { Revision } from "./compare";
 type Example<T> = Revision<T> &
   ({ ir: T; diagnostic?: never } | { ir: null; diagnostic: { message: string; line?: number } });
-type WeeklyIr = { format: "array-v1"; editable: string };
 declare const __EXAMPLES__: {
-  csv: Example<FlowIr>;
-  weekly: Example<WeeklyIr>;
+  csv: Example<CompositionIr>;
+  weekly: Example<CompositionIr>;
   catalog: Example<ScreenIr>;
 };
 const examples = __EXAMPLES__;
 const labels = {
-  csv: "CSV取り込み",
-  weekly: "週別アサイン",
+  csv: examples.csv.ir?.title ?? "CSV取り込み",
+  weekly: examples.weekly.ir?.title ?? "週別アサイン",
   catalog: examples.catalog.ir?.title ?? "商品一覧",
 };
 type Name = keyof typeof labels;
@@ -31,14 +31,6 @@ function uniqueLine(source: string, declaration: string) {
   return index >= 0 && index === lines.lastIndexOf(declaration) ? index + 1 : undefined;
 }
 
-const apply = examples.csv.ir?.rules.find((rule) => rule.kind === "input" && rule.name === "apply");
-const applyLine =
-  apply && uniqueLine(examples.csv.source, `input apply from ${apply.from.join(" ")} -> ${apply.to}`);
-const guardLine = apply?.positive && uniqueLine(examples.csv.source, `when ${apply.positive} > 0`);
-const editableLine =
-  examples.weekly.ir?.editable === "inPeriod"
-    ? uniqueLine(examples.weekly.source, "editable inPeriod")
-    : undefined;
 const product = examples.catalog.ir?.views.find((view) => view.kind === "repeat" && view.id === "product");
 const quantity = product?.children.find((view) => view.kind === "number" && view.id === "quantity");
 const [minimum, maximum] = quantity?.range ?? [];
@@ -68,25 +60,6 @@ function Reason({ name, line, children }: { name: Name; line?: number; children:
   );
 }
 
-function ApplyReason({ state, count }: { state: string; count: unknown }) {
-  if (apply && !apply.from.includes(state)) {
-    return (
-      <Reason
-        name="csv"
-        line={applyLine}
-      >{`現在は ${state} です。反映できる状態は ${apply.from.join("、")} です。`}</Reason>
-    );
-  }
-  if (apply?.positive === "count" && count === 0) {
-    return (
-      <Reason name="csv" line={applyLine && guardLine && guardLine > applyLine ? guardLine : undefined}>
-        候補が0件です。反映には1件以上必要です。
-      </Reason>
-    );
-  }
-  return <p>反映できない理由を特定できません。</p>;
-}
-
 function Facts({ values }: { values: Record<string, string | number> }) {
   return (
     <dl>
@@ -97,157 +70,6 @@ function Facts({ values }: { values: Record<string, string | number> }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-function csvSession(ir: FlowIr) {
-  const flow = createCompiledRuntime(ir);
-  let replace = false;
-  function observe() {
-    const count = flow.received("count");
-    return {
-      状態: flow.snapshot().state,
-      受信した候補数: count === undefined ? "未観測" : String(count) + "件",
-      反映操作: flow.available("apply", { replace }) ? "操作可能" : "操作不可",
-      入替: replace ? "あり" : "なし",
-    };
-  }
-  function read(result: number | "failure" | "cancel") {
-    const request = flow.input("read", { csv: "sample" });
-    if (!request || !request.id) return "読込要求なし";
-    const id = request.id;
-    if (result === "cancel") {
-      if (flow.cancel(id, "cancelRead") === false) return "取消を拒否";
-      const late = flow.reply(id, "success", { candidate: "late", count: 2 });
-      return late === false ? "取消後の遅延応答を拒否" : "遅延応答を受理";
-    }
-    const reply =
-      result === "failure"
-        ? flow.reply(id, "failure", { error: "invalid" })
-        : flow.reply(id, "success", { candidate: "sample", count: result });
-    return reply === false ? "応答を拒否" : result === "failure" ? "読込失敗" : "読込完了";
-  }
-  return {
-    flow,
-    observe,
-    read,
-    get replace() {
-      return replace;
-    },
-    change(value: boolean) {
-      replace = value;
-      return value ? "入替を選択" : "入替を解除";
-    },
-    apply() {
-      const out = flow.input("apply", { replace });
-      return out ? out.name + " " + JSON.stringify(out.args) : out === false ? "反映を拒否" : "要求なし";
-    },
-  };
-}
-
-function Csv({ ir }: { ir: FlowIr }) {
-  const { session, perform, last, history } = useScenario(ir, examples.csv, csvSession);
-  const { flow, replace } = session;
-  const count = flow.received("count");
-  const available = flow.available("apply", { replace });
-  return (
-    <>
-      <Facts values={session.observe()} />
-      <div className="actions">
-        <button onClick={() => perform("0件を受信", (s) => s.read(0))}>0件を受信</button>
-        <button onClick={() => perform("2件を受信", (s) => s.read(2))}>2件を受信</button>
-        <button onClick={() => perform("読込失敗", (s) => s.read("failure"))}>読込失敗</button>
-        <button onClick={() => perform("取消後に成功応答", (s) => s.read("cancel"))}>取消後に成功応答</button>
-      </div>
-      <label>
-        <input
-          type="checkbox"
-          checked={replace}
-          onChange={(e) => {
-            const checked = e.target.checked;
-            perform(checked ? "入替を選択" : "入替を解除", (s) => s.change(checked));
-          }}
-        />{" "}
-        入替（テスト引数）
-      </label>
-      <button disabled={!available} onClick={() => perform("反映を試す", (s) => s.apply())}>
-        反映を試す
-      </button>
-      {!available && <ApplyReason state={flow.snapshot().state} count={count} />}
-      <p role="status">{last ?? "読込結果を選んでください。"}</p>
-      {history}
-      <p>入替の表示条件は統合待ちです。反映は要求の内容まで確認でき、外部への送信は行いません。</p>
-    </>
-  );
-}
-
-const key = ["a", "w1"] as const;
-const percent = (value: unknown) => (value === undefined ? "空欄" : String(value) + "%");
-function Weekly({ ir }: { ir: WeeklyIr }) {
-  const { session, perform, history, count } = useScenario(ir, examples.weekly, (input) => {
-    const cells = createCompiledRuntime(input, [
-      { member: "b", week: "w1", standard: 70, inPeriod: true },
-      { member: "a", week: "w1", standard: 80, inPeriod: false, override: 50 },
-    ]);
-    return {
-      cells,
-      observe: () => ({
-        期間: cells.get(key, "inPeriod") === true ? "期間内" : "期間外",
-        表示値: percent(cells.get(key, "display")),
-        下書き: percent(cells.get(key, "override")),
-        実効値: percent(cells.get(key, "effective")),
-        編集: cells.editable(key) ? "編集可能" : "編集不可",
-        "別の行 b / w1": percent(cells.get(["b", "w1"], "effective")),
-      }),
-    };
-  });
-  const { cells } = session;
-  const editable = cells.editable(key);
-  const inside = cells.get(key, "inPeriod") === true;
-  function edit(value: number | "") {
-    perform(value === "" ? "空欄に戻す" : value + "を入力", (s) =>
-      s.cells.edit(key, value) ? "下書きの編集を受理" : "編集を拒否",
-    );
-  }
-  return (
-    <>
-      <p>対象 a / w1　標準 {percent(cells.get(key, "standard"))}</p>
-      <Facts values={session.observe()} />
-      <div className="actions">
-        <button
-          onClick={() => {
-            perform(inside ? "期間外にする" : "期間内に戻す", (s) => {
-              s.cells.setField(key, "inPeriod", !inside);
-              return "対象 a / w1 の期間を変更";
-            });
-          }}
-        >
-          {inside ? "期間外にする" : "期間内に戻す"}
-        </button>
-        <button disabled={!editable} onClick={() => edit(0)}>
-          0を入力
-        </button>
-        <button disabled={!editable} onClick={() => edit(50)}>
-          50を入力
-        </button>
-        <button disabled={!editable} onClick={() => edit("")}>
-          空欄に戻す
-        </button>
-      </div>
-      {!editable &&
-        (examples.weekly.ir?.editable === "inPeriod" && cells.get(key, "inPeriod") === false ? (
-          <Reason name="weekly" line={editableLine}>
-            期間外のため編集できません（inPeriod = false）。
-          </Reason>
-        ) : (
-          <p>編集できない理由を特定できません。</p>
-        ))}
-      <p role="status">
-        操作回数 {count}　現在は{inside ? "期間内" : "期間外"}です。
-      </p>
-      {history}
-      <p>全行の反映と画面遷移の同時確定は統合待ちです。</p>
-    </>
   );
 }
 
@@ -321,9 +143,10 @@ function Catalog({ ir }: { ir: ScreenIr }) {
 function Run({ name }: { name: Name }) {
   switch (name) {
     case "csv":
-      return examples.csv.ir && <Csv ir={examples.csv.ir} />;
-    case "weekly":
-      return examples.weekly.ir && <Weekly ir={examples.weekly.ir} />;
+    case "weekly": {
+      const example = examples[name];
+      return example.ir && <Integrated name={name} ir={example.ir} example={example} />;
+    }
     case "catalog":
       return examples.catalog.ir && <Catalog ir={examples.catalog.ir} />;
   }
@@ -358,7 +181,10 @@ function Review() {
           <h2>{labels[name]}</h2>
           {example.ir && <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>}
         </div>
-        <code>{example.path}</code>
+        <code>
+          {name !== "catalog" && "docs/domain/composition-syntax.md 内の "}
+          {example.path}
+        </code>
         {example.diagnostic ? (
           <Reason
             name={name}
@@ -380,7 +206,7 @@ function Review() {
         )}
       </section>
       <p>
-        操作の可否はRuntimeで確認しています。理由と定義行は、この3例の観測値とコンパイル結果を原文と照合したものです。
+        CSVと週別は統合DSLの項目行を開きます。行番号は抽出した画面内の位置です。商品一覧は単体IRと原文を照合します。
       </p>
     </main>
   );
