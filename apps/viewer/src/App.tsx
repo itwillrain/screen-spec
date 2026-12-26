@@ -1,4 +1,6 @@
 import {
+  ReviewContext,
+  type DslScreen,
   projectDiagnostics,
   directory,
   folder,
@@ -9,7 +11,7 @@ import {
 import { useScreen } from "../experiments/dsl-review/project";
 import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
-import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
+import { type ReactNode, Activity, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import type { ProjectTestData } from "@screen-spec/core";
 import { loadViewerProject, fetchLoader } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
@@ -24,6 +26,7 @@ type State =
 // 'overview' か画面 id
 type Selection = "overview" | string;
 
+const targets = ["userId", "notificationId", "roleId"];
 const themes = ["system", "light", "dark", "dracula", "monokai"] as const;
 type Theme = (typeof themes)[number];
 
@@ -56,6 +59,7 @@ export function App() {
   const [selected, setSelected] = useState<Selection>(
     () => new URLSearchParams(window.location.search).get("screen") ?? "overview",
   );
+  const [query, setQuery] = useState(location.search);
   const [legacy, setLegacy] = useState(legacyLocation);
   const [navFilter, setNavFilter] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -96,9 +100,7 @@ export function App() {
       "api",
       "instance",
       "instanceField",
-      "roleId",
-      "roleOrder",
-      "notificationId",
+      ...(selection === selected ? [] : [...targets, "roleOrder"]),
     ])
       url.searchParams.delete(key);
     if (selection === "overview") url.searchParams.delete("screen");
@@ -111,6 +113,7 @@ export function App() {
       url.searchParams.set("field", field);
     }
     pushLocation(url);
+    setQuery(url.search);
     setNavOpen(false);
     requestAnimationFrame(() => {
       if (field && document.getElementById("field-detail-title")) {
@@ -126,6 +129,7 @@ export function App() {
     () =>
       installNavigation(() => {
         const params = new URLSearchParams(location.search);
+        setQuery(location.search);
         setLegacy(legacyLocation());
         setEditing(params.get("mode") === "edit");
         setSelected(params.get("screen") ?? "overview");
@@ -373,22 +377,24 @@ export function App() {
           {selected !== "overview" && !selectedEntry ? (
             <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
           ) : null}
-          {state.project && (
-            <DslSelection
-              documents={state.projectTestData}
-              project={state.project}
-              id={showDsl ? selected : undefined}
-            />
-          )}
-          {showDsl ? null : current ? (
-            <ScreenDetail
-              key={current.id}
-              screen={current}
-              screens={screens}
-              onNavigate={(id) => selectScreen(id, undefined, "transitions")}
-              onNavigateField={selectScreen}
-            />
-          ) : (
+          <DslSelection
+            documents={state.projectTestData}
+            project={state.project}
+            id={selectedEntry?.dsl ? selected : undefined}
+            visible={Boolean(showDsl)}
+            query={query}
+          >
+            {!showDsl && current && (
+              <ScreenDetail
+                key={current.id}
+                screen={current}
+                screens={screens}
+                onNavigate={(id) => selectScreen(id, undefined, "transitions")}
+                onNavigateField={selectScreen}
+              />
+            )}
+          </DslSelection>
+          {!showDsl && !current && (
             <>
               <header className="page-head">
                 <p className="eyebrow">overview</p>
@@ -497,19 +503,97 @@ export function App() {
   );
 }
 
-// Keep the definition cache mounted across selections, but never retain a live session.
+const emptyProject: DslProject = { items: [], screens: {} };
+
+// One definition cache, but only the current target can retain a mounted review.
 function DslSelection({
   project,
   id,
+  visible,
+  query,
   documents,
+  children,
 }: {
-  project: DslProject;
+  project?: DslProject;
   id?: string;
+  visible: boolean;
+  query: string;
   documents: ProjectTestData[];
+  children: ReactNode;
 }) {
-  const { screen, failed, retry } = useScreen(project, folder, id);
+  const params = new URLSearchParams(query);
+  const target = JSON.stringify([id, ...targets.map((key) => params.get(key))]);
+  const { screen, failed, retry, replace } = useScreen(project ?? emptyProject, folder, id);
+  return (
+    <ReviewSession
+      key={target}
+      screen={screen}
+      visible={visible}
+      failed={failed}
+      retry={retry}
+      replace={replace}
+      documents={documents}
+    >
+      {children}
+    </ReviewSession>
+  );
+}
+
+function ReviewSession({
+  screen,
+  visible,
+  failed,
+  retry,
+  replace,
+  documents,
+  children,
+}: {
+  screen?: DslScreen;
+  visible: boolean;
+  failed: boolean;
+  retry: () => void;
+  replace: (value: DslScreen) => void;
+  documents: ProjectTestData[];
+  children: ReactNode;
+}) {
+  const [notice, setNotice] = useState("");
+  const previous = useRef(visible);
+  const pending = useRef<AbortController | undefined>(undefined);
+  // A quick return must not cancel verification. Only supersession or leaving this target does.
+  useEffect(() => () => pending.current?.abort(), []);
+  const [opened, setOpened] = useState(visible);
+  if (visible && !opened) setOpened(true);
+  useEffect(() => {
+    const check = previous.current && !visible;
+    previous.current = visible;
+    if (!check || !screen) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setNotice("仕様の版を確認中です。");
+    async function verify(original: DslScreen) {
+      const response = await fetch(folder + encodeURIComponent(original.id) + ".json", {
+        cache: "no-cache",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const fresh: DslScreen = await response.json();
+      if (fresh.id !== original.id || fresh.kind !== original.kind || !fresh.revision || !fresh.ir)
+        throw new Error();
+      if (controller.signal.aborted) return;
+      if (fresh.revision === original.revision) setNotice("");
+      else {
+        replace(fresh);
+        setNotice("仕様が変更されたため、以前の操作結果を破棄しました。新しい仕様で再確認してください。");
+      }
+    }
+    void verify(screen).catch(() => {
+      if (!controller.signal.aborted)
+        setNotice("現在の仕様の版を確認できません。読み込み済みの版を表示しています。");
+    });
+  }, [visible, screen, replace]);
   const [Panel, setPanel] = useState<Panel | null>();
-  const needed = Boolean(id) && Panel === undefined;
+  const needed = visible && Panel === undefined;
   useEffect(() => {
     if (!needed) return;
     let active = true;
@@ -525,7 +609,8 @@ function DslSelection({
       active = false;
     };
   }, [needed]);
-  if (!id) return null;
+  const detail = <ReviewContext value={screen}>{children}</ReviewContext>;
+  if (!opened || (!visible && (!screen || !Panel))) return detail;
   if (failed || Panel === null)
     return (
       <p role="alert">
@@ -541,5 +626,13 @@ function DslSelection({
       </p>
     );
   if (!screen || !Panel) return <p role="status">DSLを読み込み中…</p>;
-  return <Panel key={id} screen={screen} documents={documents} />;
+  return (
+    <>
+      {notice && <p role="status">{notice}</p>}
+      <Activity mode={visible ? "visible" : "hidden"}>
+        <Panel key={screen.revision} screen={screen} documents={documents} />
+      </Activity>
+      {detail}
+    </>
+  );
 }

@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import { analyzeProject, analyzeTestData, type ProjectTestData } from "@screen-spec/core";
 import type { ScreenIr, CompositionIr } from "@screen-spec/core/runtime";
 import type { Source } from "../experiments/dsl-review/navigation";
@@ -33,6 +34,7 @@ export type DslProject = {
   items: (Item & { fields: string[]; transitions?: ScreenView["transitions"] })[];
   screens: Record<string, DslScreen>;
 };
+export const ReviewContext = createContext<DslScreen | undefined>(undefined);
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
 export async function loadDsl(): Promise<DslProject> {
   const response = await fetch(folder + "first.json");
