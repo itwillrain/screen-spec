@@ -10,6 +10,8 @@ const compiler = resolve(model, "target/debug/screen-check");
 const contracts = model + "/examples/contracts.tsv";
 const exchange = "examples/yabane/exchange.screen";
 const weekly = "examples/yabane/weekly.screen";
+const csvScreen = "examples/yabane/screens/exchange.screen";
+const weeklyScreen = "examples/yabane/screens/weekly.screen";
 function cli(args, status = 0, binary = compiler) {
   const out = spawnSync(process.execPath, ["packages/cli/dist/index.js", ...args], {
     env: { ...process.env, SCREEN_SPEC_COMPILER: binary },
@@ -286,29 +288,25 @@ test("CSV DSL discards the old candidate and never treats missing count as zero"
 
 test("testgen and trace use the named screen component", (t) => {
   const save = fixture(t);
-  const docs = readFileSync("docs/domain/composition-syntax.md", "utf8").split("```text");
-  const csv = save("csv.screen", docs[1].split("```")[0]);
+  const csv = csvScreen;
   const plan = save(
     "plan.json",
     JSON.stringify({ component: "importCsv", plan: { steps: [{ input: "read", data: { csv: "a" } }] } }),
   );
   assert.equal(JSON.parse(cli(["trace", csv, plan]).stdout)[0].state, "reading");
   assert.match(cli(["testgen", csv]).stdout, /importCsv\.apply\.denied.*count/);
-  const week = save("weekly.screen", docs[2].split("```")[0]);
+  const week = weeklyScreen;
   assert.match(cli(["testgen", week]).stdout, /applyPlan\.failure/);
   cli(["trace", week, plan], 2);
 });
-function composed(t, index) {
-  const source = readFileSync("docs/domain/composition-syntax.md", "utf8")
-    .split("```text")
-    [index].split("```")[0];
-  const ir = JSON.parse(cli(["compile", fixture(t)("example.screen", source)]).stdout);
+function composed(file) {
+  const ir = JSON.parse(cli(["compile", file]).stdout);
   assert.equal(ir.format, "composition-v1");
   return ir;
 }
-test("CSV controls share the flow guard but distinguish zero from missing", async (t) => {
+test("CSV controls share the flow guard but distinguish zero from missing", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
-  const rt = createCompiledRuntime(composed(t, 1));
+  const rt = createCompiledRuntime(composed(csvScreen));
   const read = () => rt.input("importCsv", "read", { csv: "a" }).id;
   const success = (id, count) => rt.reply("importCsv", id, "success", { candidate: "data", count });
   assert.equal(rt.read("candidateTaskCount"), undefined);
@@ -332,9 +330,9 @@ test("CSV controls share the flow guard but distinguish zero from missing", asyn
   assert.equal(rt.visible("replace"), true);
   assert.equal(rt.send("applyButton"), false);
 });
-test("weekly screen ties preview and apply to the current draft and instance", async (t) => {
+test("weekly screen ties preview and apply to the current draft and instance", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
-  const ir = composed(t, 2);
+  const ir = composed(weeklyScreen);
   const key = ["a", "w"];
   const make = () =>
     createCompiledRuntime(ir, { assignments: [{ member: "a", week: "w", standard: 80, inPeriod: true }] });
@@ -376,18 +374,15 @@ test("weekly screen ties preview and apply to the current draft and instance", a
 
 test("ordinary screen rules and actions govern embedded array controls", async (t) => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
-  const source = readFileSync("docs/domain/composition-syntax.md", "utf8")
-    .split("```text")[2]
-    .split("```")[0]
-    .replace(
-      "group allocation when editing {",
-      `
+  const source = readFileSync(weeklyScreen, "utf8").replace(
+    "group allocation when editing {",
+    `
    draft { enabled: bool = true }
    rules { open = enabled && editing }
    action close: editing { enabled = false }
    group allocation when open {
      button off "閉じる" -> close`,
-    );
+  );
   const file = fixture(t)("mixed.screen", source);
   const rt = createCompiledRuntime(JSON.parse(cli(["compile", file]).stdout), { assignments: [] });
   assert.equal(rt.visible("weeklyRate"), true);
@@ -402,9 +397,7 @@ test("ordinary screen rules and actions govern embedded array controls", async (
 test("viewer contract and deterministic full-screen replay", async (t) => {
   const { toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
   const save = fixture(t);
-  const docs = readFileSync("docs/domain/composition-syntax.md", "utf8").split("```text");
-  const source = docs[1].split("```")[0];
-  const file = save("exchange.screen", source);
+  const file = csvScreen;
   const ir = JSON.parse(cli(["compile", file]).stdout);
   const viewer = toViewerIr(ir);
   assert.equal(viewer.format, "viewer-v1");
@@ -454,9 +447,9 @@ test("viewer contract and deterministic full-screen replay", async (t) => {
     trace({ steps: [bad] }, 2);
   assert.throws(() => toViewerIr({ ...ir, format: "composition-v2" }));
 });
-test("full-screen weekly replay ignores superseded previews and late apply", async (t) => {
+test("full-screen weekly replay ignores superseded previews and late apply", async () => {
   const { toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
-  const viewer = toViewerIr(composed(t, 2));
+  const viewer = toViewerIr(composed(weeklyScreen));
   const key = ["a", "w"];
   assert.deepEqual(viewer.items.find((x) => x.id === "weeklyRate").keys, ["member", "week"]);
   const preview = { preview: "assignments" };
@@ -565,4 +558,88 @@ test("Catalog Viewer and CLI share a keyed replay without touching the live sess
     JSON.parse(cli(["trace", file, fixture(t)("catalog.json", JSON.stringify(plan))]).stdout),
     result,
   );
+});
+
+test("Yabane documentation matches both canonical screen files", () => {
+  const check = spawnSync(process.execPath, ["experiments/m34-2-composition/sync.mjs"], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+});
+
+test("canonical CSV and weekly screens preserve fixture expectations and legacy control IDs", async () => {
+  const { parseYaml } = await import("@screen-spec/core");
+  const { createCompiledRuntime, toViewerIr } = await import("@screen-spec/core/runtime");
+  const load = (file, legacy) => {
+    const ir = composed(file);
+    const { screen } = parseYaml(readFileSync(legacy + ".yaml", "utf8"));
+    const viewer = toViewerIr(ir);
+    const controls = viewer.items.filter((item) => item.group !== null);
+    assert.deepEqual(
+      controls.map((item) => [item.group, item.id, item.kind]),
+      screen.layout.sections.flatMap((section) =>
+        section.fields.map((id) => [section.id, id, screen.fields[id].type]),
+      ),
+    );
+    return viewer.program;
+  };
+  const csv = load(csvScreen, exchange);
+  const candidates = await casesFor("exchange");
+  assert.equal(candidates.length, 2);
+  for (const { id, given, expected } of candidates) {
+    const rt = createCompiledRuntime(csv);
+    const read = rt.input("importCsv", "read", { csv: given.csv });
+    assert.equal(
+      rt.reply("importCsv", read.id, "success", { candidate: id, count: given.candidateTasks.length }),
+      null,
+    );
+    assert.equal(rt.read("candidateTaskCount"), expected.fields.candidateTaskCount);
+    assert.equal(rt.visible("replace"), true);
+    assert.equal(rt.send("replace", { value: given.observed.replace }), true);
+    assert.deepEqual(rt.send("applyButton"), {
+      name: "updatePlan",
+      id: null,
+      args: { candidate: id, replace: expected.fields.replace },
+    });
+    assert.equal(rt.status().flows.importCsv, "applied");
+  }
+  const week = "2026-12-14";
+  const cases = await casesFor("weekly");
+  const assignments = cases
+    .map(({ id, given: { member: m } }) => ({
+      member: id,
+      week,
+      standard: m.rate,
+      inPeriod: (!m.from || m.from <= week) && (!m.through || week <= m.through),
+      ...(Object.hasOwn(m.weeks, week) ? { override: m.weeks[week] } : {}),
+    }))
+    .reverse();
+  const rt = createCompiledRuntime(load(weeklyScreen, weekly), { assignments });
+  assert.deepEqual(
+    cases.map(({ id }) => rt.read("weeklyRate", [id, week]) ?? ""),
+    cases.map((c) => c.expected.fields.weeklyRate),
+  );
+  assert.deepEqual(
+    cases.map(({ id }) => [
+      rt.available("weeklyRate", [id, week]),
+      rt.get("assignments", [id, week], "effective"),
+    ]),
+    [
+      [true, 80],
+      [true, 0],
+      [true, 50],
+      [false, 0],
+      [false, 0],
+    ],
+  );
+  const key = ["beforeStart", week];
+  assert.equal(rt.send("weeklyRate", { key, value: 25 }), false);
+  rt.setField("assignments", key, "inPeriod", true);
+  assert.equal(rt.read("weeklyRate", key), 50);
+  assert.equal(rt.send("weeklyRate", { key, value: 0 }), true);
+  assert.equal(rt.send("applyButton"), false);
+  rt.resolvePreview(rt.requestPreview("assignments"), true);
+  rt.finishApply(rt.send("applyButton").id, false);
+  assert.equal(rt.applied("assignments", key), 50);
+  rt.finishApply(rt.send("applyButton").id, true);
+  assert.equal(rt.applied("assignments", key), 0);
+  assert.equal(rt.status().state, "applied");
 });

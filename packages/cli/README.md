@@ -22,8 +22,8 @@ npx screen-spec testgen specs/pages/users/edit.screen.yaml --format markdown
 [ビルドと外部契約の手順](../../crates/screen-model/README.md)に従って SCREEN_SPEC_COMPILER を設定し、リポジトリ直下から実行する。
 
 ```sh
-node packages/cli/dist/index.js testgen examples/yabane/exchange.screen
-node packages/cli/dist/index.js testgen examples/yabane/weekly.screen --format csv --output weekly.csv
+node packages/cli/dist/index.js testgen examples/yabane/screens/exchange.screen
+node packages/cli/dist/index.js testgen examples/yabane/screens/weekly.screen --format csv --output weekly.csv
 node packages/cli/dist/index.js testgen Cart.screen --contracts crates/screen-model/examples/contracts.tsv
 ```
 
@@ -35,7 +35,16 @@ Cart.screen には[架空ECの画面例](../../docs/domain/action-grammar.md)を
 
 生成した行は定義された分岐のレビュー用。表示項目の網羅、各分岐への到達、後続操作の最終状態は保証しない。独立した期待値や実行テストは別に維持する。旧YAML用の --test-data は .screen では使用できない。
 
-## 週別とCSVの操作を .screen から再生する
+## CSVと週別の画面全体を再生する
+
+[正本](../../examples/yabane/README.md)と[操作例](../../docs/domain/viewer-ir.md)を使う。CSV・週別それぞれの操作例を exchange.json・weekly.json として保存する。
+
+```sh
+node packages/cli/dist/index.js trace examples/yabane/screens/exchange.screen exchange.json
+node packages/cli/dist/index.js trace examples/yabane/screens/weekly.screen weekly.json
+```
+
+## 単体の配列とフローを検査する固定例
 
 リポジトリ直下で上記と同じコンパイラを指定する。次の例では期間外での編集拒否、期間復帰、明示0の反映、空欄への変更を順に確認する。
 

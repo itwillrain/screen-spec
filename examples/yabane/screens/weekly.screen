@@ -1,0 +1,21 @@
+screen Weekly "週別アサイン" {
+  state { initial editing, applied }
+
+  array assignments key (member, week) {
+    standard: percent
+    inPeriod: bool
+    draft override: percent?
+    editable inPeriod
+    derive shown = if inPeriod then override else 0
+    derive effective = if inPeriod then (override ?? standard) else 0
+  }
+
+  group allocation when editing {
+    repeat cell in assignments {
+      number weeklyRate "稼働率" bind cell.override display cell.shown
+    }
+    button applyButton "計画に反映" -> applyPlan
+  }
+
+  action applyPlan: editing { apply assignments -> applied }
+}

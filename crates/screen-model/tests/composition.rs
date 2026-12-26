@@ -3,15 +3,8 @@ use screen_model::{
     flow::{Machine, Message, Scalar},
 };
 
-fn example(index: usize) -> &'static str {
-    include_str!("../../../docs/domain/composition-syntax.md")
-        .split("```text")
-        .nth(index)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap()
-}
+const CSV: &str = include_str!("../../../examples/yabane/screens/exchange.screen");
+const WEEKLY: &str = include_str!("../../../examples/yabane/screens/weekly.screen");
 
 #[test]
 fn reset_uses_declared_defaults_and_copy_is_atomic() {
@@ -56,27 +49,26 @@ input clear from ready -> idle
 
 #[test]
 fn full_examples_compile_without_external_rewriting() {
-    for (index, component) in [(1, "flow-v1"), (2, "array-v1")] {
-        let ir = compile_ir(example(index), |_| None).unwrap();
+    for (source, component) in [(CSV, "flow-v1"), (WEEKLY, "array-v1")] {
+        let ir = compile_ir(source, |_| None).unwrap();
         assert!(ir.contains("composition-v1") && ir.contains(component));
     }
 }
 
 #[test]
 fn unresolved_bindings_do_not_fall_back_to_another_language() {
-    for (i, token, bad) in [
-        (1, "require hasTasks", "require missing"),
-        (1, "received.count", "received.missing"),
-        (1, "importCsv.apply(", "importCsv.cancelRead("),
-        (1, "bind replaceExisting", "bind nope"),
-        (2, "cell.override", "cell.effective"),
-        (2, "cell.shown", "cell.inPeriod"),
-        (2, "cell.shown", "other.shown"),
-        (2, "member, week", "member, member"),
-        (2, "apply assignments", "apply missing"),
-        (2, "assignments -> applied", "assignments -> unknown"),
+    for (text, token, bad) in [
+        (CSV, "require hasTasks", "require missing"),
+        (CSV, "received.count", "received.missing"),
+        (CSV, "importCsv.apply(", "importCsv.cancelRead("),
+        (CSV, "bind replaceExisting", "bind nope"),
+        (WEEKLY, "cell.override", "cell.effective"),
+        (WEEKLY, "cell.shown", "cell.inPeriod"),
+        (WEEKLY, "cell.shown", "other.shown"),
+        (WEEKLY, "member, week", "member, member"),
+        (WEEKLY, "apply assignments", "apply missing"),
+        (WEEKLY, "assignments -> applied", "assignments -> unknown"),
     ] {
-        let text = example(i);
         assert!(text.contains(token));
         assert!(
             compile_ir(&text.replace(token, bad), |_| None).is_err(),
@@ -87,8 +79,8 @@ fn unresolved_bindings_do_not_fall_back_to_another_language() {
 
 #[test]
 fn components_can_share_a_screen_without_leaking_names() {
-    let csv = example(1).trim_end().strip_suffix('}').unwrap();
-    let weekly = example(2).split_once('{').unwrap().1;
+    let csv = CSV.trim_end().strip_suffix('}').unwrap();
+    let weekly = WEEKLY.split_once('{').unwrap().1;
     let both = format!("{csv}\n{weekly}").replace(
         "button applyButton \"計画に反映\" -> applyPlan",
         "button weeklyButton \"計画に反映\" -> applyPlan",
@@ -109,7 +101,7 @@ fn components_can_share_a_screen_without_leaking_names() {
 
 #[test]
 fn shared_screen_declarations_and_views() {
-    let mixed = example(2).replace(
+    let mixed = WEEKLY.replace(
         "group allocation when editing {",
         r#"
       draft { enabled: bool = true note: string = "" }
@@ -131,7 +123,7 @@ fn shared_screen_declarations_and_views() {
 
 #[test]
 fn short_apply_preserves_the_preview_contract() {
-    let short = example(2);
+    let short = WEEKLY;
     let explicit = short.replace(
         "{ apply assignments -> applied }",
         "require assignments.previewReady { apply assignments on success -> applied }",
