@@ -1,0 +1,2 @@
+Permissions.listRoles	read	RolePage	string
+Permissions.getRoleById	read	RoleResult	string

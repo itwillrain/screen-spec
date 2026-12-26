@@ -99,3 +99,17 @@ node packages/cli/dist/index.js trace examples/yabane/exchange.screen crates/scr
 週別の key は宣言順の複合キー。key だけのステップで現在値を観測できる。期間判定と反映の成否は外部から渡す。apply は全行に対する結果通知で、true のときだけ反映済みの値を更新する。accepted は通知や編集の受理を示す。最終行は display が未指定で省略され、effective は80、applied は0になる。未指定の applied は null。画面遷移や保存は行わない。
 
 CSVでは received に count がなければ未観測、0なら受信済みの0件。要求の引数は出力しない。[結合テスト](test/screen.e2e.mjs)では既存の週別5件とCSV2件の入力・期待値を読み、画面YAMLを介さず表示値と追加・入替の要求を照合する。CSV解析と計画の更新は実行しない。
+
+### Role一覧と詳細の移行確認（#116）
+
+公開用の定義はまだ画面YAML。照合用の [一覧](../../examples/pages/permissions/role-list.screen) と [詳細](../../examples/pages/permissions/role-detail.screen) は CLI の結合試験で実コンパイルする。
+
+```sh
+for page in role-list role-detail; do
+  node packages/cli/dist/index.js compile "examples/pages/permissions/$page.screen" --contracts examples/pages/permissions/contracts.tsv
+done
+```
+
+一覧は初期取得済みの roleRows を受け取り、取得結果の有無に応じて onLoaded または onEmpty を送る。行の選択後、ホストが selectedId を詳細の roleId に渡す。詳細の取得完了は要求中でなく応答IDが一致した場合に限る。不一致の値は内部データに存在し得るため、表示には read を使う。利用者数が正の場合のみ「このRoleのユーザーを見る」を表示し、実行を許可する。
+
+この例はAPI通信や認可を行わない。空一覧からの再検索、検索語の50文字制限、絞り込み先へのRoleの受け渡し、共通UIと画像領域は公開切替前に確認する。取得失敗時の再試行とID不一致時の扱いは移行候補での提案。

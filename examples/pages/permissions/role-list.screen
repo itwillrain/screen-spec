@@ -1,0 +1,35 @@
+screen RoleList "Role一覧画面" {
+  model Role { id string name string description string userCount int permissionCount int }
+  model RolePage { data Role[] total int }
+  data { roleRows Role[] selectedId string = "" }
+  draft { query string = "" }
+  state { initial loading, loaded, empty }
+
+  button loadedButton "取得完了" -> onLoaded
+  button emptyButton "該当なし" -> onEmpty
+  text keyword "Role名" bind query when loaded
+  button searchButton "検索する" -> search
+  button sortButton "並べ替え" -> sortRoles
+  repeat row in roleRows key row.id {
+    label name "Role名" = row.name when loaded
+    label description "説明" = row.description when loaded
+    label userCount "利用者数" = row.userCount when loaded
+    label permissionCount "Permission数" = row.permissionCount when loaded
+    button open "詳細" -> openRole(row.id) when loaded
+  }
+
+  action onLoaded: loading -> loaded require !fetchRoles.pending && !roleRows.empty
+  action onEmpty: loading -> empty require !fetchRoles.pending && roleRows.empty
+  action openRole(chosen: string): loaded { selectedId = chosen }
+  action search: loaded { run fetchRoles }
+  action sortRoles: loaded { run fetchRoles }
+  action fetchRoles: loaded {
+    selectedId = ""
+    call Permissions.listRoles(query) {
+      concurrency reject
+      pending -> loading
+      success -> loading { roleRows = result.data }
+      failure -> loaded { show "Role一覧を取得できませんでした" }
+    }
+  }
+}

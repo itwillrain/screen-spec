@@ -1,0 +1,51 @@
+screen RoleDetail "Role詳細画面" {
+  model Role { id string name string description string userCount int permissionCount int }
+  model Permission { id string resource string action string effect string }
+  model RoleResult { data Role permissions Permission[] }
+  data {
+    roleId string = ""
+    receivedId string = ""
+    roleName string = ""
+    roleDescription string = ""
+    users int = 0
+    permissionsCount int = 0
+    permissionRows Permission[]
+  }
+  state { initial loading, viewing }
+  rules { hasUsers = users > 0 }
+  button fetchButton "詳細を取得" -> fetchRole
+  button loadedButton "取得完了" -> loaded
+  label name "Role名" = roleName when viewing
+  label description "説明" = roleDescription when viewing
+  label userCount "利用者数" = users when viewing
+  label permissionCount "Permission数" = permissionsCount when viewing
+  button showUsersButton "このRoleのユーザーを見る" -> showUsers when viewing && hasUsers
+  button backButton "一覧へ戻る" -> back when viewing
+  button sortButton "並べ替え" -> sortPermissions when viewing
+  repeat permission in permissionRows key permission.id {
+    label resource "Resource" = permission.resource when viewing
+    label actionName "Action" = permission.action when viewing
+    label effect "Effect" = permission.effect when viewing
+  }
+
+  action fetchRole: loading require roleId != "" {
+    receivedId = ""
+    call Permissions.getRoleById(roleId) {
+      concurrency reject
+      pending -> loading
+      success -> loading {
+        receivedId = result.data.id
+        roleName = result.data.name
+        roleDescription = result.data.description
+        users = result.data.userCount
+        permissionsCount = result.data.permissionCount
+        permissionRows = result.permissions
+      }
+      failure -> loading { show "Role詳細を取得できませんでした" }
+    }
+  }
+  action loaded: loading -> viewing require !fetchRole.pending && roleId != "" && receivedId == roleId
+  action showUsers: viewing -> viewing require hasUsers
+  action sortPermissions: viewing -> viewing
+  action back: viewing -> viewing
+}
