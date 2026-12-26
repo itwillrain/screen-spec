@@ -43,7 +43,9 @@ try {
     restored.definition(original.indexOf("cell.override") + 5)?.start,
     original.indexOf("override: percent"),
   );
-  console.log({ screens: size, initialMs, changeMs, repairMs: performance.now() - edited - changeMs });
+  console.log(
+    JSON.stringify({ screens: size, initialMs, changeMs, repairMs: performance.now() - edited - changeMs }),
+  );
 } finally {
   service.dispose();
 }

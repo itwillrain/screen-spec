@@ -63,18 +63,9 @@ export SCREEN_SPEC_OPENAPI='{"Store":"contracts/store.yaml"}'
 - OpenAPI 3 の YAML / JSON（4,194,304 UTF-16 コード単位まで）を移動時だけ読みます。エディタから同期された未保存の内容を優先します。
 - `paths` 内の HTTP 操作で完全一致が一つのときに限ります。外部 URL、ワークスペース外、`$ref` の追跡、他の `.screen` の同名宣言の探索には対応しません。
 
-## YAML 互換機能の確認
+## 編集対象
 
-開発用ウィンドウで[テスト用フォーム](test/fixtures/form.screen.yaml)を開き、`eventId: saveForm` の値を消して補完します。`badEvent` で警告、`to: badState` でエラーになります。
-
-[参照テスト](../../packages/vscode/test/fixtures/reference.screen.yaml) の `email` の `$ref` 値で F12 を押すと、[共通項目](../../examples/components/fields.yaml) の `EmailField` に移動します。共通項目のキーを変えると、保存前でも開いている参照元を再検証します。
-
-### YAML の範囲と制約
-
-- 開いた画面とその依存先が対象です。画面間の一括検証には引き続き CLI の複数ファイル指定を使います。Rust の実験用 `.screen` は対象外です。
-- 参照は同じワークスペースフォルダー内のローカルファイルに限定します。シンボリックリンクの実体も確認します。定義移動は同一画面の項目・イベントと、直接の `$ref` のキーに対応します。
-- YAML の構文木は位置の特定に使います。診断位置を値に絞れない場合は所有する定義や親キー、文書先頭に表示します。変更を150 msまとめ、古い版の診断結果は破棄します。
-- 自動テストでは拡張の登録と未保存の変更を VS Code API のテストダブルで確認し、診断内容と終了コードは実際の CLI と照合しています。デスクトップ上の操作は上記手順で確認できます。
+画面の診断・補完・定義移動は `.screen` だけを対象とします。旧画面YAMLは拡張を起動しません。OpenAPIのYAMLとJSONは外部操作の定義先として読みます。
 
 ## DSL の性能計測
 
@@ -121,7 +112,7 @@ vim.lsp.config("screen_spec", {
 vim.lsp.enable("screen_spec")
 ```
 
-`:checkhealth vim.lsp` で接続を確認します。LazyVim では上のユーザー編集の例で `EmailField` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
+`:checkhealth vim.lsp` で接続を確認します。LazyVim ではユーザー編集画面の保存ボタンの `submit` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
 
 ### Vim + vim-lsp
 
@@ -147,7 +138,7 @@ endif
 
 文字位置のエンコーディングを通知しない vim-lsp では、絵文字の後ろでも位置が合うように全文同期と Unicode コードポイント単位の列を使います。
 
-### 管理系8画面の照合用DSL
+### 管理系8画面のDSL
 
 リポジトリ直下から、管理系のCLIと同じ4つの `contracts.tsv` を読み、エディタ用の環境変数を設定できます。現在のシェルで既存の設定を置き換えるため、検証用シェルで実行してください。プロジェクトを信頼できる場合に限り、同じシェルからエディタを起動します。
 

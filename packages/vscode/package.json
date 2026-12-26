@@ -1,27 +1,12 @@
 {
   "name": "screen-spec-vscode",
   "displayName": "Screen Spec",
-  "description": "Screen Spec の診断、操作の補完と定義ジャンプ",
-  "publisher": "itwillrain",
   "version": "0.1.0",
   "private": true,
+  "description": "Screen Spec の診断、操作の補完と定義ジャンプ",
+  "publisher": "itwillrain",
   "type": "module",
-  "engines": {
-    "vscode": "^1.95.0"
-  },
   "main": "./dist/extension.cjs",
-  "activationEvents": [
-    "onLanguage:yaml",
-    "onLanguage:screen-spec"
-  ],
-  "capabilities": {
-    "untrustedWorkspaces": {
-      "supported": false
-    },
-    "virtualWorkspaces": {
-      "supported": false
-    }
-  },
   "scripts": {
     "build": "pnpm run build:analyzer && esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs && esbuild src/server.ts --bundle --platform=node --target=node22 --outfile=dist/screen-spec-lsp.cjs",
     "vscode:prepublish": "pnpm run build",
@@ -47,5 +32,19 @@
         ]
       }
     ]
+  },
+  "activationEvents": [
+    "onLanguage:screen-spec"
+  ],
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
   }
 }
