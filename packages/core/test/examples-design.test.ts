@@ -20,8 +20,8 @@ const examples = [
   "notifications/detail.screen.yaml",
   "notifications/edit.screen.yaml",
   "notifications/list.screen.yaml",
-  "permissions/role-detail.screen.yaml",
-  "permissions/role-list.screen.yaml",
+  "permissions/role-detail.design.json",
+  "permissions/role-list.design.json",
   "users/edit.screen.yaml",
   "users/list.screen.yaml",
 ];
@@ -29,7 +29,10 @@ const examples = [
 describe("example design references", () => {
   it.each(examples)("%s has local images and maps every laid-out Screen Element", (relativePath) => {
     const screenPath = resolve("examples/pages", relativePath);
-    const example = load(readFileSync(screenPath, "utf8")) as ScreenExample;
+    const raw = readFileSync(screenPath, "utf8");
+    const example: ScreenExample = relativePath.endsWith(".design.json")
+      ? { screen: JSON.parse(raw) }
+      : (load(raw) as ScreenExample);
     const images = example.screen.design?.images ?? [];
     expect(images.length, "design.images").toBeGreaterThan(0);
 

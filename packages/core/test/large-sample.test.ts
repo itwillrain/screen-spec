@@ -1,3 +1,4 @@
+// Role assertions run against the published compiler output in screen.e2e.mjs.
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +10,6 @@ const screens = [
   "pages/notifications/detail.screen.yaml",
   "pages/notifications/edit.screen.yaml",
   "pages/notifications/list.screen.yaml",
-  "pages/permissions/role-detail.screen.yaml",
-  "pages/permissions/role-list.screen.yaml",
   "pages/users/edit.screen.yaml",
   "pages/users/list.screen.yaml",
 ];

@@ -1951,7 +1951,9 @@ test("user list passes the selected ID and user edit respects actor and target i
 
 test("publish Role IR and detailed tabs from the same two DSL sources", async () => {
   const { publishRoles } = await import("../../../apps/viewer/scripts/publish-roles.mjs");
-  const { validateSpec } = await import("@screen-spec/core");
+  const { discoverSpecFiles } = await import("../../../apps/viewer/scripts/copy-specs.mjs");
+  const { validateSpec, resolveRefs, analyzeProject } = await import("@screen-spec/core");
+  const { resolveDocument, nodeFileLoader } = await import("@screen-spec/core/node");
   const { pathToFileURL } = await import("node:url");
   const { mkdirSync, existsSync } = await import("node:fs");
   const dir = mkdtempSync(join(tmpdir(), "roles-"));
@@ -1967,16 +1969,29 @@ test("publish Role IR and detailed tabs from the same two DSL sources", async ()
       ["role-list", "role-detail"],
     );
     assert.equal(manifest.length, 2);
+    const docs = await Promise.all(
+      discoverSpecFiles(resolve("examples")).screens.map((file) =>
+        resolveDocument(resolve("examples", file)),
+      ),
+    );
     for (const item of items) {
       const file = "pages/permissions/" + item.id;
       assert.ok(!existsSync("examples/" + file + ".screen.yaml"));
       assert.ok(manifest.includes(file + ".view.json"));
       const raw = readFileSync(join(dir, file + ".view.json"), "utf8");
       const uri = pathToFileURL(resolve("examples", file + ".view.json")).href;
-      const result = await validateSpec(raw, uri, (url) => readFileSync(new URL(url), "utf8"));
+      const result = await validateSpec(raw, uri, nodeFileLoader);
+      assert.equal(result.valid, true);
+      docs.push(await resolveRefs(JSON.parse(raw), uri, nodeFileLoader));
       assert.deepEqual(result.issues, []);
       const { screen } = JSON.parse(raw);
       assert.equal(screen.id, item.id);
+      if (item.id === "role-list")
+        assert.equal(screen.fields.keyword.validations[0].message, "Role名は50文字以内で入力してください");
+      else {
+        assert.equal(screen.fields.showUsersButton.visibleWhen, "fields.userCount > 0");
+        assert.equal(screen.fields.showUsersButton.enabledWhen, "fields.userCount > 0");
+      }
       assert.deepEqual(
         item.transitions,
         Object.entries(screen.transitions).map(([key, t]) => ({ key, ...t })),
@@ -1985,6 +2000,12 @@ test("publish Role IR and detailed tabs from the same two DSL sources", async ()
       assert.equal(example.source, readFileSync("examples/" + file + ".screen", "utf8"));
       assert.equal(example.ir.title, screen.name);
     }
+    const documents = docs.map(({ screen }) => ({ id: screen.id, screen }));
+    assert.equal(documents.length, 8);
+    assert.deepEqual(
+      analyzeProject(documents).filter((d) => d.severity === "error"),
+      [],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
