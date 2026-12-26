@@ -8,9 +8,8 @@ import { compileSource, runScreen } from "./compile.js";
 function printUsage(): void {
   console.error(`Usage:
   screen-spec compile <file.screen> [--viewer] [--contracts <api.tsv>]
-  screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
+  screen-spec validate <file.screen|file.yaml> [<file.screen|file.yaml> ...] [--contracts <api.tsv>]
   screen-spec trace <file.screen> <events.json> [--contracts <api.tsv>]
-  screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <file.screen> [--test-data <fixtures.yaml>] [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
   screen-spec diagnose <file.screen|screen.yaml> <eventId> <domain.json>
@@ -212,8 +211,39 @@ async function runValidate(files: string[]): Promise<number> {
     printUsage();
     return 2;
   }
+  const options = files.at(-2) === "--contracts" ? files.splice(-2) : [];
+  const mixed = files.some((file) => file.endsWith(".screen"));
+  if (
+    files.some((file) => !file || file.startsWith("-")) ||
+    (options.length && (!mixed || !options[1] || options[1].startsWith("-")))
+  ) {
+    printUsage();
+    return 2;
+  }
+  const project: ProjectScreen[] = [];
+  const projectTestData: ProjectTestData[] = [];
   let hadError = false;
   for (const file of files) {
+    if (file.endsWith(".screen")) {
+      const stdout = compileSource(file, options);
+      if (typeof stdout === "number") {
+        if (stdout === 2) return 2;
+        hadError = true;
+        continue;
+      }
+      try {
+        const ir = JSON.parse(stdout);
+        if (ir.format && ir.format !== "composition-v1")
+          throw new Error("Expected a screen, not a standalone component");
+        const { id, items } = compiledScreen(file, ir);
+        project.push({ id, screen: { fields: Object.fromEntries(items.map((item) => [item.id, {}])) } });
+        console.log(`✓ ${file} is valid`);
+      } catch (error) {
+        console.error(`✗ ${file}: ${String(error)}`);
+        hadError = true;
+      }
+      continue;
+    }
     const result = await validateDocument(resolvePath(file));
     if (result.valid) {
       console.log(`✓ ${file} is valid`);
@@ -231,9 +261,8 @@ async function runValidate(files: string[]): Promise<number> {
 
   // 複数ファイル指定時は画面間の参照を横断検査する
   if (files.length > 1) {
-    const project: ProjectScreen[] = [];
-    const projectTestData: ProjectTestData[] = [];
     for (const file of files) {
+      if (file.endsWith(".screen")) continue;
       try {
         const doc = (await resolveDocument(resolvePath(file))) as {
           screen?: { id?: unknown };
@@ -244,6 +273,16 @@ async function runValidate(files: string[]): Promise<number> {
         if (doc.testData !== undefined) projectTestData.push({ testData: doc.testData, source: file });
       } catch {
         // 解決に失敗したファイルは横断検査から除外（個別検証で報告済み）
+      }
+    }
+    if (mixed) {
+      const ids = new Set<string>();
+      for (const { id } of project) {
+        if (ids.has(id)) {
+          console.error(`    ✗ [project] 画面ID "${id}" が重複しています。`);
+          hadError = true;
+        }
+        ids.add(id);
       }
     }
     const crossDiagnostics = analyzeProject(project, projectTestData);
@@ -267,7 +306,10 @@ async function main(): Promise<number> {
     case "trace":
       return runScreen(command, rest);
     case "validate":
-      if (rest.some((arg) => arg.endsWith(".screen") || arg === "--contracts"))
+      if (
+        !rest.some((arg) => /\.ya?ml$/.test(arg)) &&
+        rest.some((arg) => arg.endsWith(".screen") || arg === "--contracts")
+      )
         return runScreen(command, rest);
       return runValidate(rest);
     case "testgen":

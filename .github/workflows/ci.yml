@@ -62,13 +62,15 @@ jobs:
 
       - name: Validate example screens and fixtures
         if: steps.changes.outputs.markdown != 'true'
+        env:
+          SCREEN_SPEC_COMPILER: ${{ github.workspace }}/crates/screen-model/target/debug/screen-check
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from 'node:child_process';
           import { resolve } from 'node:path';
           import { discoverSpecFiles } from './apps/viewer/scripts/copy-specs.mjs';
           const { screens, testData } = discoverSpecFiles(resolve('examples'));
-          const files = [...screens, ...testData].map(file => resolve('examples', file));
+          const files = [...screens, 'yabane/screens/exchange.screen', 'yabane/screens/weekly.screen', ...testData].map(file => resolve('examples', file));
           execFileSync(process.execPath, ['packages/cli/dist/index.js', 'validate', ...files], { stdio: 'inherit' });
           NODE
 

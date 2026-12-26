@@ -15,7 +15,15 @@ npx screen-spec validate specs/pages/users/edit.screen.yaml
 npx screen-spec testgen specs/pages/users/edit.screen.yaml --format markdown
 ```
 
-複数の screen / testData を validate に渡すと、画面間遷移や fixture の横断診断も実行します。
+複数の画面とFixtureをまとめて `validate` に渡すと、画面間遷移やFixtureの参照も検査します。DSLの画面はコンパイラの共通IRから画面IDと項目IDを取り出します。指定していない画面や存在しない項目には警告を出します。混在入力で画面IDが重複するとエラーになります。
+
+[コンパイラの準備](../../crates/screen-model/README.md)後、リポジトリ直下で実行します。
+
+```sh
+node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/matrix.screen.yaml examples/yabane/*.fixtures.yaml
+```
+
+外部契約は末尾の `--contracts <api.tsv>` でDSLだけに指定できます。単体のflow・arrayは画面IDを持たないため、YAMLと分けて検証してください。
 
 ## .screen のテスト項目候補（試験版）
 
