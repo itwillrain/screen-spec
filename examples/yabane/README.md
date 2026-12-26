@@ -12,7 +12,7 @@ CSVと週別の仕様変更は次の2ファイルに集約する。各画面に�
 [CLIの準備](../../crates/screen-model/README.md)後にリポジトリ直下で実行する。
 
 ```sh
-node packages/cli/dist/index.js validate examples/yabane/screens/exchange.screen examples/yabane/screens/weekly.screen
+node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/matrix.screen.yaml examples/yabane/*.fixtures.yaml
 node packages/cli/dist/index.js compile examples/yabane/screens/weekly.screen --viewer
 node experiments/m34-2-composition/sync.mjs --write
 node --test packages/cli/test/screen.e2e.mjs
@@ -20,26 +20,25 @@ node --test packages/cli/test/screen.e2e.mjs
 
 [画面例](../../docs/domain/composition-syntax.md)はViewer実験版と実務評価用に正本から一方向で同期する。CIは同期漏れを検出する。操作の入力例は[再生契約](../../docs/domain/viewer-ir.md)を参照。従来の [exchange.screen](exchange.screen) と [weekly.screen](weekly.screen) は単体の flow-v1・array-v1 を検査する固定例。画面の変更は転記しない。
 
-## 旧画面YAMLの撤去判断（#116）
+## 画面とテストデータの対応（#116）
 
-両方とも現時点では残す。[ViewerのYAML一覧](../../apps/viewer/scripts/copy-specs.mjs)とDSL索引は別経路。[#210](https://github.com/itwillrain/screen-spec/pull/210) の 1667b58 で、対象2画面だけを一時コピーし、旧画面を両方残す・片方ずつ外す・両方外す場合を検査した。DSL索引は常に2件、Fixture文書も2件。YAML一覧は2件・1件・0件と減る。削除時は[一覧テスト](../../apps/viewer/scripts/large-sample-manifest.node-test.mjs)と旧リンクの移行も必要。
+CSV・週別の画面定義は上記のDSLだけを編集する。画面IDはディレクトリ名 `yabane` と宣言名から決まり、Fixtureの `screen` と一致する。検証時は画面とFixtureを同じ `validate` に渡す。正本を渡さなければ参照先が不明という警告が出る。
 
-| 旧画面 | 照合済み | 削除前に切り替える経路 |
+| 画面ID | 独立したテストデータ | 確認すること |
 | --- | --- | --- |
-| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | Viewerの旧タブ・項目リンク・編集・診断、yabane-exchange のFixture参照 |
-| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | Viewerの旧タブ・項目リンク・編集・診断、yabane-weekly のFixture参照 |
+| `yabane-exchange` | [CSV 2件](exchange.fixtures.yaml) | 追加・入替、未受信と0件、失敗と取消 |
+| `yabane-weekly` | [週別 5件](weekly.fixtures.yaml) | 表示・編集可否・実効値、試算失敗と反映再試行 |
+| `yabane-matrix` | [2名×2週](matrix.fixtures.yaml) | 別画面の [matrix.screen.yaml](matrix.screen.yaml) で最初のセル変更までを確認 |
 
-操作再生で観測した結果と、全入力の検証や網羅率は別に扱う。CSVの旧イベントが失敗後に期待する0と、DSLの受信記録なしは同じ意味にしない。週別の0〜100への入力補正と期間判定は引き続きホスト側で行う。
+CSVの再読込で以前の受信値が消えた状態は、0件の受信とは区別する。週別の0〜100への入力補正と期間判定はホスト側で行う。
 
-[v0.1 の固定入力](../../packages/core/test/fixtures/exchange-v01.yaml)は、旧形式の生成コード・遷移・性能比較の条件を維持するためのテスト専用データ。画面の変更は転記しない。
-
-削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。CSV・週別の verify、CSVの coverage、両画面の testgen、[エディタ実習と性能計測](../../packages/vscode/README.md)は旧画面YAMLを読まずに実行できる。FixtureのYAMLは独立したテストデータとして残す。
+[エディタ実習と性能計測](../../packages/vscode/README.md)も正本を使う。[v0.1 の固定入力](../../packages/core/test/fixtures/exchange-v01.yaml)は従来のコード生成・遷移・負荷測定を再現するためのテスト専用データであり、画面の変更は転記しない。
 
 ## 週別アサイン
 
 **1セルの反映と、2名×2週の編集を別の例で確認する。** 佐藤の標準稼働率は80%。2026年12月14日（月）から始まる週を編集する。実装から読み取った挙動を記録した。業務上の正しさはレビューで判断する。
 
-- [旧画面](weekly.screen.yaml) と [初期データ5件](weekly.fixtures.yaml) は Screen Spec v0.1 の文書。
+- [週別画面](screens/weekly.screen) と [初期データ5件](weekly.fixtures.yaml) を使う。
 - [ドメイン整理と未解決事項](../../docs/domain/yabane.md) は言語の変更を検討するための資料。
 - [Yabane の参照版](https://github.com/itwillrain/yabane/tree/efb60b36dba213bed190936188129f7486b28543/src/features/assignment) と [画面テスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/assignment/Team.test.tsx) を基準にした。
 
@@ -70,7 +69,7 @@ node --test packages/cli/test/screen.e2e.mjs
 
 W04〜W06 は変更関数の入力例。ブラウザでのキー入力途中の挙動は別途確認する。週を編集すると個別の稼働率を使う設定が有効になる。既存の担当者別設定は維持する。
 
-**失敗経路の確認**　下書きの試算が失敗した場合は完了予定日が「未定」になり、反映ボタンを押せない。試算成功後に反映処理自体が例外を返す場合はエラーを表示する。どちらも YAML の成功経路には含めていない。`applied` はサンプルの観測終了点で、別画面やサーバー保存の完了を意味しない。
+**失敗経路の確認**　下書きの試算が失敗した場合は完了予定日が「未定」になり、反映ボタンを押せない。試算成功後に反映処理自体が例外を返す場合はエラーを表示する。試算や反映の失敗は外部応答として再生する。`applied` はサンプルの観測終了点で、別画面やサーバー保存の完了を意味しない。
 
 ## 2名×2週で同じセルを追跡する
 
@@ -102,7 +101,7 @@ node packages/cli/dist/index.js testgen examples/yabane/screens/weekly.screen --
 
 ## CSV 取り込み（M11）
 
-[旧画面](exchange.screen.yaml)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。既存の Event と Field を使い、読込開始・成功・失敗と反映方法の選択を確認する。
+[CSV画面](screens/exchange.screen)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。フローの入力と外部応答を使い、読込開始・成功・失敗と反映方法の選択を確認する。
 
 ```sh
 node packages/cli/dist/index.js testgen examples/yabane/screens/exchange.screen --test-data examples/yabane/exchange.fixtures.yaml
@@ -110,4 +109,4 @@ node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen a
 node packages/cli/dist/index.js coverage examples/yabane/screens/exchange.screen apply examples/yabane/exchange.apply.coverage.json examples/yabane/exchange.fixtures.yaml
 ```
 
-失敗状態では候補数 0 / 1 と追加 / 入替の全4入力で反映不可。preview 状態の2つの Fixture では通知引数の網羅率 2/2 となる。旧画面の追加に対応するのが `replace=false`、入替が `replace=true`。これは明示した観測入力での評価であり、CSV 解析・値の消去・計画更新を実行した結果ではない。[判定表と検証限界](../../docs/domain/language-design.md) を参照。
+失敗状態では候補数 0 / 1 と追加 / 入替の全4入力で反映不可。preview 状態の2つの Fixture では通知引数の網羅率 2/2 となる。追加に対応するのが `replace=false`、入替が `replace=true`。これは明示した観測入力での評価であり、CSV 解析・値の消去・計画更新を実行した結果ではない。[判定表と検証限界](../../docs/domain/language-design.md) を参照。

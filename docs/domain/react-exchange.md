@@ -1,6 +1,6 @@
 # M17　Yabane の CSV 取込を React で試す
 
-[画面仕様](../../examples/yabane/exchange.screen.yaml) の範囲は取込モード、既存タスクあり、同時読込なし。[元の Exchange.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/exchange/Exchange.tsx) の run と onSave に合わせ、読込開始時に候補を消し、失敗後に古い候補を適用できないようにする。成功時の追加・入替は計画の更新を依頼した時点で観測を終える。保存完了は保証しない。
+[v0.1 固定入力](../../packages/core/test/fixtures/exchange-v01.yaml) の範囲は取込モード、既存タスクあり、同時読込なし。[元の Exchange.tsx](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/exchange/Exchange.tsx) の run と onSave に合わせ、読込開始時に候補を消し、失敗後に古い候補を適用できないようにする。成功時の追加・入替は計画の更新を依頼した時点で観測を終える。保存完了は保証しない。
 
 ## 組み込み
 

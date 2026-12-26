@@ -48,12 +48,14 @@ node packages/cli/dist/index.js validate first.screen.yaml
 
 ## 4. Yabane で失敗後の反映を検査する
 
-作った最小例に失敗状態や候補の条件を加えた[サンプル](../../examples/yabane/exchange.screen.yaml)に切り替える。
+[CSV画面](../../examples/yabane/screens/exchange.screen)のDSLに切り替える。[Rustの準備](../../crates/screen-model/README.md)後に実行する。
 
 ```sh
-node packages/cli/dist/index.js verify examples/yabane/exchange.screen.yaml apply examples/yabane/exchange.failed.domain.json
+cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline
+export SCREEN_SPEC_COMPILER="$PWD/crates/screen-model/target/debug/screen-check"
+node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen apply examples/yabane/exchange.failed.domain.json
 ```
 
 結果は `status: verified`、`exhaustive: true`、`denied: 4`。読込失敗後は候補数 0 / 1 と入替の真偽を組み合わせた4件すべてで反映できない。保証は[指定した入力範囲](../../examples/yabane/exchange.failed.domain.json)に限られる。
 
-次に[TypeScript 生成](typescript-runtime.md)と[React 連携](react-exchange.md)で、同じ操作をアプリから評価できる。
+従来のv0.1形式は固定入力を使った[TypeScript 生成](typescript-runtime.md)と[React 連携](react-exchange.md)で確認できる。

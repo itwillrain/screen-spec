@@ -6,7 +6,7 @@
 
 「再読込に失敗したら旧候補を反映できない」は二つの性質に分かれる。
 
-- 反映の拒否は [YAML](../../examples/yabane/exchange.screen.yaml) の apply.from が preview に限られることで決まる。件数が正でも failed なら拒否する。Yabane の Frame は生成物の操作可否を表示し、保存時にも同じ評価器を呼ぶ。表示と実行で二度評価しても、条件の定義元は一つ。
+- 反映の拒否は [v0.1 固定入力](../../packages/core/test/fixtures/exchange-v01.yaml) の apply.from が preview に限られることで決まる。件数が正でも failed なら拒否する。Yabane の Frame は生成物の操作可否を表示し、保存時にも同じ評価器を呼ぶ。表示と実行で二度評価しても、条件の定義元は一つ。
 - 旧データの破棄は別の責務。YAML の expects は実行命令ではない。Yabane の createImportScreen が読込開始時に候補を消し、入力編集時に要求番号を進める。番号の古い応答を無視する実装は画面仕様から生成されていない。
 
 [生成テスト](../../packages/core/test/generate-screen.test.ts) は初回成功、再読込失敗、反映拒否、再試行成功、追加・入替を同じ観測入力で評価器と生成物に与え、あらかじめ記した期待値とも照合する。実データの破棄は [Yabane のコンポーネントテスト](https://github.com/itwillrain/yabane/blob/c3e91ad5db3ae2fff315740df6b598256e9fec58/tests/exchange-screen.test.tsx) とブラウザで確認する。Rust の [.screen](../../examples/yabane/exchange.screen) は別モデル。取消と要求の差し替えも表現するため、この検証だけでは React の実装を保証できない。

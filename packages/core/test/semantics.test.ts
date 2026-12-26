@@ -6,11 +6,11 @@ import { prepareTransition, type TransitionRule } from "../src/transition.js";
 import { editCases, weeklyCases } from "./evaluation-cases.js";
 
 async function example(path: string) {
-  const file = fileURLToPath(new URL("../../../examples/" + path, import.meta.url));
+  const file = fileURLToPath(new URL(path, import.meta.url));
   return ((await resolveDocument(file)) as { screen: EvaluationScreen }).screen;
 }
-const csv = await example("yabane/exchange.screen.yaml");
-const users = await example("pages/users/edit.screen.yaml");
+const csv = await example("./fixtures/exchange-v01.yaml");
+const users = await example("../../../examples/pages/users/edit.screen.yaml");
 const success = prepareTransition(csv, "readSucceeded", {
   kind: "outcome",
   copy: { candidateTaskCount: "number" },
@@ -56,16 +56,15 @@ it.each(editCases)("対象ロールの未観測と操作者の権限不足を区
     });
 });
 
-const weekly = await example("yabane/weekly.screen.yaml");
-// 週別の YAML にないセル編集は、期間判定を渡す試験専用の操作。
-const cell = prepareTransition(
-  {
-    ...weekly,
-    events: { editCell: { from: "editing", target: "weeklyRate", trigger: "change", to: "editing" } },
+// Isolate the two external observations. The CLI suite checks the real DSL button binding.
+const weekly: EvaluationScreen = {
+  fields: { weeklyRate: { type: "number" }, applyButton: { type: "button" } },
+  events: {
+    editCell: { from: "editing", target: "weeklyRate", trigger: "change", to: "editing" },
+    applyPlan: { from: "editing", target: "applyButton", trigger: "click", to: "applied" },
   },
-  "editCell",
-  { kind: "input" },
-);
+};
+const cell = prepareTransition(weekly, "editCell", { kind: "input" });
 const plan = prepareTransition(weekly, "applyPlan", { kind: "input" });
 it.each(weeklyCases)(
   "同じ表示値0でも期間と試算結果は別の操作を制約する $input",

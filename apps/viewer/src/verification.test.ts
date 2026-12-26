@@ -11,10 +11,8 @@ import { buildScreenView, loadAllScreens } from "./screen-view";
 import { references, verify } from "./verification";
 
 const path = (name: string) => fileURLToPath(new URL("../../../" + name, import.meta.url));
-const view = await buildScreenView(
-  new URL("../../../examples/yabane/exchange.screen.yaml", import.meta.url).href,
-  nodeFileLoader,
-);
+const compatibilityFile = new URL("../../../packages/core/test/fixtures/exchange-v01.yaml", import.meta.url);
+const view = await buildScreenView(compatibilityFile.href, nodeFileLoader);
 it("反映ボタン、活性条件、分岐の参照元を表示順で返す", () => {
   expect(
     references(
@@ -33,13 +31,7 @@ it.each(["exchange.failed.domain.json", "exchange.apply.coverage.json"])(
     writeFileSync(domain, JSON.stringify(config));
     const result = spawnSync(
       process.execPath,
-      [
-        path("packages/cli/dist/index.js"),
-        "verify",
-        path("examples/yabane/exchange.screen.yaml"),
-        "apply",
-        domain,
-      ],
+      [path("packages/cli/dist/index.js"), "verify", fileURLToPath(compatibilityFile), "apply", domain],
       { encoding: "utf8" },
     );
     rmSync(dir, { recursive: true, force: true });
@@ -57,10 +49,10 @@ it("無効な定義と過大な探索を拒否する", () => {
 it("画面一覧の1回の読込では同じ文書を再取得せず、次回の読込では更新する", async () => {
   let requests = 0;
   const read = (uri: string) => {
-    if (uri.endsWith("/manifest.json")) return '["exchange.screen.yaml"]';
+    if (uri.endsWith("/manifest.json")) return '["sample.screen.yaml"]';
     if (uri.endsWith("manifest.json")) return "[]";
     requests++;
-    return readFileSync(path("examples/yabane/exchange.screen.yaml"), "utf8");
+    return readFileSync(fileURLToPath(compatibilityFile), "utf8");
   };
   await loadAllScreens("https://example.test/", read);
   expect(requests).toBe(1);

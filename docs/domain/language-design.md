@@ -56,7 +56,9 @@ UI の入力可能範囲が業務の入力制約と重なる場合は、業務�
 | 選択した反映方法 | 追加・入替 | 画面の選択値 |
 | 状態 | idle、reading、preview、failed、applied | 画面の観測点 |
 
-v0.1 の [サンプル](../../examples/yabane/exchange.screen.yaml) では候補の概要をタスク数に射影する。候補なしは 0、候補ありは 1〜1,000、未観測は値なし。実際の画面が候補の件数を 0 と表示するという意味ではない。CSV から候補を作る処理や候補の消去・計画更新を記述する語彙は現行仕様にないため、候補・元の計画は Fixture の given と下の判定表に分けて記録する。Screen Data の読み取り用 API Projection と混同しない。
+v0.1 の [固定入力](../../packages/core/test/fixtures/exchange-v01.yaml) では候補の概要をタスク数に射影する。候補なしは 0、候補ありは 1〜1,000、未観測は値なし。実際の画面が候補の件数を 0 と表示するという意味ではない。CSV から候補を作る処理や候補の消去・計画更新を記述する語彙は現行仕様にないため、候補・元の計画は Fixture の given と下の判定表に分けて記録する。Screen Data の読み取り用 API Projection と混同しない。
+
+現在の[CSV画面](../../examples/yabane/screens/exchange.screen)では `read` が受信値を破棄し、成功した場合にだけ候補と件数を受け取る。下表はv0.1互換テストのイベント名で記す。
 
 ### 判定表
 

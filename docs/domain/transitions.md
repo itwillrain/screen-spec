@@ -1,6 +1,6 @@
 # M13　状態遷移と副作用の要求
 
-[Issue #30](https://github.com/itwillrain/screen-spec/issues/30) では [Yabane の画面](../../examples/yabane/exchange.screen.yaml) のイベントを [core のテスト](../../packages/core/test/transition.test.ts) から実行する。YAML は操作可否・分岐・遷移先を定義する。値更新と外部処理の要求は TypeScript の規則で補う。DSL への追加は未決定。
+[Issue #30](https://github.com/itwillrain/screen-spec/issues/30) では [Yabane の v0.1 固定入力](../../packages/core/test/fixtures/exchange-v01.yaml) のイベントを [core のテスト](../../packages/core/test/transition.test.ts) から実行する。YAML は操作可否・分岐・遷移先を定義する。値更新と外部処理の要求は TypeScript の規則で補う。DSL への追加は未決定。
 
 ## 1操作の契約
 

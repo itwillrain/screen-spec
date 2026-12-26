@@ -333,6 +333,7 @@ test("CSV controls share the flow guard but distinguish zero from missing", asyn
 test("weekly screen ties preview and apply to the current draft and instance", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const ir = composed(weeklyScreen);
+  assert.deepEqual(ir.views.find((view) => view.id === "applyButton")?.binding, ["apply", "applyPlan"]);
   const key = ["a", "w"];
   const make = () =>
     createCompiledRuntime(ir, { assignments: [{ member: "a", week: "w", standard: 80, inPeriod: true }] });
@@ -797,4 +798,38 @@ test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", async (
     cli(["testgen", isolated, "--test-data", invalid], 1);
   }
   cli(["testgen", weeklyScreen, "--test-data", "examples/yabane/exchange.fixtures.yaml"], 1);
+});
+
+test("validate resolves project fixtures against compiled screens and keeps real warnings", (t) => {
+  const save = fixture(t);
+  const csv = "examples/yabane/exchange.fixtures.yaml";
+  const weeklyData = "examples/yabane/weekly.fixtures.yaml";
+  const matrix = "examples/yabane/matrix.screen.yaml";
+  const validate = (...files) => cli(["validate", ...files]);
+  const result = validate(
+    csv,
+    weeklyScreen,
+    matrix,
+    weeklyData,
+    csvScreen,
+    "examples/yabane/matrix.fixtures.yaml",
+  );
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.match(/is valid/g)?.length, 6);
+  assert.match(validate(matrix, weeklyScreen, csv).stderr, /\[project\].*yabane-exchange/);
+  assert.match(validate(matrix, csvScreen, weeklyData).stderr, /\[project\].*yabane-weekly/);
+  const typo = save(
+    "typo.fixtures.yaml",
+    readFileSync(weeklyData, "utf8").replaceAll("weeklyRate:", "unknownRate:"),
+  );
+  assert.match(validate(weeklyScreen, typo).stderr, /\[project\].*unknownRate/);
+  const duplicate = save("copy.fixtures.yaml", readFileSync(csv, "utf8"));
+  const conflict = spawnSync(
+    process.execPath,
+    ["packages/cli/dist/index.js", "validate", csvScreen, csv, duplicate],
+    { env: { ...process.env, SCREEN_SPEC_COMPILER: compiler }, encoding: "utf8" },
+  );
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr, /\[project\].*appendCandidate/);
+  cli(["validate", csvScreen, csv, "--contracts"], 2);
 });
