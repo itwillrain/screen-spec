@@ -20,10 +20,22 @@ npx screen-spec testgen specs/pages/users/edit.screen.yaml --format markdown
 [コンパイラの準備](../../crates/screen-model/README.md)後、リポジトリ直下で実行します。
 
 ```sh
-node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/matrix.screen.yaml examples/yabane/*.fixtures.yaml
+node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/*.fixtures.yaml
 ```
 
 外部契約は末尾の `--contracts <api.tsv>` でDSLだけに指定できます。単体のflow・arrayは画面IDを持たないため、YAMLと分けて検証してください。
+
+## 監査ログの移行検証
+
+[監査ログの操作例](../../examples/pages/audit/log.screen) は管理系の移行テスト用。公開Viewerの正本は [画面YAML](../../examples/pages/audit/log.screen.yaml)。公開の画面索引には重複登録しない。既存の6イベント、検索条件、一覧行とページ情報を照合する。
+
+```sh
+node packages/cli/dist/index.js validate examples/pages/audit/log.screen --contracts examples/pages/audit/contracts.tsv
+node packages/cli/dist/index.js trace examples/pages/audit/log.screen examples/pages/audit/search.json --contracts examples/pages/audit/contracts.tsv
+node packages/cli/dist/index.js testgen examples/pages/audit/log.screen --contracts examples/pages/audit/contracts.tsv
+```
+
+ホストからの初回読込完了を `loadedButton` で模擬する。検索はOpenAPIの既定値1、ページ移動は指定ページ、並べ替えは現在ページを送る。APIに並べ替え条件の定義はない。失敗時は表示済みの行を保持し再試行できる案を検証する。実通信、日付形式の検査、共通UI・画像との対応、画面間遷移先の実行は対象外。
 
 ## .screen のテスト項目候補（試験版）
 

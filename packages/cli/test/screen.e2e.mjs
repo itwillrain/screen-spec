@@ -1010,3 +1010,103 @@ test("matrix DSL preserves cell IDs, state, event keys and nullable rates", asyn
   assert.equal(result.steps[1].after.items[0].value, null);
   cli(["testgen", file, "--test-data", "examples/yabane/matrix.fixtures.yaml"]);
 });
+
+test("audit DSL sends the OpenAPI query, updates the table and permits retry", async (t) => {
+  const save = fixture(t);
+  const file = "examples/pages/audit/log.screen";
+  const options = ["--contracts", "examples/pages/audit/contracts.tsv"];
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = JSON.parse(cli(["compile", file, ...options]).stdout);
+  const { parseYaml } = await import("@screen-spec/core");
+  const { screen } = parseYaml(readFileSync("examples/pages/audit/log.screen.yaml", "utf8"));
+  const binding = screen.apiBindings.listAuditLogs;
+  const api = parseYaml(readFileSync(resolve("examples/pages/audit", binding.openapi.specRef), "utf8")).paths[
+    "/audit-logs"
+  ].get;
+  assert.equal(api.operationId, binding.openapi.operationId);
+  assert.deepEqual(
+    api.parameters.map((p) => p.name),
+    Object.keys(binding.request.query),
+  );
+  assert.equal(api.parameters.find((p) => p.name === "page").schema.default, 1);
+  for (const id of Object.keys(screen.fields))
+    assert.ok(
+      ir.views.some((view) => view.id === id),
+      id,
+    );
+  for (const [name, event] of Object.entries(screen.events)) {
+    const action = ir.actions.find((a) => a.name === name);
+    assert.deepEqual(action.from, [event.from]);
+    if (event.action) {
+      const fetch = ir.actions.find((a) => a.name === action.start.effects[0][1].name);
+      assert.equal(fetch.call.api, "Audit." + event.action.apiCall);
+      assert.equal(fetch.call.pending, event.to);
+      assert.equal(fetch.call.success.to, screen.events.onLoaded.to);
+    } else assert.equal(action.start.to, event.to);
+  }
+  const row = { id: "e", occurredAt: "2026-12-21T00:00:00Z", actor: "a", action: "edit", target: "t" };
+  const result = { data: [row], total: 35, page: 2, pageSize: 20 };
+  const initial = { auditRows: [] };
+  const rt = createCompiledRuntime(ir, initial);
+  assert.equal(rt.send("searchButton"), false);
+  rt.send("loadedButton");
+  assert.equal(rt.send("pageInput", { value: null }), false);
+  assert.equal(rt.send("pageInput", { value: 0 }), false);
+  rt.send("actor", { value: "a" });
+  rt.send("dateFrom", { value: "2026-12-21" });
+  for (const id of ["logoutButton", "navigationButton"]) {
+    assert.deepEqual(rt.send(id), []);
+    assert.equal(rt.snapshot().state, "loaded");
+  }
+  for (const [id, page] of [
+    ["searchButton", 1],
+    ["pageButton", 2],
+    ["sortButton", 2],
+  ]) {
+    if (id === "pageButton") rt.send("pageInput", { value: 2 });
+    const [req] = rt.send(id);
+    assert.equal(req.api, "Audit.listAuditLogs");
+    assert.deepEqual(req.args, ["a", "2026-12-21", page]);
+    assert.equal(rt.snapshot().state, "loading");
+    for (const other of ["searchButton", "pageButton", "sortButton", "loadedButton"])
+      assert.equal(rt.send(other), false);
+    assert.equal(rt.reply(req.id, { kind: "success", result: { ...result, total: "bad" } }), false);
+    assert.deepEqual(rt.reply(req.id, { kind: "success", result }), []);
+    assert.equal(rt.reply(req.id, { kind: "failure" }), false);
+    const { state, data } = rt.snapshot();
+    assert.equal(state, "loaded");
+    for (const [path, source] of Object.entries(binding.response.mapping))
+      assert.deepEqual(data[path.slice("data.".length)], result[source]);
+    assert.equal(rt.read("row.operator", ["e"]), "a");
+    assert.deepEqual(
+      [data.auditRows, data.auditTotal, data.auditPage, data.auditPageSize],
+      [[row], 35, 2, 20],
+    );
+  }
+  const [failure] = rt.send("searchButton");
+  rt.reply(failure.id, { kind: "failure" });
+  assert.deepEqual(rt.snapshot().data.auditRows, [row]);
+  const [retry] = rt.send("searchButton");
+  rt.reply(retry.id, { kind: "success", result: { ...result, data: [], total: 0, page: 1 } });
+  assert.deepEqual(rt.snapshot().data.auditRows, []);
+  const plan = {
+    initial,
+    steps: [
+      { send: "loadedButton" },
+      { send: "searchButton" },
+      { respond: 2, response: { kind: "success", result } },
+    ],
+  };
+  const replay = JSON.parse(
+    cli(["trace", file, save("audit.json", JSON.stringify(plan)), ...options]).stdout,
+  );
+  assert.deepEqual(replay.steps[1].requests, ["Audit.listAuditLogs"]);
+  assert.equal(replay.steps[2].after.state, "loaded");
+  const example = JSON.parse(cli(["trace", file, "examples/pages/audit/search.json", ...options]).stdout);
+  assert.deepEqual(
+    example.steps.map((x) => x.accepted),
+    [true, true, true, true, false, true, true, true],
+  );
+  assert.equal(example.steps.at(-1).after.state, "loaded");
+  cli(["testgen", file, ...options]);
+});
