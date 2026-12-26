@@ -21,6 +21,14 @@ export async function check(url) {
     const fits = async () =>
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
+    const timeline = page.getByRole("region", { name: "操作履歴" });
+    const comparison = timeline.locator(".comparison");
+    const replay = async (count, partial = false) => {
+      const before = page.url();
+      await press(partial ? "ここまで再生" : "全手順を再生");
+      await expect(timeline).toContainText(count + "手を再生し、すべての結果と表示値が一致");
+      expect(page.url()).toBe(before);
+    };
     const jump = "DSLの定義へ";
     const noJump = () => expect(button(jump)).toHaveCount(0);
     const visit = async (reason, path, declaration, escape = false) => {
@@ -48,6 +56,7 @@ export async function check(url) {
     await fact("受信した候補数", "未観測");
     await expect(button("反映を試す")).toBeDisabled();
     await press("0件を受信");
+    await expect(comparison).toContainText("未観測 → 0件");
     await visit("候補が0件", csv, "when count > 0");
     await fact("受信した候補数", "0件");
     await expect(button("反映を試す")).toBeDisabled();
@@ -81,12 +90,19 @@ export async function check(url) {
     await press("理由に戻る");
     await expect(page.getByRole("checkbox")).toBeChecked();
 
+    await expect(comparison).toContainText("なし → あり");
+    await press("前の手順");
+    await replay(1, true);
+    await expect(page.getByRole("checkbox")).toBeChecked();
+    await press("次の手順");
+    await expect(comparison).toContainText("入替を選択");
     const fresh = await page.context().newPage();
     await fresh.goto(direct);
     await expect(fresh.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
     await fresh.getByRole("button", { name: "例に戻る" }).click();
     await expect(fresh.getByRole("button", { name: "CSV取り込み" })).toBeFocused();
     await expect(fresh.getByRole("checkbox")).not.toBeChecked();
+    await expect(fresh.getByRole("region", { name: "操作履歴" })).toContainText("0手");
     await expect(fresh.locator("dl")).toContainText("未観測");
     for (const [link, message] of [
       [direct.replace(/L\d+$/, "L999999"), "行が見つかりません"],
@@ -110,14 +126,20 @@ export async function check(url) {
     await fact("状態", "idle");
     await fact("受信した候補数", "未観測");
     await expect(button("反映を試す")).toBeDisabled();
+    await replay(5);
+    await expect(comparison).toContainText("遅延応答を拒否");
+    await fact("状態", "idle");
     for (const replace of [false, true]) {
       await press("初期状態に戻す");
+      await expect(timeline).toContainText("0手");
       await press("2件を受信");
       if (replace) await page.getByRole("checkbox").check();
       await expect(button("反映を試す")).toBeEnabled();
       await press("反映を試す");
       await status('"replace":' + replace);
       await visit("現在は applied", csv, from);
+      await replay(replace ? 3 : 2);
+      await expect(comparison).toContainText("操作可能 → 操作不可");
       await fact("状態", "applied");
       await fact("受信した候補数", "2件");
       await expect(button("反映を試す")).toBeDisabled();
@@ -140,12 +162,23 @@ export async function check(url) {
     await fact("表示値", "空欄");
     await fact("下書き", "空欄");
     await fact("実効値", "80%");
+    await expect(comparison).toContainText("0% → 空欄");
+    await expect(comparison).toContainText("0% → 80%");
+    await expect(comparison).not.toContainText("別の行");
+    await press("1. 期間内に戻す");
+    await replay(1, true);
+    await fact("下書き", "空欄");
+    await replay(3);
+    await press("50を入力");
+    await expect(timeline).not.toContainText("一致しました");
+    await fact("下書き", "50%");
     await fact("別の行 b / w1", "70%");
     await fits();
     await press("商品一覧");
     await noJump();
     await press("商品 a に3を入力");
     await status("変更を拒否");
+    await expect(comparison).toContainText("表示値の変化なし");
     await visit(
       "定義範囲は1〜2",
       "experiments/ir-verification/catalog.screen",
@@ -157,7 +190,19 @@ export async function check(url) {
     await expect(page.getByText("商品 a 数量 1", { exact: true })).toBeVisible();
     await expect(page.getByText("商品 b 数量 3", { exact: true })).toBeVisible();
     await press("商品 b を選択");
+    await replay(3);
+    await press("1. 商品 a に3を入力");
+    await expect(comparison).toContainText("変更を拒否");
+    await press("次の手順");
+    await expect(comparison).toContainText("商品 b の数量");
+    await expect(comparison).toContainText("1 → 3");
     await fact("選択した商品", "b");
+    for (let i = 0; i < 6; i++) await press("商品 b を選択");
+    await press("最初の手順");
+    await expect(comparison).toContainText("変更を拒否");
+    await press("最後の手順");
+    await replay(9);
+    await expect(timeline.getByRole("list", { name: "記録した操作" }).getByRole("button")).toHaveCount(7);
     await page.getByText("コンパイル元を確認").press("Enter");
     await expect(page.locator("pre").first()).toContainText("screen Catalog");
     await page.getByText("コンパイル結果を確認").press("Enter");
@@ -165,6 +210,7 @@ export async function check(url) {
     await fits();
     await press("CSV取り込み");
     await fact("受信した候補数", "未観測");
+    await expect(timeline).toContainText("0手");
     expect(errors).toEqual([]);
     console.log("PASS: flow-v1, array-v1, screen v1");
   } finally {

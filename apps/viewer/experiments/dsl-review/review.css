@@ -31,3 +31,13 @@ dialog ol { max-height: min(45dvh, 25rem); overflow: auto; padding: .6rem .4rem 
 dialog li { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.6em; }
 dialog li::marker { color: var(--muted); }
 #definition { background: var(--accent); color: var(--canvas); font-weight: bold; }
+.timeline { margin: 1.4rem 0; background: var(--canvas); overflow-wrap: anywhere; }
+.timeline h3 { font-size: 1rem; margin: 1rem 0 .6rem; }
+.timeline ol { display: flex; flex-wrap: wrap; list-style: none; padding: .25rem; gap: .4rem; margin: .4rem 0; }
+.timeline li { min-width: 0; }
+.timeline button { max-width: 100%; }
+.comparison { padding: .8rem; border-left: .25rem solid var(--accent); background: var(--panel); }
+.comparison p { margin: .4rem 0; color: var(--text); }
+.changes { list-style: none; padding: 0; margin: 0; }
+.changes li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; justify-content: space-between; border-top: 1px solid var(--line); padding: .35rem 0; }
+.timeline [role=alert] { color: var(--error); }
