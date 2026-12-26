@@ -12,7 +12,7 @@ async function example(path: string): Promise<EvaluationScreen> {
 
 // Isolate the evaluator's shared-target behavior. The CLI suite exercises the compiled cells.
 const sharedCells: EvaluationScreen = {
-  fields: { a14: { eventId: "changeWeek" }, b14: { eventId: "changeWeek" } },
+  fields: { a14: { type: "number", eventId: "changeWeek" }, b14: { type: "number", eventId: "changeWeek" } },
   events: { changeWeek: { from: "ready", to: "edited" } },
 };
 
