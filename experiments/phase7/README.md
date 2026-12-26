@@ -83,4 +83,4 @@ core・CLI・screen-check のビルド後、ルートで `node --test --test-nam
 
 `node --test experiments/phase7/navigation.node-test.mjs` で割当欠落・型・タブの境界を確認する。CLI試験は実際の rowSelect → openUser → selectedId と、生成した遷移の割当欠落を先に検査する。検証用の明示割当を通してから編集に入り、取得・更新のパス定義と更新引数を照合する。4件の不一致は最初の拒否位置と期待する更新値をログに残す。Runtimeの一般失敗は error に留まる。
 
-`pnpm exec playwright install chromium --only-shell` 後に `node experiments/phase7/browser.mjs` を実行する。既存ブラウザは CHROMIUM に実行ファイルを指定できる。外部通信は全件モック。検証専用ホストで履歴、再読込、操作主体の再照合、保存連打、403・404の表示と手動復帰、成功時だけの自動復帰を確認する。検索・ページ・並び順は一覧URLを履歴に保持する。公開Viewerへの組込み、実サーバー認可、実際の一覧データの再検索は含まない。ブラウザ試験は手動実行で、実IRの照合は上記CLI試験が担当する。
+`pnpm exec playwright install chromium --only-shell` 後に `node experiments/phase7/identity-browser.mjs` を実行する。既存ブラウザは CHROMIUM に実行ファイルを指定できる。外部通信は全件モック。検証専用ホストで履歴、再読込、操作主体の再照合、保存連打、403・404の表示と手動復帰、成功時だけの自動復帰を確認する。検索・ページ・並び順は一覧URLを履歴に保持する。公開Viewerへの組込み、実サーバー認可、実際の一覧データの再検索は含まない。ブラウザ試験はCIでも実行し、実IRの照合は上記CLI試験が担当する。

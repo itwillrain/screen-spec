@@ -2280,3 +2280,14 @@ test("M37: compare actor and target through selected rows and direct routes", as
     compile(fixture(t)("candidate.screen", candidate)),
   );
 });
+
+test(
+  "M37: check browser history and write recovery",
+  {
+    skip:
+      !process.env.GITHUB_ACTIONS && !process.env.CHROMIUM && "Set CHROMIUM to run browser checks locally",
+  },
+  async () => {
+    await import("../../../experiments/phase7/identity-browser.mjs");
+  },
+);
