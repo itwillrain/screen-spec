@@ -1,10 +1,17 @@
-import { directory, folder, legacyLocation, loadDsl, type DslProject } from "./dsl-directory";
+import {
+  projectDiagnostics,
+  directory,
+  folder,
+  legacyLocation,
+  loadDsl,
+  type DslProject,
+} from "./dsl-directory";
 import { useScreen } from "../experiments/dsl-review/project";
 import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
 import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
-import { analyzeProject } from "@screen-spec/core";
-import { loadAllScreens, fetchLoader, type ScreenView } from "./screen-view";
+import type { ProjectTestData } from "@screen-spec/core";
+import { loadViewerProject, fetchLoader, type ScreenView } from "./screen-view";
 import { ScreenDetail } from "./ScreenDetail";
 import { ScreenGraph } from "./ScreenGraph";
 
@@ -44,7 +51,7 @@ function EditorPanel({ screen, onClose }: { screen: ScreenView; onClose: () => v
 type State =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; screens: ScreenView[]; project?: DslProject };
+  | ({ status: "ready"; project?: DslProject } & Awaited<ReturnType<typeof loadViewerProject>>);
 
 // 'overview' か画面 id
 type Selection = "overview" | string;
@@ -177,9 +184,9 @@ export function App() {
     const base = import.meta.env.BASE_URL;
     const specsBase = new URL(`${base}specs/`, window.location.origin).href;
     let cancelled = false;
-    Promise.all([loadAllScreens(specsBase, fetchLoader), loadDsl().catch(() => undefined)])
-      .then(([screens, project]) => {
-        if (!cancelled) setState({ status: "ready", screens, project });
+    Promise.all([loadViewerProject(specsBase, fetchLoader), loadDsl().catch(() => undefined)])
+      .then(([data, project]) => {
+        if (!cancelled) setState({ status: "ready", ...data, project });
       })
 
       .catch((e: unknown) => {
@@ -396,6 +403,9 @@ export function App() {
         </nav>
 
         <main id="main-content" className="page" ref={mainRef} tabIndex={-1}>
+          {state.unreadable.length > 0 && (
+            <p role="alert">一部のFixtureを検査できません。{state.unreadable.join("、")}</p>
+          )}
           {!state.project && <p role="alert">DSLの索引を読み込めません。従来の画面を表示します。</p>}
           {selectedEntry?.dsl && current && !editing && (
             <button
@@ -408,7 +418,13 @@ export function App() {
           {selected !== "overview" && !selectedEntry ? (
             <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
           ) : null}
-          {state.project && <DslSelection project={state.project} id={showDsl ? selected : undefined} />}
+          {state.project && (
+            <DslSelection
+              documents={state.projectTestData}
+              project={state.project}
+              id={showDsl ? selected : undefined}
+            />
+          )}
           {showDsl ? null : current && editing ? (
             <EditorPanel screen={current} onClose={() => setEditMode(false)} />
           ) : current ? (
@@ -451,11 +467,8 @@ export function App() {
                   ))}
                 {(() => {
                   const crossWarnings = [
-                    ...analyzeProject(
-                      screens.map((s) => ({ id: s.id, screen: s.resolvedScreen })),
-                      screens[0]?.projectTestData ?? [],
-                    ),
-                    ...(screens[0]?.componentGraph.diagnostics ?? []),
+                    ...projectDiagnostics(screens, state.projectTestData, state.project),
+                    ...state.componentGraph.diagnostics,
                   ];
                   return crossWarnings.length > 0 ? (
                     <section>
@@ -534,7 +547,15 @@ export function App() {
 }
 
 // Keep the definition cache mounted across selections, but never retain a live session.
-function DslSelection({ project, id }: { project: DslProject; id?: string }) {
+function DslSelection({
+  project,
+  id,
+  documents,
+}: {
+  project: DslProject;
+  id?: string;
+  documents: ProjectTestData[];
+}) {
   const { screen, failed, retry } = useScreen(project, folder, id);
   const [Panel, setPanel] = useState<Panel | null>();
   const needed = Boolean(id) && Panel === undefined;
@@ -569,5 +590,5 @@ function DslSelection({ project, id }: { project: DslProject; id?: string }) {
       </p>
     );
   if (!screen || !Panel) return <p role="status">DSLを読み込み中…</p>;
-  return <Panel key={id} screen={screen} />;
+  return <Panel key={id} screen={screen} documents={documents} />;
 }

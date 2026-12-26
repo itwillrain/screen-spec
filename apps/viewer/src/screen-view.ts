@@ -887,9 +887,7 @@ async function buildParsedView(
     sourceUri: entryUri,
     rawText,
     resolvedScreen: resolved.screen,
-    projectTestData: testDataDocuments
-      .filter(({ document }) => document.testData !== undefined)
-      .map(({ document, source }) => ({ testData: document.testData, source })),
+    projectTestData: projectFixtures(testDataDocuments),
     componentGraph: { components: [], usages: [], impacts: [], instanceImpacts: [], diagnostics: [] },
   };
 }
@@ -899,6 +897,11 @@ async function buildParsedView(
  * @param specsBaseUri specs ディレクトリの絶対 URL（末尾スラッシュ）
  */
 export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader): Promise<ScreenView[]> {
+  return (await loadViewerProject(specsBaseUri, read)).screens;
+}
+
+// A DSL-only project still has test data, even with an empty YAML manifest.
+export async function loadViewerProject(specsBaseUri: string, read: DocumentLoader) {
   // 参照解決、検証、一覧構築で同じスナップショットを使う。再読込時には共有しない。
   const documents = new Map<string, Promise<string>>();
   const load: DocumentLoader = (uri) => {
@@ -910,19 +913,41 @@ export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader)
   };
   const manifestText = await load(new URL("manifest.json", specsBaseUri).href);
   const files = JSON.parse(manifestText) as string[];
-  let testDataDocuments: Array<{ document: SpecDoc; source?: string }> = [];
+  // Missing manifest is supported for older deployments. Once a file is
+  // listed, report its failure without discarding unrelated fixture documents.
+  const unreadable: string[] = [];
+  let testDataFiles: string[] = [];
   try {
-    const testDataManifestText = await load(new URL("test-data-manifest.json", specsBaseUri).href);
-    const testDataFiles = JSON.parse(testDataManifestText) as string[];
-    testDataDocuments = await Promise.all(
-      testDataFiles.map(async (file) => ({
-        document: parseYaml(await load(new URL(file, specsBaseUri).href)) as SpecDoc,
-        source: file,
-      })),
-    );
+    const raw = await load(new URL("test-data-manifest.json", specsBaseUri).href);
+    try {
+      const list: unknown = JSON.parse(raw);
+      if (Array.isArray(list) && list.every((path) => typeof path === "string")) testDataFiles = list;
+      else unreadable.push("test-data-manifest.json");
+    } catch {
+      unreadable.push("test-data-manifest.json");
+    }
   } catch {
-    // testData manifest は任意。存在しない既存配信でも画面表示を継続する。
+    // Legacy deployments may omit the fixture manifest entirely.
   }
+  const results = await Promise.allSettled(
+    testDataFiles.map(async (source) => {
+      const document = parseYaml(await load(new URL(source, specsBaseUri).href)) as SpecDoc;
+      if (
+        !document?.testData ||
+        typeof document.testData.screen !== "string" ||
+        !document.testData.screen.trim() ||
+        !Array.isArray(document.testData.fixtures) ||
+        !document.testData.fixtures.every(validFixture)
+      )
+        throw new Error(source);
+      return { document, source };
+    }),
+  );
+  const testDataDocuments: Array<{ document: SpecDoc; source: string }> = [];
+  results.forEach((result, i) => {
+    if (result.status === "fulfilled") testDataDocuments.push(result.value);
+    else unreadable.push(testDataFiles[i]);
+  });
   let componentFiles: string[] = [];
   try {
     componentFiles = JSON.parse(
@@ -951,10 +976,11 @@ export async function loadAllScreens(specsBaseUri: string, read: DocumentLoader)
     ),
   ]);
   const componentGraph = buildComponentUsageGraph([...entries, ...componentDocuments]);
-  return entries.map(({ screen }) => {
+  const screens = entries.map(({ screen }) => {
     screen.componentGraph = componentGraph;
     return screen;
   });
+  return { screens, projectTestData: projectFixtures(testDataDocuments), componentGraph, unreadable };
 }
 
 /** ブラウザ向けの fetch ローダー。 */
@@ -965,3 +991,27 @@ export const fetchLoader: DocumentLoader = async (uri) => {
   }
   return res.text();
 };
+
+function projectFixtures(documents: Array<{ document: SpecDoc; source?: string }>): ProjectTestData[] {
+  return documents
+    .filter(({ document }) => document.testData !== undefined)
+    .map(({ document, source }) => ({ testData: document.testData, source }));
+}
+
+function validFixture(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !value.id.trim()
+  )
+    return false;
+  if (!("expected" in value)) return true;
+  const expected = value.expected;
+  if (!expected || typeof expected !== "object" || Array.isArray(expected)) return false;
+  return (
+    !("fields" in expected) ||
+    (expected.fields !== null && typeof expected.fields === "object" && !Array.isArray(expected.fields))
+  );
+}

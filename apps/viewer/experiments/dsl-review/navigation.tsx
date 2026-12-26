@@ -20,6 +20,16 @@ function navigate(hash: string, replace = false) {
   window.dispatchEvent(new Event(navigationEvent));
 }
 
+// An old field URL has no source revision. Resolve its ID against the
+// currently loaded program once, then share a revision-bound URL.
+export function replaceFieldLocation(name: string, revision: string, line: number) {
+  const url = new URL(location.href);
+  url.searchParams.delete("field");
+  url.searchParams.delete("tab");
+  url.hash = name + "/" + revision + "/L" + line;
+  navigate(url.href, true);
+}
+
 export function useReviewLocation<Name extends string>(names: Name[], initial: Name) {
   const hash = useSyncExternalStore(subscribe, currentHash);
   const [id, revision, anchor, ...rest] = hash.slice(1).split("/");
