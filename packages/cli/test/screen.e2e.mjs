@@ -18,7 +18,7 @@ function cli(args, status = 0, binary = compiler) {
     encoding: "utf8",
   });
   assert.equal(out.status, status, out.stderr);
-  if (status) {
+  if (status && !(args[0] === "verify" && (status === 3 || status === 4))) {
     assert.equal(out.stdout, "");
     assert.ok(out.stderr);
   }
@@ -642,4 +642,114 @@ test("canonical CSV and weekly screens preserve fixture expectations and legacy 
   rt.finishApply(rt.send("applyButton").id, true);
   assert.equal(rt.applied("assignments", key), 0);
   assert.equal(rt.status().state, "applied");
+});
+
+test("verify and coverage use observed DSL fields without reading a screen YAML", (t) => {
+  const save = fixture(t);
+  const domain = "examples/yabane/exchange.failed.domain.json";
+  const coverage = "examples/yabane/exchange.apply.coverage.json";
+  const fixtures = "examples/yabane/exchange.fixtures.yaml";
+  const run = (args, status = 0) => JSON.parse(cli(args, status).stdout);
+  const denied = run(["verify", csvScreen, "apply", domain]);
+  assert.deepEqual(denied.counts, { allowed: 0, denied: 4, inconclusive: 0 });
+  assert.equal(denied.status, "verified");
+  const config = JSON.parse(readFileSync(coverage, "utf8"));
+  const verify = (data, status) =>
+    run(["verify", csvScreen, "apply", save("domain.json", JSON.stringify(data))], status);
+  const preview = verify(config.domain, 3);
+  assert.equal(preview.counts.allowed, 2);
+  assert.equal(preview.counterexample.input.fields.candidateTaskCount, 1);
+  assert.equal(verify({ ...config.domain, maxInputs: 1 }, 4).exhaustive, false);
+  assert.equal(verify({ state: "preview", fields: { replace: [false] } }, 4).counts.inconclusive, 1);
+  const report = run(["coverage", csvScreen, "apply", coverage, fixtures]);
+  assert.deepEqual(
+    [report.coveredBranches, report.selectableBranches, report.ratio, report.domainComplete],
+    [2, 2, 1, true],
+  );
+  assert.deepEqual(
+    report.branches.map((b) => b.fixtureIds),
+    [["appendCandidate"], ["replaceCandidate"]],
+  );
+  assert.deepEqual(
+    report.branches.map((b) => b.id),
+    ["replace=false", "replace=true"],
+  );
+  assert.deepEqual(
+    run(["diagnose", csvScreen, "apply", save("diag.json", JSON.stringify(config.domain))]),
+    report.diagnostics,
+  );
+  assert.equal(
+    verify({ state: "preview", fields: { candidateTaskCount: [-1], replace: [false] } }, 4)
+      .inconclusiveExample.result.reason,
+    "type-mismatch",
+  );
+  const limited = save(
+    "limit.json",
+    JSON.stringify({ ...config, domain: { ...config.domain, maxInputs: 1 } }),
+  );
+  assert.equal(run(["coverage", csvScreen, "apply", limited, fixtures]).domainComplete, false);
+  const partial = save(
+    "partial.yaml",
+    JSON.stringify({
+      specVersion: "0.1",
+      testData: {
+        screen: "yabane-exchange",
+        fixtures: [
+          {
+            id: "one",
+            given: { observed: { candidateTaskCount: 1, replace: false } },
+            expected: { fields: { replace: true } },
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(run(["coverage", csvScreen, "apply", coverage, partial]).ratio, 0.5);
+  cli(["coverage", csvScreen, "apply", coverage, "examples/yabane/weekly.fixtures.yaml"], 1);
+  const changed = save("changed.screen", readFileSync(csvScreen, "utf8").replace("require hasTasks", ""));
+  assert.equal(
+    run(["verify", changed, "apply", save("preview.json", JSON.stringify(config.domain))], 3).counts.allowed,
+    4,
+  );
+  cli(["verify", csvScreen, "unknown", domain], 1);
+  const weekly = (fields, status) =>
+    run(
+      [
+        "verify",
+        weeklyScreen,
+        "applyPlan",
+        save("weekly.json", JSON.stringify({ state: "editing", fields })),
+      ],
+      status,
+    );
+  assert.equal(weekly({ previewReady: [false] }, 0).status, "verified");
+  assert.equal(weekly({ previewReady: [true] }, 3).status, "counterexample");
+  assert.equal(weekly({}, 4).status, "inconclusive");
+});
+test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", (t) => {
+  const save = fixture(t);
+  for (const [path, name, count] of [
+    [weeklyScreen, "weekly", 5],
+    [csvScreen, "exchange", 2],
+  ]) {
+    const args = ["--test-data", "examples/yabane/" + name + ".fixtures.yaml", "--format", "csv"];
+    const rows = (file) =>
+      cli(["testgen", file, ...args])
+        .stdout.split("\n")
+        .filter((line) => line.startsWith("fixture."));
+    const expected = rows("examples/yabane/" + name + ".screen.yaml");
+    assert.equal(expected.length, count);
+    assert.deepEqual(rows(path), expected);
+    const isolated = save(name + ".screen", readFileSync(path, "utf8"));
+    args[1] = save(name + ".yaml", readFileSync(args[1], "utf8").replace("screen: yabane-", "screen: "));
+    assert.deepEqual(rows(isolated), expected);
+    const invalid = save(
+      "unknown.yaml",
+      JSON.stringify({
+        testData: { screen: name, fixtures: [{ id: "invalid", expected: { fields: { unknown: true } } }] },
+      }),
+    );
+    cli(["testgen", isolated, "--test-data", invalid], 1);
+  }
+  cli(["testgen", weeklyScreen, "--test-data", "examples/yabane/exchange.fixtures.yaml"], 1);
 });
