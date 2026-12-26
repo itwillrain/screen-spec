@@ -180,19 +180,10 @@ function Timeline<T extends Session>({
             </strong>
             <p>{selected.result}</p>
             {lineFor && (
-              <>
-                <p>
-                  採用候補 {selected.before.採用候補} → {selected.after.採用候補} ／ 入替{" "}
-                  {selected.before.入替} → {selected.after.入替} ／ 反映 {selected.before.反映操作} →{" "}
-                  {selected.after.反映操作}
-                </p>
-                <SourceButton
-                  name="csv"
-                  example={example}
-                  line={lineFor(example.source, selected.operations.at(-1)!.event)}
-                  label="この手順の定義へ"
-                />
-              </>
+              <p>
+                採用候補 {selected.before.採用候補} → {selected.after.採用候補} ／ 入替 {selected.before.入替}{" "}
+                → {selected.after.入替} ／ 反映 {selected.before.反映操作} → {selected.after.反映操作}
+              </p>
             )}
             <Difference before={selected.before} after={selected.after} />
           </div>
@@ -215,6 +206,14 @@ function Timeline<T extends Session>({
             )}
             <button onClick={() => replay(index)}>ここまで再生</button>
             <button onClick={() => replay(steps.length - 1)}>全手順を再生</button>
+            {lineFor && (
+              <SourceButton
+                name="csv"
+                example={example}
+                line={lineFor(example.source, selected.operations.at(-1)!.event)}
+                label="この手順の定義へ"
+              />
+            )}
           </div>
           <p aria-live="polite">
             {current?.message ?? "初期状態から再生して記録と照合します。操作中の画面は変わりません。"}
