@@ -1,6 +1,7 @@
 import { generateTestItems, type ProjectTestData } from "@screen-spec/core";
 import { toViewerIr } from "@screen-spec/core/runtime";
 import { memo, useState, useLayoutEffect } from "react";
+import { Matrix } from "./Matrix";
 import { Integrated } from "../experiments/dsl-review/integrated";
 import {
   replaceFieldLocation,
@@ -41,7 +42,11 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       <p>応答は模擬データです。別の画面に移動すると操作履歴を消去します。</p>
       <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
-      <Integrated key={reset} name={screen.kind} ir={screen.ir} example={screen} />
+      {screen.kind === "matrix" ? (
+        <Matrix key={reset} ir={screen.ir} />
+      ) : (
+        <Integrated key={reset} name={screen.kind} ir={screen.ir} example={screen} />
+      )}
       {line !== undefined && <SourceDialog example={screen} line={line} close={close} />}
       <FixtureList screen={screen} documents={documents} />
       <details open={editing || tab === "raw"}>

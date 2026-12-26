@@ -1,0 +1,14 @@
+{
+  "initial": { "auditRows": [] },
+  "observe": ["searchButton", "empty", "totalCount", "currentPage"],
+  "steps": [
+    { "send": "loadedButton" },
+    { "send": "actor", "value": "a" },
+    { "send": "dateFrom", "value": "2026-12-21" },
+    { "send": "searchButton" },
+    { "send": "searchButton" },
+    { "respond": 4, "response": { "kind": "failure" } },
+    { "send": "searchButton" },
+    { "respond": 7, "response": { "kind": "success", "result": { "data": [], "total": 0, "page": 1, "pageSize": 20 } } }
+  ]
+}

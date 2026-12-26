@@ -30,7 +30,7 @@ async function check(browser, url, width) {
     const click = (name) => button(name).click({ timeout: 4000 });
     await page.goto(url);
     await expect(page.locator("table.fields").getByText("yabane-exchange", { exact: true })).toHaveCount(1);
-    for (const id of ["yabane-exchange", "yabane-weekly"])
+    for (const id of ["yabane-exchange", "yabane-weekly", "yabane-matrix"])
       await expect(page.locator('[data-nav-id="' + id + '"]')).toHaveCount(1);
     await click("yabane-exchange");
     await expect(page.locator(".dsl-review h1")).toHaveText("CSV取り込み");
@@ -101,6 +101,7 @@ async function check(browser, url, width) {
       ["exchange", "applyButton"],
       ["weekly", "weeklyRate"],
       ["weekly", "applyButton"],
+      ...["a14", "a21", "b14", "b21"].map((id) => ["matrix", id]),
     ]) {
       await page.goto(url + "?screen=yabane-" + id + "&tab=fields&field=" + field);
       await expect(page.getByRole("dialog")).toHaveAccessibleDescription(new RegExp(" " + field + " "));
@@ -117,9 +118,17 @@ async function check(browser, url, width) {
     await expect(page.getByText(/旧YAMLの診断/)).toBeVisible();
     await page.goto(url + "?screen=yabane-weekly&tab=tests");
     await expect(page.locator("[data-fixture]").first()).toBeVisible();
+    await page.goto(url + "?screen=yabane-matrix&tab=tests");
+    await expect(page.locator("[data-fixture]")).toHaveCount(2);
+    await expect(page.getByLabel(/鈴木 2026-12-14/)).toBeDisabled();
+    await page.getByLabel(/鈴木 2026-12-21/).fill("65");
+    await click("b21 を変更");
+    await expect(page.locator(".dsl-review [role=status]")).toContainText("b / 2026-12-21 / 65");
+    await click("初期状態に戻す");
+    await expect(page.getByLabel(/鈴木 2026-12-21/)).toHaveValue("30");
     await page.unroute("**/specs/manifest.json");
     await page.route("**/dsl/first.json", (route) => route.fulfill({ status: 503 }));
-    await page.goto(url + "?screen=yabane-matrix");
+    await page.goto(url + "?screen=audit-log");
     await expect(page.getByText(/DSLの索引を読み込めません/)).toBeVisible();
     await expect(page.getByRole("tab").first()).toBeVisible();
     assert.deepEqual(errors, []);
@@ -190,7 +199,7 @@ async function checkFixtures(browser, url) {
       page.route("**/specs/" + name + ".json", (route) => route.fulfill({ json: files() }));
     await manifest("manifest", () => screens.map((id) => "yabane/" + id + ".screen.yaml"));
     await manifest("test-data-manifest", () => [
-      ...legacy.map((id) => "yabane/" + id + ".fixtures.yaml"),
+      ...[...legacy, "matrix"].map((id) => "yabane/" + id + ".fixtures.yaml"),
       ...extra,
     ]);
     await manifest("component-manifest", () => []);
@@ -203,7 +212,7 @@ async function checkFixtures(browser, url) {
       await page.goto(url);
       await expect(nav("exchange")).toHaveCount(1);
       await expect(nav("weekly")).toHaveCount(1);
-      await expect(page.locator("[data-nav-id]")).toHaveCount(screens.includes("matrix") ? 3 : 2);
+      await expect(page.locator("[data-nav-id]")).toHaveCount(3);
     };
     const cases = {
       exchange: {
@@ -218,13 +227,7 @@ async function checkFixtures(browser, url) {
         afterEnd: "weeklyRate=0",
       },
     };
-    for (const keep of [
-      ["matrix", ...legacy],
-      ["matrix", "exchange"],
-      ["matrix", "weekly"],
-      ["matrix"],
-      [],
-    ]) {
+    for (const keep of [[...legacy], ["exchange"], ["weekly"], []]) {
       screens = keep.filter(hasLegacy);
       await open();
       await expect(warnings).toHaveCount(0);
@@ -265,7 +268,7 @@ async function checkFixtures(browser, url) {
       await expect(warnings).toContainText("invalid.fixtures.yaml");
     }
     // A field present only in the legacy document must not pass as a DSL field.
-    screens = ["matrix", ...legacy].filter(hasLegacy);
+    screens = legacy.filter(hasLegacy);
     extra = [];
     await page.route("**/specs/dsl/first.json", async (route) => {
       const response = await route.fetch();
@@ -285,7 +288,7 @@ async function checkFixtures(browser, url) {
     await expect(page.locator("[data-fixture]")).toHaveCount(5);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Viewer fixture checks: five manifests, seven cases, invalid references and missing data",
+      "PASS Viewer fixture checks: four manifests, seven CSV and weekly cases, invalid references and missing data",
     );
   } finally {
     await context.close();

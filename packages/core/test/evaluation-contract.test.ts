@@ -30,7 +30,15 @@ test("編集の判定表が参照する権限と分岐が画面例に存在す�
 });
 
 test("期間と試算の全組み合わせを含み、セルの期待値は期間内と期間外の表示契約に対応する", () => {
-  const matrix = example("yabane/matrix.screen.yaml");
+  const { testData } = example("yabane/matrix.fixtures.yaml") as {
+    testData: {
+      fixtures: {
+        expected: { fields: Record<string, number | string> };
+        given: { members: { id: string; from?: string }[] };
+      }[];
+    };
+  };
+  expect(testData.fixtures).toHaveLength(2);
   const pairs = new Set<string>();
   for (const { input, expected } of weeklyCases) {
     if (!("inPeriod" in input)) {
@@ -39,10 +47,12 @@ test("期間と試算の全組み合わせを含み、セルの期待値は期�
     }
     pairs.add(`${input.inPeriod}/${input.previewReady}`);
     const field = input.inPeriod ? "a14" : "b14";
-    expect(matrix).toHaveProperty(["screen", "events", "openMatrix", "expects", "fields", field], {
-      value: 0,
-      enabled: expected.edit === "allowed",
-    });
+    for (const { given, expected: initial } of testData.fixtures) {
+      expect(initial.fields[field]).toBe(0);
+      const member = given.members.find((m) => m.id === field[0]);
+      expect(member).toBeDefined();
+      expect(!member?.from || member.from <= "2026-12-14").toBe(expected.edit === "allowed");
+    }
   }
   expect(pairs.size).toBe(4);
 });

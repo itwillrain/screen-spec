@@ -4,7 +4,7 @@
 
 画面の振る舞いを一度記述し、設計レビュー、実装、テストで共有するための言語とツールです。
 
-新しい画面は [専用DSL（`.screen`）](docs/domain/quickstart.md) で書き始められます。YabaneのCSV・週別はDSLを正本とし、CLIで検査・再生し、Viewerで確認できます。[移行中の画面](https://github.com/itwillrain/screen-spec/issues/116)では従来の `.screen.yaml` を引き続き編集してください。同じ画面を二重管理する必要はありません。
+新しい画面は [専用DSL（`.screen`）](docs/domain/quickstart.md) で書き始められます。YabaneのCSV・週別・2名×2週はDSLを正本とし、CLIで検査・再生し、Viewerで確認できます。[移行中の画面](https://github.com/itwillrain/screen-spec/issues/116)では従来の `.screen.yaml` を引き続き編集してください。同じ画面を二重管理する必要はありません。
 
 ## 現行版の機能
 
@@ -182,7 +182,7 @@ pnpm --filter @screen-spec/docs run build   # 静的ビルド（apps/docs/dist�
 
 ## ビューア（Swagger UI 型）
 
-設計書を閲覧するクライアント SPA。CSV・週別はDSLから生成した共通IRとFixtureを使う。旧画面YAMLはブラウザで `$ref` を解決・検証する。
+設計書を閲覧するクライアント SPA。CSV・週別・2名×2週はDSLから生成した共通IRとFixtureを使う。旧画面YAMLはブラウザで `$ref` を解決・検証する。
 複数画面（`*.screen.yaml`）を一覧し、各画面の項目・状態遷移図・API 連携、および**画面間遷移図**を表示する。
 
 ```bash

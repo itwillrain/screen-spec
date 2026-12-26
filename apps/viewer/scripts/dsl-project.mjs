@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareScreens } from "../experiments/dsl-review/compile.mjs";
+import { compile, prepareScreens } from "../experiments/dsl-review/compile.mjs";
 
 // Public builds use only checked-in examples and built-in changes. Never read
 // SCREEN_REVIEW_AFTER, which can point at private review material.
@@ -28,6 +28,7 @@ export function writeDslProject(out) {
     for (const [id, kind, example] of [
       ["yabane-exchange", "csv", csv],
       ["yabane-weekly", "weekly", weekly],
+      ["yabane-matrix", "matrix", compile("examples/yabane/screens/matrix.screen", 1)],
     ]) {
       if (!example.ir) throw new Error(example.path + ": " + example.diagnostic.message);
       const item = { id, kind, title: example.ir.title };

@@ -769,6 +769,7 @@ test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", async (
   for (const [path, name, count] of [
     [weeklyScreen, "weekly", 5],
     [csvScreen, "exchange", 2],
+    ["examples/yabane/screens/matrix.screen", "matrix", 2],
   ]) {
     const args = ["--test-data", "examples/yabane/" + name + ".fixtures.yaml", "--format", "csv"];
     const rows = (file) =>
@@ -804,7 +805,7 @@ test("validate resolves project fixtures against compiled screens and keeps real
   const save = fixture(t);
   const csv = "examples/yabane/exchange.fixtures.yaml";
   const weeklyData = "examples/yabane/weekly.fixtures.yaml";
-  const matrix = "examples/yabane/matrix.screen.yaml";
+  const matrix = "examples/yabane/screens/matrix.screen";
   const validate = (...files) => cli(["validate", ...files]);
   const result = validate(
     csv,
@@ -962,4 +963,160 @@ test("DSL quickstart diagnoses the typo and verifies the corrected screen", (t) 
     [false, true, true],
   );
   assert.equal(trace.steps[2].after.state, "applied");
+});
+
+test("matrix DSL preserves cell IDs, state, event keys and nullable rates", async (t) => {
+  const file = "examples/yabane/screens/matrix.screen";
+  const save = fixture(t);
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = JSON.parse(cli(["compile", file]).stdout);
+  const fields = ["a14", "a21", "b14", "b21"];
+  const fixtures = await casesFor("matrix");
+  for (const { given, expected } of fixtures) {
+    const initial = {};
+    for (const member of given.members) {
+      for (const day of ["14", "21"]) {
+        const id = member.id + day;
+        const view = ir.views.find((v) => v.id === id);
+        const week = "2026-12-" + day;
+        assert.equal(view.change.name, "changeWeek");
+        assert.deepEqual(view.change.args.slice(0, 2), [member.id, week]);
+        const inPeriod = !member.from || member.from <= week;
+        initial[view.bind[0]] = inPeriod ? (member.weeks[week] ?? null) : 0;
+        if (id === "b14") initial.b14InPeriod = inPeriod;
+      }
+    }
+    const rt = createCompiledRuntime(ir, initial);
+    assert.equal(rt.snapshot().state, "opening");
+    assert.equal(rt.send("a14", { value: 12 }), false);
+    rt.send("openButton");
+    assert.equal(rt.snapshot().state, "ready");
+    const values = () => Object.fromEntries(fields.map((id) => [id, rt.read(id) ?? ""]));
+    assert.deepEqual(values(), expected.fields);
+    assert.equal(rt.send("b14", { value: 70 }), false);
+    for (const value of [-1, 101, 1.5, "", false]) assert.equal(rt.send("b21", { value }), false);
+    assert.deepEqual(values(), expected.fields);
+    rt.send("b21", { value: 65 });
+    assert.equal(rt.snapshot().state, "edited");
+    assert.deepEqual(values(), { ...expected.fields, b21: 65 });
+    assert.equal(rt.snapshot().data.memberId, "b");
+    assert.equal(rt.snapshot().data.weekStart, "2026-12-21");
+    assert.equal(rt.send("a21", { value: 10 }), false);
+  }
+  const earlier = createCompiledRuntime(ir, { b14InPeriod: true, b14Value: 50 });
+  earlier.send("openButton");
+  assert.equal(earlier.read("b14"), 50);
+  assert.notEqual(earlier.send("b14", { value: 0 }), false);
+  assert.equal(earlier.read("b14"), 0);
+  const plan = { observe: fields, steps: [{ send: "openButton" }, { send: "a14", value: null }] };
+  const result = JSON.parse(cli(["trace", file, save("matrix.json", JSON.stringify(plan))]).stdout);
+  assert.deepEqual(
+    result.steps[0].after.items.map((x) => x.available),
+    [true, true, false, true],
+  );
+  assert.ok(result.initial.items.every((item) => !item.available));
+  assert.ok(result.steps[1].after.items.every((item) => !item.available));
+  assert.equal(result.steps[1].after.state, "edited");
+  assert.equal(result.steps[1].after.items[0].value, null);
+  cli(["testgen", file, "--test-data", "examples/yabane/matrix.fixtures.yaml"]);
+});
+
+test("audit DSL sends the OpenAPI query, updates the table and permits retry", async (t) => {
+  const save = fixture(t);
+  const file = "examples/pages/audit/log.screen";
+  const options = ["--contracts", "examples/pages/audit/contracts.tsv"];
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const ir = JSON.parse(cli(["compile", file, ...options]).stdout);
+  const { parseYaml } = await import("@screen-spec/core");
+  const { screen } = parseYaml(readFileSync("examples/pages/audit/log.screen.yaml", "utf8"));
+  const binding = screen.apiBindings.listAuditLogs;
+  const api = parseYaml(readFileSync(resolve("examples/pages/audit", binding.openapi.specRef), "utf8")).paths[
+    "/audit-logs"
+  ].get;
+  assert.equal(api.operationId, binding.openapi.operationId);
+  assert.deepEqual(
+    api.parameters.map((p) => p.name),
+    Object.keys(binding.request.query),
+  );
+  assert.equal(api.parameters.find((p) => p.name === "page").schema.default, 1);
+  for (const id of Object.keys(screen.fields))
+    assert.ok(
+      ir.views.some((view) => view.id === id),
+      id,
+    );
+  for (const [name, event] of Object.entries(screen.events)) {
+    const action = ir.actions.find((a) => a.name === name);
+    assert.deepEqual(action.from, [event.from]);
+    if (event.action) {
+      const fetch = ir.actions.find((a) => a.name === action.start.effects[0][1].name);
+      assert.equal(fetch.call.api, "Audit." + event.action.apiCall);
+      assert.equal(fetch.call.pending, event.to);
+      assert.equal(fetch.call.success.to, screen.events.onLoaded.to);
+    } else assert.equal(action.start.to, event.to);
+  }
+  const row = { id: "e", occurredAt: "2026-12-21T00:00:00Z", actor: "a", action: "edit", target: "t" };
+  const result = { data: [row], total: 35, page: 2, pageSize: 20 };
+  const initial = { auditRows: [] };
+  const rt = createCompiledRuntime(ir, initial);
+  assert.equal(rt.send("searchButton"), false);
+  rt.send("loadedButton");
+  assert.equal(rt.send("pageInput", { value: null }), false);
+  assert.equal(rt.send("pageInput", { value: 0 }), false);
+  rt.send("actor", { value: "a" });
+  rt.send("dateFrom", { value: "2026-12-21" });
+  for (const id of ["logoutButton", "navigationButton"]) {
+    assert.deepEqual(rt.send(id), []);
+    assert.equal(rt.snapshot().state, "loaded");
+  }
+  for (const [id, page] of [
+    ["searchButton", 1],
+    ["pageButton", 2],
+    ["sortButton", 2],
+  ]) {
+    if (id === "pageButton") rt.send("pageInput", { value: 2 });
+    const [req] = rt.send(id);
+    assert.equal(req.api, "Audit.listAuditLogs");
+    assert.deepEqual(req.args, ["a", "2026-12-21", page]);
+    assert.equal(rt.snapshot().state, "loading");
+    for (const other of ["searchButton", "pageButton", "sortButton", "loadedButton"])
+      assert.equal(rt.send(other), false);
+    assert.equal(rt.reply(req.id, { kind: "success", result: { ...result, total: "bad" } }), false);
+    assert.deepEqual(rt.reply(req.id, { kind: "success", result }), []);
+    assert.equal(rt.reply(req.id, { kind: "failure" }), false);
+    const { state, data } = rt.snapshot();
+    assert.equal(state, "loaded");
+    for (const [path, source] of Object.entries(binding.response.mapping))
+      assert.deepEqual(data[path.slice("data.".length)], result[source]);
+    assert.equal(rt.read("row.operator", ["e"]), "a");
+    assert.deepEqual(
+      [data.auditRows, data.auditTotal, data.auditPage, data.auditPageSize],
+      [[row], 35, 2, 20],
+    );
+  }
+  const [failure] = rt.send("searchButton");
+  rt.reply(failure.id, { kind: "failure" });
+  assert.deepEqual(rt.snapshot().data.auditRows, [row]);
+  const [retry] = rt.send("searchButton");
+  rt.reply(retry.id, { kind: "success", result: { ...result, data: [], total: 0, page: 1 } });
+  assert.deepEqual(rt.snapshot().data.auditRows, []);
+  const plan = {
+    initial,
+    steps: [
+      { send: "loadedButton" },
+      { send: "searchButton" },
+      { respond: 2, response: { kind: "success", result } },
+    ],
+  };
+  const replay = JSON.parse(
+    cli(["trace", file, save("audit.json", JSON.stringify(plan)), ...options]).stdout,
+  );
+  assert.deepEqual(replay.steps[1].requests, ["Audit.listAuditLogs"]);
+  assert.equal(replay.steps[2].after.state, "loaded");
+  const example = JSON.parse(cli(["trace", file, "examples/pages/audit/search.json", ...options]).stdout);
+  assert.deepEqual(
+    example.steps.map((x) => x.accepted),
+    [true, true, true, true, false, true, true, true],
+  );
+  assert.equal(example.steps.at(-1).after.state, "loaded");
+  cli(["testgen", file, ...options]);
 });

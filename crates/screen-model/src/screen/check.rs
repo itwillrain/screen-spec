@@ -246,7 +246,7 @@ impl<'s> Checker<'s> {
             }
             "input" => {
                 let t = match n.get("widget").unwrap().text {
-                    "number" => "int",
+                    "number" => "int?",
                     "checkbox" => "bool",
                     _ => "string",
                 };

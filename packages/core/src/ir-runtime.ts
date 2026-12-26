@@ -292,7 +292,7 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
       else start(e[1], env, row, out, depth + 1);
     }
   }
-  function start(inv: Invoke, env: Values, row: Values | undefined, out: Request[], depth: number) {
+  function prepare(inv: Invoke, env: Values, depth: number) {
     const action = actions.get(inv.name);
     requireValue(
       depth <= actions.size &&
@@ -310,6 +310,10 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
     const current = [...model.pending].find(([, p]) => p.scope === scope);
     if (current && c?.mode === "reject") throw denied;
     if (action.guard !== null) requireValue(bool(evaluate(action.guard, locals)));
+    return { action, locals, c, scope, current };
+  }
+  function start(inv: Invoke, env: Values, row: Values | undefined, out: Request[], depth: number) {
+    const { action, locals, c, scope, current } = prepare(inv, env, depth);
     if (current) model.pending.delete(current[0]);
     model.failed.delete(action.name);
     apply(action.start, locals, row, out, depth);
@@ -338,11 +342,12 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
         requireValue(event === "click" || event === "enter" || event === "change");
         if (Object.hasOwn(input, "value")) {
           requireValue(v.bind && ["number", "text", "checkbox"].includes(v.kind));
-          if (v.range) {
+          if (v.range && input.value !== null) {
             const n = integer(input.value);
             requireValue(n >= integer(evaluate(v.range[0], env)) && n <= integer(evaluate(v.range[1], env)));
           }
           assign(v.bind, input.value, env);
+          if (input.value === null) validateData();
         }
         const inv = v[event];
         if (inv) start(inv, env, row, out, 0);
@@ -433,7 +438,9 @@ export function createScreenEngine(ir: ScreenIr, initial: Values) {
     available(id: string, key?: string[]) {
       const before = model;
       try {
-        const { view } = locate(id, key);
+        const { view, env } = locate(id, key);
+        // Check the current guard without cloning the screen or executing effects for each cell.
+        if (view.change) prepare(view.change, env, 0);
         return view.click ? runtime.send(id, { key }) !== false : !!view.bind;
       } catch (e) {
         if (e === denied) return false;

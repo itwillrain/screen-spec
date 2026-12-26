@@ -1,0 +1,53 @@
+screen AuditLog "監査ログ画面" {
+  model AuditRow { id string occurredAt string actor string action string target string }
+  model AuditPage { data AuditRow[] total int page int pageSize int }
+  data {
+    auditRows: AuditRow[]
+    auditTotal: int = 0
+    auditPage: int = 1
+    auditPageSize: int = 20
+  }
+  draft { actorQuery: string = "" dateQuery: string = "" requestedPage: int = 1 }
+  state { initial loading, loaded }
+
+  button loadedButton "初回取得完了" -> onLoaded when loading && !fetchLogs.pending
+  text actor "操作者" bind actorQuery when loaded
+  text dateFrom "開始日" bind dateQuery when loaded
+  button searchButton "検索する" -> search
+  number pageInput "移動先" bind requestedPage when loaded { range 1..2147483647 }
+  button pageButton "ページ移動" -> changePage
+  button sortButton "並べ替え" -> sortAuditLogs
+  button navigationButton "ユーザー一覧" -> navigateFromSidebar
+  button logoutButton "ログアウト" -> logout
+
+  repeat row in auditRows key row.id {
+    label timestamp "日時" = row.occurredAt
+    label operator "操作者" = row.actor
+    label operation "操作" = row.action
+    label subject "対象" = row.target
+  }
+  label empty "監査ログはありません" when loaded && auditRows.empty
+  label totalCount "総件数" = auditTotal
+  label currentPage "現在ページ" = auditPage
+  label pageSize "表示件数" = auditPageSize
+
+  action onLoaded: loading -> loaded require !fetchLogs.pending
+  action navigateFromSidebar: loaded -> loaded
+  action logout: loaded -> loaded
+  action search: loaded { run fetchLogs(1) }
+  action changePage: loaded { run fetchLogs(requestedPage) }
+  action sortAuditLogs: loaded { run fetchLogs(auditPage) }
+  action fetchLogs(page: int): loaded {
+    call Audit.listAuditLogs(actorQuery, dateQuery, page) {
+      concurrency reject
+      pending -> loading
+      success -> loaded {
+        auditRows = result.data
+        auditTotal = result.total
+        auditPage = result.page
+        auditPageSize = result.pageSize
+      }
+      failure -> loaded { show "監査ログを取得できませんでした" }
+    }
+  }
+}
