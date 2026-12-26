@@ -398,3 +398,171 @@ test("ordinary screen rules and actions govern embedded array controls", async (
   assert.equal(rt.finishApply(pending.id, true), false);
   assert.equal(rt.snapshot().state, "editing");
 });
+
+test("viewer contract and deterministic full-screen replay", async (t) => {
+  const { toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
+  const save = fixture(t);
+  const docs = readFileSync("docs/domain/composition-syntax.md", "utf8").split("```text");
+  const source = docs[1].split("```")[0];
+  const file = save("exchange.screen", source);
+  const ir = JSON.parse(cli(["compile", file]).stdout);
+  const viewer = toViewerIr(ir);
+  assert.equal(viewer.format, "viewer-v1");
+  assert.equal(viewer.items.find((x) => x.id === "applyButton").kind, "button");
+  const read = { input: "read", flow: "importCsv", data: { csv: "private CSV" } };
+  const success = (to, count) => ({ reply: "success", to, data: { candidate: "private candidate", count } });
+  const plan = {
+    observe: ["candidateTaskCount", "replace", "applyButton"],
+    steps: [
+      read,
+      { cancel: "cancelRead", to: 1 },
+      success(1, 2),
+      read,
+      success(4, 0),
+      read,
+      success(6, 2),
+      { send: "replace", value: true },
+      read,
+      { reply: "failure", to: 9, data: { error: "private error" } },
+      read,
+      success(11, 2),
+      { send: "applyButton" },
+      { send: "applyButton" },
+    ],
+  };
+  const result = replayScreen(viewer, plan);
+  const trace = (p, status = 0) => cli(["trace", file, save("trace.json", JSON.stringify(p))], status).stdout;
+  assert.deepEqual(JSON.parse(trace(plan)), result);
+  assert.deepEqual(replayScreen(viewer, plan), result);
+  assert.ok(!JSON.stringify(result).includes("private"));
+  const rows = result.steps;
+  assert.equal(rows[2].accepted, false);
+  assert.equal(rows[4].after.items[0].value, 0);
+  assert.equal(rows[4].after.items[1].visible, false);
+  assert.equal(rows[6].after.items[2].available, true);
+  assert.equal(rows[9].after.items[0].value, null);
+  assert.equal(rows[9].after.flows.importCsv, "failed");
+  assert.equal(rows[11].after.items[1].value, true);
+  assert.deepEqual(rows[12].requests, ["updatePlan"]);
+  assert.equal(rows[13].accepted, false);
+  for (const bad of [
+    { send: "missing" },
+    { send: "replace", input: "read" },
+    { reply: "success", to: 1 },
+    { send: "applyButton", value: 1 },
+  ])
+    trace({ steps: [bad] }, 2);
+  assert.throws(() => toViewerIr({ ...ir, format: "composition-v2" }));
+});
+test("full-screen weekly replay ignores superseded previews and late apply", async (t) => {
+  const { toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
+  const viewer = toViewerIr(composed(t, 2));
+  const key = ["a", "w"];
+  assert.deepEqual(viewer.items.find((x) => x.id === "weeklyRate").keys, ["member", "week"]);
+  const preview = { preview: "assignments" };
+  const edit = (value) => ({ send: "weeklyRate", key, value });
+  const apply = { send: "applyButton" };
+  const result = replayScreen(viewer, {
+    initial: { assignments: [{ member: "a", week: "w", standard: 80, inPeriod: true }] },
+    observe: [{ id: "weeklyRate", key, fields: ["effective"] }, "applyButton"],
+    steps: [
+      preview,
+      edit(0),
+      { resolve: 1, ok: true },
+      preview,
+      { resolve: 4, ok: true },
+      apply,
+      edit(50),
+      { finish: 6, ok: true },
+      preview,
+      { resolve: 9, ok: true },
+      apply,
+      { finish: 11, ok: false },
+      apply,
+      { finish: 13, ok: true },
+    ],
+  });
+  assert.equal(result.initial.items[0].fields.effective, 80);
+  assert.equal(result.steps[1].after.items[0].fields.effective, 0);
+  assert.equal(result.steps[2].accepted, false);
+  assert.equal(result.steps[7].accepted, false);
+  assert.equal(result.steps[11].after.items[0].applied, null);
+  assert.equal(result.steps[13].after.items[0].applied, 50);
+  assert.equal(result.steps[13].after.state, "applied");
+});
+test("ordinary screen: keyed inputs, source lines and host responses", async (t) => {
+  const { toViewerIr, replayScreen } = await import("@screen-spec/core/runtime");
+  const save = fixture(t);
+  const source = readFileSync("docs/domain/action-grammar.md", "utf8").split("```screen")[1].split("```")[0];
+  const file = save("cart.screen", source);
+  const viewer = toViewerIr(JSON.parse(cli(["compile", file, "--contracts", contracts]).stdout));
+  const id = "CartBody.item.quantity";
+  const item = viewer.items.find((x) => x.id === id);
+  assert.deepEqual(item.keys, ["id"]);
+  assert.match(source.split("\n")[item.line - 1], /number quantity/);
+  const key = ["chair"];
+  const plan = {
+    initial: { items: [{ id: "chair", quantity: 1, limit: 3 }] },
+    observe: [{ id, key }, "CartBody.next"],
+    steps: [
+      { send: id, key, value: 4 },
+      { send: id, key, value: 2 },
+      { respond: 2, response: { kind: "success", result: { id: "secret", total: 100 } } },
+      { send: "CartBody.consent", value: true },
+      { send: "CartBody.next" },
+    ],
+  };
+  const result = replayScreen(viewer, plan);
+  assert.equal(result.steps[0].accepted, false);
+  assert.deepEqual(result.steps[1].requests, ["Store.quote"]);
+  assert.equal(result.steps[4].after.state, "reviewing");
+  assert.deepEqual(
+    JSON.parse(
+      cli(["trace", file, save("cart.json", JSON.stringify(plan)), "--contracts", contracts]).stdout,
+    ),
+    result,
+  );
+});
+
+test("Catalog Viewer and CLI share a keyed replay without touching the live session", async (t) => {
+  const { toViewerIr, createCompiledRuntime, replayScreen } = await import("@screen-spec/core/runtime");
+  const file = "experiments/ir-verification/catalog.screen";
+  const viewer = toViewerIr(JSON.parse(cli(["compile", file]).stdout));
+  assert.deepEqual(JSON.parse(cli(["compile", file, "--viewer"]).stdout), viewer);
+  cli(["compile", exchange, "--viewer"], 2);
+  const products = [
+    { id: "a", quantity: 1, limit: 2 },
+    { id: "b", quantity: 1, limit: 4 },
+  ];
+  const initial = { products };
+  const live = createCompiledRuntime(viewer.program, initial);
+  const id = "product.quantity";
+  assert.equal(viewer.items.find((x) => x.id === id).rows, "products");
+  const plan = {
+    initial,
+    observe: [
+      { id, key: ["a"] },
+      { id, key: ["b"] },
+    ],
+    steps: [
+      { send: id, key: ["a"], value: 3 },
+      { send: id, key: ["b"], value: 3 },
+      { replaceRows: "products", rows: [...products].reverse() },
+      { send: id, key: ["a"], value: 2 },
+    ],
+  };
+  const result = replayScreen(viewer, plan);
+  assert.deepEqual(
+    result.steps.map((s) => s.accepted),
+    [false, true, true, true],
+  );
+  assert.deepEqual(
+    result.steps[3].after.items.map((x) => x.value),
+    [2, 1],
+  );
+  assert.equal(live.read(id, ["a"]), 1);
+  assert.deepEqual(
+    JSON.parse(cli(["trace", file, fixture(t)("catalog.json", JSON.stringify(plan))]).stdout),
+    result,
+  );
+});
