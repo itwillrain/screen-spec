@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { createCompiledRuntime } from "@screen-spec/core/runtime";
+import { editSession } from "../../examples/pages/users/access.mjs";
+import { checkUpdate } from "./handoff.mjs";
+
+// Independent expectations from #233. No role is inferred from the selected row.
+const policy = {
+  admin: { view: true, edit: true, role: true },
+  editor: { view: true, edit: true, role: false },
+  viewer: { view: true, edit: false, role: false },
+  missing: { view: false, edit: false, role: false },
+};
+const person = (id, role) => ({
+  id,
+  role,
+  name: "Person " + id,
+  email: id + "@example.test",
+  status: "active",
+});
+
+function select(list, rows) {
+  const session = createCompiledRuntime(list, { userRows: rows });
+  assert.deepEqual(session.send("loadedButton"), []);
+  session.send("keyword", { value: "Person" });
+  for (const button of ["searchButton", "sortButton"]) {
+    const [q] = session.send(button);
+    assert.equal(q.args[0], "Person");
+    const data = button === "sortButton" ? rows.toReversed() : rows;
+    assert.deepEqual(
+      session.reply(q.id, { kind: "success", result: { data, total: 2, page: 1, pageSize: 20 } }),
+      [],
+    );
+    assert.deepEqual(session.send("loadedButton"), []);
+  }
+  assert.deepEqual(session.send("row.open", { key: ["B"] }), []);
+  return session.snapshot().data.selectedId;
+}
+
+function route(edit, id, query = "") {
+  if (typeof id !== "string" || !id.trim())
+    throw Error("user-edit#/params/path/userId requires a nonblank string");
+  const url = new URL(edit.route.replace("{userId}", encodeURIComponent(id)) + query, "https://example.test");
+  const tabs = url.searchParams.getAll("tab");
+  const spec = edit.params.query.tab;
+  const tab = tabs[0] ?? spec.default;
+  if (tabs.length > 1 || !spec.enum.includes(tab)) throw Error("user-edit#/params/query/tab");
+  return { id: decodeURIComponent(/^\/users\/([^/]+)\/edit$/.exec(url.pathname)[1]), tab };
+}
+
+// Simulate two outstanding GETs. Each navigation invalidates the previous
+// response, even if it later arrives with the correct user for that old URL.
+function receiver(ir, ignoreGeneration = false) {
+  let generation = 0,
+    active;
+  return {
+    load(id, actor) {
+      const token = ++generation;
+      active = undefined;
+      return (row) => {
+        if (!ignoreGeneration && token !== generation) return false;
+        generation++;
+        if (!row || row.id !== id || actor === undefined) return false;
+        active = editSession(createCompiledRuntime, ir, row, actor);
+        return true;
+      };
+    },
+    get current() {
+      return active;
+    },
+  };
+}
+
+function observe(list, edit, ir, entry, actor, target) {
+  const rows = [person("A", "editor"), person("B", target)];
+  const id = entry === "list" ? select(list, rows) : "B";
+  const destination = route(edit, id);
+  assert.equal(destination.id, "B");
+  const get = receiver(ir);
+  const user = rows.find((r) => r.id === destination.id);
+  const loaded = get.load(destination.id, actor === "missing" ? undefined : actor)(user);
+  const rt = get.current;
+  if (!loaded) return { view: false, edit: false, role: false };
+  const view = rt.read("currentName") === user.name;
+  const editable = rt.send("editButton") !== false;
+  assert.equal(rt.send("name", { value: "New" }) !== false, editable);
+  assert.equal(rt.send("email", { value: "new@example.test" }) !== false, editable);
+  const role = rt.send("role", { value: "editor" }) !== false;
+  const writes = rt.send("submitButton");
+  if (!editable) assert.equal(writes, false);
+  else {
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].api, "Users.updateUserById");
+    assert.deepEqual(writes[0].args, [
+      "B",
+      "New",
+      "new@example.test",
+      policy[actor].role ? "editor" : target,
+    ]);
+    assert.equal(rt.send("submitButton"), false);
+    assert.deepEqual(rt.reply(writes[0].id, { kind: "success", result: { data: user } }), []);
+    assert.equal(rt.snapshot().state, "viewing");
+  }
+  return { view, edit: editable, role };
+}
+
+export function identityCases(contract, list, actual, candidate) {
+  const { edit, api } = contract;
+  assert.ok(api.components.schemas.UserInput.required.includes("role"));
+  assert.equal(contract.list.transitions.toUserEdit.to, edit.id);
+  const differences = [];
+  let checked = 0;
+  for (const entry of ["list", "direct"])
+    for (const target of ["viewer", "admin"])
+      for (const [actor, expected] of Object.entries(policy)) {
+        const key = [entry, target, actor].join("/");
+        const live = observe(list, edit, actual, entry, actor, target);
+        if (live.edit !== expected.edit) {
+          differences.push(key);
+          assert.deepEqual(live, { view: true, edit: false, role: false });
+        } else assert.deepEqual(live, expected);
+        assert.deepEqual(observe(list, edit, candidate, entry, actor, target), expected, key);
+        checked++;
+      }
+  assert.equal(checked, 16);
+  assert.deepEqual(differences, [
+    "list/viewer/admin",
+    "list/viewer/editor",
+    "direct/viewer/admin",
+    "direct/viewer/editor",
+  ]);
+  assert.deepEqual(route(edit, "12"), { id: "12", tab: "profile" });
+  for (const tab of ["profile", "security"]) assert.equal(route(edit, "B", "?tab=" + tab).tab, tab);
+  for (const id of [null, undefined, 12, "", "  "]) assert.throws(() => route(edit, id), /userId/);
+  for (const query of ["?tab=other", "?tab=profile&tab=profile"])
+    assert.throws(() => route(edit, "B", query), /tab/);
+
+  const a = person("A", "admin"),
+    b = person("B", "admin");
+  for (const late of [a, null]) {
+    const get = receiver(candidate);
+    const old = get.load("A", "admin");
+    assert.ok(get.load("B", "editor")(b));
+    const rt = get.current;
+    rt.send("editButton");
+    rt.send("name", { value: "Keep" });
+    assert.equal(old(late), false);
+    assert.equal(get.current, rt);
+    assert.equal(rt.snapshot().data.fullName, "Keep");
+    rt.changeActor("viewer");
+    assert.equal(rt.send("submitButton"), false);
+    rt.changeActor("admin");
+    assert.equal(rt.send("submitButton"), false);
+    assert.equal(get.load("B", "admin")(null), false);
+    assert.equal(get.current, undefined);
+  }
+  const args = { actor: "editor", targetRole: "admin", args: { userId: "B" } };
+  const faults = [];
+  for (const [change, code] of [
+    [{ to: "missing" }, "missing-screen"],
+    [{ args: {} }, "missing-argument"],
+    [{ args: { userId: 1 } }, "wrong-type"],
+    [{ actor: "viewer" }, "forbidden"],
+  ]) {
+    assert.deepEqual(
+      checkUpdate(contract, { ...args, ...change }).map((x) => x.code),
+      [code],
+    );
+    assert.deepEqual(checkUpdate(contract, args), []);
+    faults.push(code);
+  }
+  // Inject faults in the test host, never in the public examples.
+  for (const defect of ["wrong-row", "target-as-actor", "revoked", "late"]) {
+    function probe(inject) {
+      const get = receiver(candidate, inject && defect === "late");
+      const old = get.load("A", "admin");
+      const id = inject && defect === "wrong-row" ? "A" : "B";
+      const actor = inject && defect === "target-as-actor" ? b.role : "editor";
+      get.load(id, actor)(id === "A" ? a : b);
+      old(a);
+      const rt = get.current;
+      rt.send("editButton");
+      if (defect === "revoked" && !inject) rt.changeActor("viewer");
+      const role = rt.send("role", { value: "viewer" }) !== false;
+      const out = rt.send("submitButton");
+      return { role, id: out && out[0].args[0] };
+    }
+    const expected = { role: false, id: defect === "revoked" ? false : "B" };
+    assert.deepEqual(probe(false), expected);
+    assert.notDeepEqual(probe(true), expected);
+    faults.push(defect);
+  }
+  console.log("M37 identity", JSON.stringify({ checked, differences, faults }));
+}

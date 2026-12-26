@@ -2263,3 +2263,19 @@ test("weekly editable alone changes permission without changing shown, effective
   assert.equal(b.read("weeklyRate", key), 30);
   assert.equal(b.applied("assignments", key), 100);
 });
+
+test("M37: compare actor and target through selected rows and direct routes", async (t) => {
+  const { identityCases } = await import("../../../experiments/phase7/identity.mjs");
+  const { adminContract } = await import("../../../experiments/phase7/handoff.mjs");
+  const root = "examples/pages/users/";
+  const compile = (path) => JSON.parse(cli(["compile", path, "--contracts", root + "contracts.tsv"]).stdout);
+  const source = readFileSync(root + "edit.screen", "utf8");
+  const candidate = source.replace(' && assignedRole != "viewer"', "");
+  assert.notEqual(source, candidate);
+  identityCases(
+    await adminContract(),
+    compile(root + "list.screen"),
+    compile(root + "edit.screen"),
+    compile(fixture(t)("candidate.screen", candidate)),
+  );
+});
