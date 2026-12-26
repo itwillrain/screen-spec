@@ -1397,3 +1397,65 @@ test("CSV replacement belongs to one candidate across CLI, replay and live reque
     }
   }
 });
+
+test("M37: hand off the selected row and fail closed at edit boundaries", async (t) => {
+  const { catalogSelection, cartInput, adminContract, checkUpdate } =
+    await import("../../../experiments/phase7/handoff.mjs");
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const { deliveryChange } = await import("../../../experiments/ir-verification/delivery.mjs");
+  const catalog = JSON.parse(cli(["compile", "experiments/ir-verification/catalog.screen"]).stdout);
+  const cart = JSON.parse(
+    cli(["compile", fixture(t)("cart.screen", deliveryChange().source), "--contracts", contracts]).stdout,
+  );
+  const selected = catalogSelection(
+    catalog,
+    [
+      { id: "desk", quantity: 1, limit: 1 },
+      { id: "chair", quantity: 1, limit: 3 },
+    ],
+    "chair",
+    2,
+  );
+  const initial = cartInput(catalog, cart, selected);
+  assert.deepEqual(initial, { items: [{ id: "chair", quantity: 2, limit: 3 }] });
+  selected.quantity = 1;
+  const rt = createCompiledRuntime(cart, initial);
+  assert.equal(rt.read("CartBody.item.quantity", ["chair"]), 2);
+  assert.equal(rt.send("CartBody.item.quantity", { key: ["chair"], value: 4 }), false);
+  assert.equal(rt.send("CartBody.next"), false);
+  assert.throws(
+    () => cartInput(catalog, cart, { ...selected, quantity: "2" }),
+    /Catalog.selected.quantity.*Cart.items.quantity/,
+  );
+  const request = rt.send("CartBody.retry")[0];
+  assert.deepEqual(request.args[0], initial.items);
+  rt.reply(request.id, { kind: "success", result: { id: "A", total: 1200 } });
+  for (const key of ["consent", "route"]) rt.send("CartBody." + key, { value: true });
+  assert.deepEqual(rt.send("CartBody.next"), []);
+  assert.equal(rt.read("Review.amount"), 1200);
+  assert.deepEqual(rt.snapshot().data.items, initial.items);
+
+  const contract = await adminContract();
+  const valid = { actor: "editor", targetRole: "admin", args: { userId: "U2" } };
+  const check = (input) => checkUpdate(contract, { ...valid, ...input });
+  assert.deepEqual(check({}), []);
+  for (const [input, code] of [
+    [{ to: "absent" }, "missing-screen"],
+    [{ args: {} }, "missing-argument"],
+    [{ args: { userId: 2 } }, "wrong-type"],
+    [{ actor: "viewer" }, "forbidden"],
+    [{ actor: undefined }, "unobserved"],
+  ]) {
+    const issues = check(input);
+    assert.deepEqual(
+      issues.map((x) => x.code),
+      [code],
+    );
+    assert.match(issues[0].from, /user-list.*toUserEdit/);
+    assert.match(issues[0].to, /^(absent|user-edit)/);
+    assert.deepEqual(check({}), []);
+  }
+  assert.deepEqual(check({ actor: "admin", targetRole: "viewer" }), []);
+  contract.api.components.schemas.UserInput.properties.email.maxLength = 50;
+  assert.equal(check({})[0].code, "api-limit");
+});
