@@ -1,0 +1,11 @@
+import { readFileSync } from "node:fs";
+import { compareContracts, routeGaps } from "./contracts.mjs";
+import { load } from "./load.mjs";
+const { screens, apis } = load();
+const [candidate] = process.argv.slice(2);
+const target = candidate ? JSON.parse(readFileSync(candidate, "utf8")) : screens;
+if (!Array.isArray(target)) throw Error("Expected an array of screen contracts");
+const changed = candidate ? compareContracts(screens, target) : [];
+const missing = routeGaps(target, apis);
+console.log(JSON.stringify({ screens: target.length, changed, missing }, null, 2));
+if (changed.length || missing.length) process.exitCode = 1;
