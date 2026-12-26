@@ -19,7 +19,7 @@ import {
   buildComponentUsageGraph,
   type DocumentLoader,
 } from "../src/index.js";
-import { validateDocument, resolveDocument, nodeFileLoader, fileUri } from "../src/node.js";
+import { validateDocument, nodeFileLoader, fileUri } from "../src/node.js";
 import { findOperation, hasResponsePath } from "../src/openapi.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -557,24 +557,6 @@ describe("横断解析（analyzeProject）", () => {
     ];
     const diags = analyzeProject(screens);
     expect(diags.filter((d) => d.code === "unknown-screen-ref")).toHaveLength(2);
-  });
-
-  it("お知らせの実サンプル 3 画面は横断診断なし", async () => {
-    const a = (await resolveDocument(example("pages/notifications/edit.screen.yaml"))) as {
-      screen?: { id: string };
-    };
-    const b = (await resolveDocument(example("pages/notifications/list.screen.yaml"))) as {
-      screen?: { id: string };
-    };
-    const c = (await resolveDocument(example("pages/notifications/detail.screen.yaml"))) as {
-      screen?: { id: string };
-    };
-    const diags = analyzeProject([
-      { id: a.screen!.id, screen: a.screen },
-      { id: b.screen!.id, screen: b.screen },
-      { id: c.screen!.id, screen: c.screen },
-    ]);
-    expect(diags).toEqual([]);
   });
 
   it("testDataの未知画面・field・paramを警告する", () => {

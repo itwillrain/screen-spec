@@ -2,6 +2,7 @@ import { generateTestItems, type ProjectTestData } from "@screen-spec/core";
 import { prepareButtonObservation, toViewerIr } from "@screen-spec/core/runtime";
 import { memo, useMemo, useState, useLayoutEffect } from "react";
 import { AuditReview } from "./AuditReview";
+import { NotificationReview } from "./NotificationReview";
 import { RoleReview } from "./RoleReview";
 import { Matrix } from "./Matrix";
 import { Integrated, csvMemory } from "../experiments/dsl-review/integrated";
@@ -43,9 +44,11 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       ) : null}
       <p>
         応答は模擬データです。
-        {screen.kind === "csv"
-          ? "操作履歴はこのタブでのみ保持し、再読み込みで消去します。"
-          : "別の画面に移動すると操作履歴を消去します。"}
+        {screen.kind === "notification"
+          ? "保存内容はこのタブだけに残ります。実際の配信は行いません。"
+          : screen.kind === "csv"
+            ? "操作履歴はこのタブでのみ保持し、再読み込みで消去します。"
+            : "別の画面に移動すると操作履歴を消去します。"}
       </p>
       <button
         onClick={() => {
@@ -60,6 +63,8 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
         <Observation key={reset} screen={screen} />
       ) : screen.kind === "audit" ? (
         <AuditReview key={reset} ir={screen.ir} />
+      ) : screen.kind === "notification" ? (
+        <NotificationReview key={screen.id + reset} ir={screen.ir} />
       ) : screen.kind === "role" ? (
         <RoleReview key={screen.id + reset} ir={screen.ir} />
       ) : screen.kind === "matrix" ? (
