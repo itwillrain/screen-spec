@@ -63,6 +63,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends neovim
           nvim --version | head -1
+          vim --version | head -1
+          timeout 30s vim -Nu NONE -i NONE -n -es -S packages/vscode/test/weekly.vim
+          echo "Vim diagnostic coordinates OK"
           timeout 60s nvim --headless -u NONE -i NONE -c 'luafile packages/vscode/test/neovim.lua'
           if ! command -v code; then
             curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o "$RUNNER_TEMP/ms.asc"
@@ -127,7 +130,7 @@ jobs:
         run: |
           pnpm exec playwright install chromium --only-shell
           pnpm --filter @screen-spec/viewer run check:dsl --operations --scale
-          pnpm exec playwright test users.e2e.ts behavior.e2e.ts notifications.e2e.ts audit.e2e.ts roles.e2e.ts screen-graph.e2e.ts editor-loading.e2e.ts viewer-smoke.e2e.ts review.e2e.ts verification.e2e.ts overview.e2e.ts
+          pnpm exec playwright test users.e2e.ts behavior.e2e.ts notifications.e2e.ts audit.e2e.ts roles.e2e.ts screen-graph.e2e.ts editor-loading.e2e.ts viewer-smoke.e2e.ts review.e2e.ts verification.e2e.ts overview.e2e.ts csv-review.e2e.ts
 
       - name: Install Playwright browser
         if: github.event_name == 'workflow_dispatch'

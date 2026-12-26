@@ -187,6 +187,13 @@ try {
 async function operations(browser, url) {
   const page = await browser.newPage();
   try {
+    const destinations = {
+      "role-list": "role-detail",
+      "role-detail": "role-list",
+      "notification-list": "notification-edit",
+      "notification-detail": "notification-edit",
+      "user-list": "user-edit",
+    };
     for (const [id, label, prepare] of [
       ["yabane-exchange", "2件を受信"],
       [
@@ -218,21 +225,25 @@ async function operations(browser, url) {
         const button = page.locator(".dsl-review").getByRole("button", { name: label, exact: true });
         await expect(button).toBeEnabled();
         samples.push(
-          await button.evaluate(async (element) => {
+          await button.evaluate(async (element, target) => {
             const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
             await frame();
             const content = () => document.querySelector(".dsl-review")?.innerHTML;
             const before = content();
             const start = performance.now();
             element.click();
-            while (!content() || before === content()) {
+            while (
+              target
+                ? !document.querySelector('.dsl-review[data-screen="' + target + '"]')
+                : !content() || before === content()
+            ) {
               if (performance.now() - start > 2000) throw Error("No update: " + element.textContent);
               await frame();
             }
             await frame();
             await frame();
             return performance.now() - start;
-          }),
+          }, destinations[id.split("&")[0]]),
         );
       }
       samples.sort((a, b) => a - b);

@@ -23,7 +23,7 @@ npx screen-spec testgen examples/yabane/screens/weekly.screen --format markdown
 node packages/cli/dist/index.js validate examples/yabane/screens/*.screen examples/yabane/*.fixtures.yaml
 ```
 
-外部契約は末尾の `--contracts <api.tsv>` でDSLだけに指定できます。単体のflow・arrayは画面IDを持たないため、YAMLと分けて検証してください。
+外部契約は末尾の `--contracts <api.tsv>` でDSLだけに指定できます。単体のflow・arrayは画面IDを持たないため、Fixtureと分けて検証してください。
 
 ## 監査ログの移行検証
 
@@ -102,7 +102,7 @@ CSVでは received に count がなければ未観測、0なら受信済みの0�
 
 ### Role一覧と詳細の移行確認（#116）
 
-公開用の定義はまだ画面YAML。照合用の [一覧](../../examples/pages/permissions/role-list.screen) と [詳細](../../examples/pages/permissions/role-detail.screen) は CLI の結合試験で実コンパイルする。
+公開用の [一覧](../../examples/pages/permissions/role-list.screen) と [詳細](../../examples/pages/permissions/role-detail.screen) は CLI の結合試験で実コンパイルする。
 
 ```sh
 for page in role-list role-detail; do
@@ -112,20 +112,20 @@ done
 
 一覧は初期取得済みの roleRows を受け取り、取得結果の有無に応じて onLoaded または onEmpty を送る。行の選択後、ホストが selectedId を詳細の roleId に渡す。詳細の取得完了は要求中でなく応答IDが一致した場合に限る。不一致の値は内部データに存在し得るため、表示には read を使う。利用者数が正の場合のみ「このRoleのユーザーを見る」を表示し、実行を許可する。
 
-この例はAPI通信や認可を行わない。空一覧からの再検索、検索語の50文字制限、絞り込み先へのRoleの受け渡し、共通UIと画像領域は公開切替前に確認する。取得失敗時の再試行とID不一致時の扱いは移行候補での提案。
+この例は API 通信や認可を行わない。検索語の50文字制限、選択ID、利用者0人の操作拒否を確かめる。
 
 ### お知らせ3画面の移行確認（#116）
 
-[一覧](../../examples/pages/notifications/list.screen) → [詳細](../../examples/pages/notifications/detail.screen) → [編集](../../examples/pages/notifications/edit.screen) は移行候補。引き続き公開用YAMLを正本とする。結合試験では一覧の行キーから選択したIDを詳細・編集の初期値に渡し、詳細の応答IDが違う場合の表示・操作拒否、アーカイブ済みの非表示、プレビュー中の保存拒否、保存失敗後の再試行と結果不明時の再送防止を確認する。
+[一覧](../../examples/pages/notifications/list.screen) → [詳細](../../examples/pages/notifications/detail.screen) → [編集](../../examples/pages/notifications/edit.screen) を公開用の正本とする。結合試験では一覧の行キーから選択したIDを詳細・編集の初期値に渡し、詳細の応答IDが違う場合の表示・操作拒否、アーカイブ済みの非表示、プレビュー中の保存拒否、保存失敗後の再試行と結果不明時の再送防止を確認する。
 
-既存の更新APIはID必須。候補の一覧で新規作成を選ぶと前の選択IDを消し、IDなしで更新要求は出さない。作成APIは追加していない。[外部契約の検査](../../experiments/admin-migration/README.md)で未解決の差を確認できる。
+一覧からの新規作成はIDなしのPOST、詳細からの更新はID必須のPUT。操作と契約の対応を[外部契約の検査](../../experiments/admin-migration/README.md)で照合する。
 
-候補は選択肢と日付を文字列で扱い、時刻や最大長の検証、選択肢の描画、即時と予約で異なる成功メッセージ、保存後の実際の画面遷移は未対応。unknown の扱いは提案。通知は送信せず、API応答も試験内のデータを使用する。
+公開Viewerでは予約日時を日本時間で指定し、現在以前の値を拒否する。即時公開に切り替えると予約日時を破棄する。API応答は模擬データで、実際の通知は送信しない。
 
 ### ユーザー一覧と編集の移行確認（#116）
 
-[一覧](../../examples/pages/users/list.screen)・[編集](../../examples/pages/users/edit.screen) の候補を既存の公開定義と照合する。現在の公開用YAMLを正本として維持する。
+[一覧](../../examples/pages/users/list.screen)・[編集](../../examples/pages/users/edit.screen) を正本とし、公開用データを生成する。
 
 - 一覧で選択した行のIDとホストが取得した利用者のIDが一致するときだけ編集を開始する。ホストが既存の権限表から操作ごと・項目ごとの許可を渡す。未指定時は拒否。操作主体のロールと編集対象のロールを別々にして4×3通りを試す。
 - VALIDATION_ERROR、一般の失敗、結果不明を分け、入力の修正・再試行・再送抑止を確認する。エラーコードとHTTPステータスの組合せはホストが確認する。予備メールは更新要求に含めない。
-- 一覧の status 列は現行OpenAPIの User に見当たらないため、候補で値を補っていない。取得時の選択肢、編集不可時の警告と表示、入力形式の検証、取消時の下書き、権限の途中変更、実際の画面遷移は公開切替前の課題。ここで確認するのは画面上の制御であり、サーバー側の認可も必要。
+- 公開Viewerでは検索、選択ID、操作中の権限変更、取消時の下書き破棄、保存と再試行を検査する。実サービスではサーバー側の認可も必要。

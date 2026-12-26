@@ -1,3 +1,4 @@
+import { navigateScreen } from "./navigation";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
 import { useState } from "react";
 import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
@@ -53,7 +54,7 @@ function persist(row: Notice) {
   sessionStorage.setItem(key, JSON.stringify([row, ...readRows().filter((r) => r.id !== row.id)]));
 }
 function go(page: string, id?: string) {
-  location.assign("?screen=notification-" + page + (id ? "&notificationId=" + encodeURIComponent(id) : ""));
+  navigateScreen("?screen=notification-" + page + (id ? "&notificationId=" + encodeURIComponent(id) : ""));
 }
 function japan(iso: string) {
   return new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 16);
