@@ -48,3 +48,5 @@ SCREEN_SPEC_COMPILER=crates/screen-model/target/debug/screen-check node experime
 - ビルド後に `node --test --test-name-pattern="M36.1" packages/cli/test/screen.e2e.mjs`。ブラウザを含める場合は CHROMIUM を指定する。CIはChromeを使用。生成結果・入力と送信差分・例外と診断・影響抽出9回の中央値と最大をログに出す。
 - エディタのビルド後に `node experiments/m36-fields/measure.mjs`。既存の300画面試験を5プロセスで測る。項目2件からの影響抽出時間とは比較しない。
 - 独立期待値は rules.node-test.mjs。取得APIは読取専用、一覧列は表示専用の対照、altEmail は別項目として扱う。ローカルの直接参照だけが対象。合成は未解析と報告する。画面の例外、送信キーとの対応、QA期待値は引き続き管理が必要。Reactへの手動転記はなく、#109 の注文フォームや公開UIは変更しない。
+
+Chromiumでは、権限未取得時に入力を無効化し、直接送信も拒否する。許可後は入力制限と直接代入を別々に観測し、送信可能な値だけを模擬HTTPで照合する。宛先は参照先の operationId から引く。POST /users と PUT /users/B に送る検証用のメール部分だけを比較し、完全な UserInput の送信成功とは区別する。境界値12件とBの省略2件で計14件、不正値・権限未取得による追加要求は0件。

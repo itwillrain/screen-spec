@@ -1,4 +1,4 @@
-import { accessFor } from "../../examples/pages/users/access.mjs";
+import { accessFor, accessControl } from "../../examples/pages/users/access.mjs";
 import { apiDocument, revision, requests } from "./email.mjs";
 
 const definition = "fields.yaml#/components/fields/EmailField";
@@ -21,7 +21,14 @@ export async function proposal() {
     const destinations = requests(source, "email");
     if (destinations.length !== 1 || JSON.stringify(source.fields.email) !== JSON.stringify(field))
       throw Error(screen + " diverged from " + definition);
-    return { id: screen + ".email", ref: "EmailField", request: destinations[0] };
+    const request = destinations[0];
+    const matches = Object.entries(api.paths).flatMap(([path, methods]) =>
+      Object.entries(methods)
+        .filter(([, op]) => op.operationId === request.operation)
+        .map(([method]) => ({ path, method: method.toUpperCase() })),
+    );
+    if (matches.length !== 1) throw Error("Unresolved endpoint: " + request.operation);
+    return { id: screen + ".email", ref: "EmailField", request: { ...request, ...matches[0] } };
   });
   uses[1].exception = { label: "通知先", required: false, reason: "通知先を変更しない場合は送信を省略する" };
   const rule = (name) => field.validations.find((v) => v.rule === name);
@@ -57,12 +64,17 @@ export function resolveUses({ master, rules, uses }) {
     if (master.ref === master.id) fail("cycle");
     if (master.ref !== undefined) fail("missing");
     const exception = use.exception;
-    if (exception !== undefined && !exception.reason?.trim()) fail("reason");
+    if (exception !== undefined && (typeof exception?.reason !== "string" || !exception.reason.trim()))
+      fail("reason");
     if (
       Object.keys(use).some((k) => !["id", "ref", "request", "exception"].includes(k)) ||
       Object.keys(exception ?? {}).some((k) => !["label", "required", "reason"].includes(k)) ||
       master.type !== "email" ||
       rules.required.rule !== "required" ||
+      rules.format.rule !== "pattern" ||
+      !rules.format.value ||
+      rules.length.rule !== "maxLength" ||
+      (exception?.label !== undefined && (typeof exception.label !== "string" || !exception.label.trim())) ||
       !master.required ||
       (exception?.required !== undefined && typeof exception.required !== "boolean") ||
       !Number.isSafeInteger(rules.length.value) ||
@@ -93,10 +105,14 @@ export function resolveUses({ master, rules, uses }) {
   }
   return fields;
 }
-export function submit(field, email, actor) {
+export function authority(actor) {
+  if (!Object.hasOwn(accessControl.roles, actor)) return "unknown";
   const rights = accessFor(actor);
-  if (!actor) return { errors: ["unknown"] };
-  if (!rights.canEdit || !rights.canChangeEmail || !rights.canSubmit) return { errors: ["forbidden"] };
+  return rights.canEdit && rights.canChangeEmail && rights.canSubmit ? "allowed" : "forbidden";
+}
+export function submit(field, email, actor) {
+  const permission = authority(actor);
+  if (permission !== "allowed") return { errors: [permission] };
   if (email === "") return field.required ? { errors: ["required"] } : { errors: [], body: {} };
   if (
     typeof email !== "string" ||

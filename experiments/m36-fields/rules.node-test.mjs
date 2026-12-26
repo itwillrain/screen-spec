@@ -60,6 +60,14 @@ test("M36.1: resolve shared rules once, distinguish omission from denial", async
   const restored = resolveUses(reset);
   assert.equal(restored[edit].label, a[inputs[0]].label);
   assert.deepEqual(submit(restored[edit], "", "admin"), { errors: ["required"] });
+  assert.deepEqual(compare(a, restored).changed, {
+    inputs: [edit],
+    requests: [apis[1]],
+    tests: [edit + ".required", edit + ".label"],
+  });
+  assert.deepEqual(submit(b[edit], "a@a.test", "unassigned"), { errors: ["unknown"] });
+  assert.deepEqual(submit(d[edit], "", "editor"), { errors: [], body: {} });
+  assert.deepEqual(submit(d[inputs[0]], "", "editor"), { errors: ["required"] });
   const expected = (rule) => ({ inputs, requests: apis, tests: inputs.map((id) => id + "." + rule) });
   const length = compare(a, b);
   assert.deepEqual(length.changed, expected("length"));

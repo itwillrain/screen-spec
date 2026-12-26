@@ -2303,7 +2303,3 @@ test(
     await import("../../../experiments/m36-fields/limits-browser.mjs");
   },
 );
-
-test("M36.1: sample the 300-screen editor on the same runner", async () => {
-  await import("../../../experiments/m36-fields/measure.mjs");
-});
