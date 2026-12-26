@@ -1,0 +1,80 @@
+body {
+  font-family: system-ui, "Noto Sans CJK JP", sans-serif;
+}
+main.paper {
+  margin: 20px auto;
+  background: white;
+  break-after: page;
+}
+main.paper:last-child {
+  break-after: auto;
+}
+.paper .scroll {
+  overflow-x: auto;
+}
+.paper .scroll table {
+  min-width: 680px;
+  table-layout: auto;
+}
+.paper .scroll td,
+.paper .scroll th {
+  text-align: center;
+}
+.paper .scroll td:nth-child(2),
+.paper .scroll th:nth-child(2) {
+  width: 21%;
+  text-align: left;
+}
+.paper b {
+  color: #913311;
+}
+.paper .q {
+  display: flex;
+  gap: 14px;
+  border-bottom: 1px solid #cbd8d5;
+  padding-bottom: 8px;
+}
+.q b {
+  min-width: 28px;
+}
+footer,
+.notice {
+  font-size: 14px;
+  padding: 14px;
+  margin-top: 18px;
+  background: #edf4f2;
+}
+.notice {
+  background: #fff0ce;
+}
+@media print {
+  main.paper {
+    margin: 0;
+    font-size: 14px;
+  }
+  .paper .scroll {
+    overflow: visible;
+  }
+  .paper .scroll table {
+    width: 100%;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .paper .doc {
+    font-size: 13px;
+    line-height: 1.48;
+  }
+  .paper .doc table {
+    font-size: 12px;
+  }
+  .paper .doc td,
+  .paper .doc th {
+    padding: 4px;
+  }
+  .paper .doc h2 {
+    font-size: 16px;
+  }
+  header {
+    margin-bottom: 12px;
+  }
+}

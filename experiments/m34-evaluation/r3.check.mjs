@@ -13,6 +13,13 @@ try {
         if (/^https?:/.test(r.url())) errors.push(r.url());
       });
       const path = resolve(process.argv[2], "forms-" + mode + ".html");
+      const offline = await browser.newPage({ javaScriptEnabled: false, viewport: { width, height: 810 } });
+      await offline.goto(pathToFileURL(path).href);
+      await expect(offline.locator("main")).toBeVisible({ timeout: 1000 });
+      await expect(offline.locator("main")).toContainText(mode === "design" ? "見積ID" : "1,800円");
+      if (mode === "compare") await expect(offline.locator("mark")).toHaveCount(2);
+      expect(await offline.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await offline.close();
       const html = readFileSync(path, "utf8");
       if (mode !== "compare") expect(html).not.toContain("keep.screen");
       await page.goto(pathToFileURL(path).href);
