@@ -230,6 +230,7 @@ export function Integrated({
   const {
     session: live,
     perform,
+    focusReplay,
     last,
     history,
   } = useScenario(ir, example, session, name === "csv" ? csvLine : undefined, memory);
@@ -390,6 +391,11 @@ export function Integrated({
             <>
               <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
               <button onClick={() => perform("2件を受信", (s) => s.readCsv(2))}>2件を受信</button>
+              {focusReplay && (
+                <button type="button" onClick={focusReplay}>
+                  再生ボタンへ
+                </button>
+              )}
               <button onClick={() => perform("読込失敗", (s) => s.readCsv("failure"))}>読込失敗</button>
               <button onClick={() => perform("取消後に成功応答", (s) => s.readCsv("cancel"))}>
                 取消後に成功応答
