@@ -94,6 +94,7 @@ export async function trial(browser, url, size, load) {
               const node = document.querySelector(selector);
               if (!node || (text && !node.textContent.includes(text))) return;
               observer.disconnect();
+              window.domReady = performance.now();
               requestAnimationFrame(() => {
                 clearTimeout(timeout);
                 resolve(performance.now() - start);
@@ -111,6 +112,7 @@ export async function trial(browser, url, size, load) {
               event,
               () => {
                 start = performance.now();
+                window.actionStart = start;
                 observe();
               },
               { capture: true, once: true },
@@ -209,6 +211,22 @@ export async function trial(browser, url, size, load) {
     const csv = idFor(size - 2);
     await input.fill(csv);
     await time("csvSelect", "keydown", '[data-screen="' + csv + '"] dl', () => input.press("Enter"));
+    // Split the selected screen's cold fetch from scheduling and rendering.
+    if (normal) {
+      const timing = await page.evaluate((file) => {
+        const entry = performance
+          .getEntriesByType("resource")
+          .find((r) => new URL(r.name).pathname.endsWith("/specs/dsl/" + file));
+        if (!entry) throw new Error("Missing CSV resource timing");
+        return [
+          entry.startTime - window.actionStart,
+          entry.responseEnd - entry.startTime,
+          window.domReady - entry.responseEnd,
+        ];
+      }, csv + ".json");
+      [result.csvBeforeFetch, result.csvFetch, result.csvToDom] = timing;
+      result.csvToFrame = result.csvSelect - result.csvBeforeFetch - result.csvFetch - result.csvToDom;
+    }
     await button("2件を受信").click();
     await time(
       "csvApply",

@@ -142,3 +142,18 @@ test("0件と未観測を区別し、条件変更後の比較と検証を取り�
   await page.reload();
   await expect(page.locator(".timeline")).toContainText("0手");
 });
+
+test("検証パネルは開いたときに生成し、閉じても判定結果を保持する", async ({ page }) => {
+  await page.goto(csv);
+  const toggle = page.getByText("反映条件を検証", { exact: true });
+  const panel = page.locator('section[aria-label="反映条件の検証"]');
+  await expect(toggle).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await toggle.click();
+  await press(page, "条件を検証");
+  await expect(panel).toContainText("全件操作不可");
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+  await toggle.click();
+  await expect(panel).toContainText("全件操作不可");
+});
