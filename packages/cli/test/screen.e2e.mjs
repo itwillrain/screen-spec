@@ -1612,6 +1612,11 @@ function checkAdminScreen(ir, screen, namespace) {
       assert.equal(call.pending, path.to);
       if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
       if (path.onError) assert.equal(call.failure.to, path.onError.to);
+      if (namespace === "Notifications" && call.unknown) {
+        const uncertain = path.onError.cases.find((c) => c.when.code === "RESULT_UNKNOWN");
+        assert.equal(uncertain.to, call.unknown.to);
+        assert.equal(uncertain.expects.message.text, call.unknown.effects.find(([op]) => op === "show")[1]);
+      }
     }
   }
 }

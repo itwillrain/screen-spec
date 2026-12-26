@@ -32,6 +32,18 @@ const path = { notificationId: "{screen.route.notificationId}" };
 const mapping = (ids) => Object.fromEntries(ids.map((id) => ["fields." + id, "data." + id]));
 const scheduled = 'fields.deliveryTiming == "scheduled"';
 
+function outcome(step, kind) {
+  const text = step.effects.find(([op]) => op === "show")[1];
+  return { to: step.to, expects: { state: step.to, message: { kind, text } } };
+}
+// The reference format groups indeterminate transport outcomes under error cases.
+function failed(call) {
+  return {
+    ...outcome(call.failure, "error"),
+    cases: [{ when: { code: "RESULT_UNKNOWN" }, ...outcome(call.unknown, "error") }],
+  };
+}
+
 export function notificationDocument(name, ir) {
   if (ir.name !== "Notification" + name[0].toUpperCase() + name.slice(1))
     throw Error("Wrong notification source");
@@ -190,11 +202,8 @@ export function notificationDocument(name, ir) {
       const archive = button("archiveButton", "アーカイブ", { visibleWhen: 'fields.status != "archived"' });
       bind(archive, "post", route + "/archive", { path }, mapping(["status"]));
       const call = actions.get(archive).call;
-      for (const [key, step, kind, text] of [
-        ["onSuccess", call.success, "success", "お知らせをアーカイブしました"],
-        ["onError", call.failure, "error", "アーカイブに失敗しました"],
-      ])
-        events[archive][key] = { to: step.to, expects: { state: step.to, message: { kind, text } } };
+      events[archive].onSuccess = outcome(call.success, "success");
+      events[archive].onError = failed(call);
     } else {
       const schema = api.components.schemas.NotificationInput.properties;
       for (const id of ["title", "body"])
@@ -245,6 +254,7 @@ export function notificationDocument(name, ir) {
             ...(branch === "schedule" ? { when: scheduled } : { otherwise: true }),
             to,
             action: { apiCall },
+            onError: failed(actions.get(id).call),
             onSuccess: {
               to: state,
               navigate,
