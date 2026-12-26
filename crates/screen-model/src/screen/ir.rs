@@ -227,11 +227,17 @@ pub fn compile_screen_ir<'a>(
     source: &str,
     contract: impl Fn(&str) -> Option<Signature<'a>>,
 ) -> Result<String, Finding> {
+    encode(
+        source,
+        checked(source, contract).map_err(|e| finding(source, e))?,
+    )
+}
+pub(super) fn encode(source: &str, checked: Checked) -> Result<String, Finding> {
     let Checked {
         screen,
         root,
         signatures,
-    } = checked(source, contract).map_err(|e| finding(source, e))?;
+    } = checked;
     for token in root.all("NUM") {
         if token
             .text
@@ -275,7 +281,10 @@ pub fn compile_screen_ir<'a>(
         ("title", literal(root.get("STR").unwrap())),
         (
             "initial",
-            id(states.iter().find(|x| x.get("first").is_some()).unwrap()),
+            states
+                .iter()
+                .find(|x| x.get("first").is_some())
+                .map_or_else(|| q(""), |n| id(n)),
         ),
         ("states", arr(states.into_iter().map(id))),
         (

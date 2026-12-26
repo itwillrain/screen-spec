@@ -101,16 +101,14 @@ screen Weekly "週別アサイン" {
     button applyButton "計画に反映" -> applyPlan
   }
 
-  action applyPlan: editing require assignments.previewReady {
-    apply assignments on success -> applied
-  }
+  action applyPlan: editing { apply assignments -> applied }
 }
 ```
 
 - key の宣言順で行を識別する。既存の [複合キーの決定](language-handoff.md)に合わせ、文字列連結はしない。配列側にキーがない通常の repeat では省略できない。
 - shown は現行の display に相当する派生値。表示の指定と値の名前を区別した。表示先の指定を省略すれば bind の値をそのまま読む。値の名前から編集先を推測しない。
 - 括弧内の既定値選択は配列の式に限定する。現行の chosen は中間値に展開できる。共通式への if と ?? の追加、業務固有の予約語は不要。既存の chosen や display を参照する利用元は切替前に確認する。
-- previewReady はこの配列の現在の入力版に対する試算結果の参照。試算はホストが行う。未試算・失敗・古い版では開始できない。apply は全行のローカル反映で、成功時だけ値と状態を一緒に確定する。失敗時は editing のまま下書きを保持。保存処理は含まない。
+- `apply assignments -> applied` は最新の試算が成功した場合だけ反映し、反映成功時だけ遷移する。従来の `require assignments.previewReady { apply assignments on success -> applied }` も同じ意味。試算はホストが行う。未試算・失敗・古い版では開始できない。apply は全行のローカル反映で、成功時だけ値と状態を一緒に確定する。失敗時は editing のまま下書きを保持。保存処理は含まない。
 - group の when は画面の表示範囲。action の editing は外部から直接呼ばれても守る開始状態。反映後に編集欄を閉じるのは例示のための仮定で、既存画面の保証範囲は反映成功まで。
 
 ### 最短の式を採用しない理由
@@ -159,4 +157,25 @@ compile の出力は内部形式 composition-v1。flows は名前と flow-v1 の
 - 週別は `createCompiledRuntime(ir, {assignments: rows})` で開始。`send("weeklyRate", {key: [member, week], value: 0})` で編集。`requestPreview("assignments")` のIDを `resolvePreview(id, true)` に返した後、`send("applyButton")` のIDを `finishApply(id, true)` に返す。再試算・編集・外部入力更新は古いIDを無効にする。失敗時は同じ試算で再試行できる。
 - 操作の可否は available、表示は visible で取得する。拒否された操作は false を返す。外部処理はホストが実行する。trace では `{"component":"importCsv","plan":{"steps":[]}}` の形で対象を選び、単体の計画を再生する。
 
-対象は上記の2画面で使う構文。通常画面の全構文との混在、画面全体の trace、エディタの専用補完、Viewer表示、旧YAMLの撤去は含まない。
+## 通常画面との組み合わせ
+
+model・data・draft・rules・group・action は通常画面と同じ文法を使う。週別の group を次のように変更すると、下書きのチェックを外した間は通常のメモ欄と週別の数値欄が一緒に閉じる。反映を待つ間に閉じた場合は古い結果を破棄する。
+
+```screen
+draft { editingEnabled: bool = true note: string = "" }
+rules { open = editing && editingEnabled }
+checkbox enable "編集する" bind editingEnabled
+group allocation when open {
+  text memo "メモ" bind note
+  repeat cell in assignments {
+    number weeklyRate "稼働率" bind cell.override display cell.shown
+  }
+  button applyButton "計画に反映" -> applyPlan
+}
+```
+
+通常項目は通常画面と同じパス（例 `allocation.memo`）で read・send する。コンポーネント項目は従来のID（例 `weeklyRate`）を維持する。IRの screen に通常部分を格納し、状態と下書きは共有する。通常の call は compile 時に外部契約が必要。返答は replyScreen に渡す。
+
+エディタは flow 内の reset・copy で列挙済みの名前を除外し、received ではコピーされる項目を提示する。配列行では bind は下書き、display は数値の候補に絞る。定義移動は解析成功時に利用できる。
+
+通常の repeat の内側へのコンポーネントの入れ子、任意の式からのフロー内部値の参照、画面全体の trace、Viewer表示、旧YAMLの撤去は含まない。

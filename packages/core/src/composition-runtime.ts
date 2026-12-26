@@ -1,3 +1,4 @@
+import { createScreenEngine, type ScreenIr } from "./ir-runtime.js";
 import { bindArray } from "./array-runtime.js";
 import { createFlowRuntime, type FlowIr } from "./flow-runtime.js";
 
@@ -9,12 +10,16 @@ type Binding =
   | ["apply", string];
 type Action = { name: string; from: string; array: string; to: string };
 type Key = readonly [string, string];
+function pair(key?: readonly string[]): key is Key {
+  return key?.length === 2;
+}
 type Data = Record<string, unknown>;
 export interface CompositionIr {
   format: "composition-v1";
   name: string;
   title: string;
   states: string[];
+  screen?: ScreenIr;
   drafts: [string, boolean][];
   flows: [string, FlowIr][];
   arrays: {
@@ -56,8 +61,11 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
       return [array.array, bindArray(array, rows)];
     }),
   );
+  const screen = ir.screen && createScreenEngine(ir.screen, initial);
+  const fields = new Set(ir.screen?.data.map((f) => f.name));
+  const flag = (name: string) => (screen ? screen.flag(name) : drafts.get(name));
   for (const [name, value] of Object.entries(initial)) {
-    if (arrays.has(name)) continue;
+    if (arrays.has(name) || fields.has(name)) continue;
     if (!drafts.has(name) || typeof value !== "boolean") throw new Error("Invalid screen input");
     drafts.set(name, value);
   }
@@ -70,64 +78,98 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
   // Only the latest preview for an unchanged array can authorize an apply.
   const pending = new Map<string, string>();
   const ready = new Set<string>();
-  let applying: { action: Action; id: string } | undefined;
+  let applying: { action: Action; id: string; button: string } | undefined;
   function invalidate(array: string) {
     pending.delete(array);
     ready.delete(array);
     if (applying?.action.array === array) applying = undefined;
   }
-  function visible(id: string) {
-    const { when, binding: b } = lookup(views, id);
-    return (when === null || when === state) && (b[0] !== "checkbox" || lookup(flows, b[1]).positive(b[3]));
+  const current = () => screen?.state() || state;
+  function ordinaryResult<T>(result: T) {
+    if (applying && (applying.action.from !== current() || !visible(applying.button))) applying = undefined;
+    return result;
   }
-  function read(id: string, key?: Key) {
+  function visible(id: string, key?: readonly string[]): boolean {
+    if (!views.has(id)) return screen?.visible(id, key && [...key]) ?? false;
+    const group = lookup(views, id).group;
+    if (group && screen && !screen.visible(group)) return false;
+    const { when, binding: b } = lookup(views, id);
+    return (
+      (when === null || when === current()) && (b[0] !== "checkbox" || lookup(flows, b[1]).positive(b[3]))
+    );
+  }
+  function read(id: string, key?: readonly string[]) {
+    if (!views.has(id)) return screen?.runtime.read(id, key && [...key]);
     const { binding: b, label } = lookup(views, id);
     switch (b[0]) {
       case "label":
         return lookup(flows, b[1]).received(b[2]);
       case "checkbox":
-        return drafts.get(b[2]);
+        return flag(b[2]);
       case "number":
-        return key && lookup(arrays, b[1]).get(key, b[3]);
+        return pair(key) ? lookup(arrays, b[1]).get(key, b[3]) : undefined;
       default:
         return label;
     }
   }
-  function available(id: string, key?: Key) {
+  function available(id: string, key?: readonly string[]) {
+    if (!views.has(id)) return screen?.available(id, key && [...key]) ?? false;
     if (!visible(id)) return false;
     const b = lookup(views, id).binding;
     switch (b[0]) {
       case "input":
-        return lookup(flows, b[1]).available(b[2], { [b[3]]: drafts.get(b[4]) });
+        return lookup(flows, b[1]).available(b[2], { [b[3]]: flag(b[4]) });
       case "apply": {
         const action = lookup(actions, b[1]);
-        return !applying && action.from === state && ready.has(action.array);
+        return !applying && action.from === current() && ready.has(action.array);
       }
       case "checkbox":
         return true;
       case "number":
-        return !!key && lookup(arrays, b[1]).editable(key);
+        return pair(key) && lookup(arrays, b[1]).editable(key);
       case "label":
         return false;
     }
   }
-  function send(id: string, { key, value }: { key?: Key; value?: unknown } = {}) {
+  function send(
+    id: string,
+    {
+      key,
+      value,
+      event,
+    }: { key?: readonly string[]; value?: unknown; event?: "click" | "enter" | "change" } = {},
+  ) {
+    if (!views.has(id) && screen) {
+      const input = { key: key && [...key], event };
+      if (
+        value !== undefined &&
+        value !== null &&
+        typeof value !== "number" &&
+        typeof value !== "boolean" &&
+        typeof value !== "string"
+      )
+        return false;
+      return ordinaryResult(screen.runtime.send(id, value === undefined ? input : { ...input, value }));
+    }
+    if (event && event !== (value === undefined ? "click" : "change")) return false;
     if (!available(id, key)) return false;
     const b = lookup(views, id).binding;
     switch (b[0]) {
       case "checkbox":
         if (typeof value !== "boolean") return false;
-        drafts.set(b[2], value);
+        if (screen) screen.setFlag(b[2], value);
+        else drafts.set(b[2], value);
+        ordinaryResult(true);
         return true;
       case "number":
-        if (!key || (typeof value !== "number" && value !== "")) return false;
+        if (!pair(key) || (typeof value !== "number" && value !== "")) return false;
         if (!lookup(arrays, b[1]).edit(key, value)) return false;
         invalidate(b[1]);
         return true;
       case "input":
-        return lookup(flows, b[1]).input(b[2], { [b[3]]: drafts.get(b[4]) });
+        return lookup(flows, b[1]).input(b[2], { [b[3]]: flag(b[4]) });
       case "apply":
-        applying = { action: lookup(actions, b[1]), id: token() };
+        applying = { button: id, action: lookup(actions, b[1]), id: token() };
         return { id: applying.id, name: b[1] };
       case "label":
         return false;
@@ -139,10 +181,15 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
     available,
     send,
     snapshot: () => ({
-      state,
-      drafts: Object.fromEntries(drafts),
+      ...screen?.runtime.snapshot(),
+      state: current(),
+      drafts: Object.fromEntries([...drafts.keys()].map((name) => [name, flag(name)])),
       flows: Object.fromEntries([...flows].map(([name, flow]) => [name, flow.snapshot()])),
     }),
+    replyScreen: (
+      id: string,
+      response: Parameters<ReturnType<typeof createScreenEngine>["runtime"]["reply"]>[1],
+    ) => ordinaryResult(screen?.runtime.reply(id, response) ?? false),
     input: (flow: string, name: string, payload: Data = {}) => lookup(flows, flow).input(name, payload),
     reply: (flow: string, id: string, name: string, payload: Data = {}) =>
       lookup(flows, flow).reply(id, name, payload),
@@ -176,7 +223,8 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
       if (ok) {
         lookup(arrays, action.array).apply(true);
         ready.delete(action.array);
-        state = action.to;
+        if (screen) screen.transition(action.to);
+        else state = action.to;
       }
       return true;
     },

@@ -52,6 +52,7 @@ export function screenItems(ir: ScreenIr | FlowIr | ArrayIr | CompositionIr): Te
   }
   if ("format" in ir) {
     if (ir.format === "composition-v1") {
+      if (ir.screen?.actions.length) items.push(...screenItems(ir.screen));
       for (const [name, flow] of ir.flows) {
         for (const item of screenItems(flow)) {
           items.push({

@@ -136,6 +136,7 @@ fn rules() -> &'static Rules {
     })
 }
 struct Parser<'s> {
+    components: bool,
     source: &'s str,
     tokens: Vec<Token<'s>>,
     furthest: usize,
@@ -165,11 +166,18 @@ impl<'s> Parser<'s> {
                 match token.text {
                     "{" => level += 1,
                     "}" if level == 0 => {
-                        if end == p { return Ok(None); }
-                        return Ok(Some((Node {
-                            kind: k, start: t.start, text: &self.source[t.start..token.start],
-                            children: vec![],
-                        }, end)));
+                        if end == p {
+                            return Ok(None);
+                        }
+                        return Ok(Some((
+                            Node {
+                                kind: k,
+                                start: t.start,
+                                text: &self.source[t.start..token.start],
+                                children: vec![],
+                            },
+                            end,
+                        )));
                     }
                     "}" => level -= 1,
                     _ => {}
@@ -178,7 +186,13 @@ impl<'s> Parser<'s> {
             return Err(("syntax", t.start));
         }
         let starts = t.text.as_bytes()[0];
-        let Some(alts) = rules().get(k) else {
+        // Terminals dominate speculative parses. Avoid a grammar hash lookup for each one.
+        let production = if k.starts_with('"') {
+            None
+        } else {
+            rules().get(k)
+        };
+        let Some(alts) = production else {
             let yes = match k {
                 "STR" => starts == b'"',
                 "NUM" => starts.is_ascii_digit(),
@@ -211,7 +225,20 @@ impl<'s> Parser<'s> {
             return Ok(None);
         }
         let mut best = None;
-        'alt: for seq in alts {
+        let extension = match k {
+            "member" if self.components => rules().get("component"),
+            "view" if self.components => rules().get("componentView"),
+            _ => None,
+        };
+        'alt: for seq in alts.iter().chain(extension.into_iter().flatten()) {
+            // A required leading literal can reject a branch without allocating a node.
+            let first = seq[0];
+            if first.starts_with('"')
+                && first.ends_with('"')
+                && &first[1..first.len() - 1] != t.text
+            {
+                continue;
+            }
             let mut pos = p;
             let mut children = vec![];
             for symbol in seq {
@@ -309,6 +336,7 @@ fn compile(
 ) -> Result<(Screen<'_>, Node<'_>)> {
     let tokens = lex(s)?;
     let mut parser = Parser {
+        components: false,
         source: s,
         budget: tokens.len().saturating_mul(300),
         tokens,
@@ -316,33 +344,7 @@ fn compile(
     };
     if let Some((root, end)) = parser.parse("screen", 0, 0)? {
         if end == parser.tokens.len() {
-            let resolved = resolve(&root)?;
-            for call in root.all("call") {
-                let api = call.get("path").unwrap();
-                let name = api
-                    .all("ID")
-                    .iter()
-                    .map(|id| id.text)
-                    .collect::<Vec<_>>()
-                    .join(".");
-                let effect = contract(call.start, &name).ok_or(("api", api.start))?;
-                let mode = call.get("policy").unwrap().get("mode").unwrap();
-                if effect == Effect::Change && mode.text != "reject" {
-                    return Err(("policy", mode.start));
-                }
-                match (effect, call.get("unknown")) {
-                    (Effect::Change, None) => return Err(("unknown", api.start)),
-                    (Effect::Read, Some(outcome)) => return Err(("unknown", outcome.start)),
-                    _ => {}
-                }
-                let mut codes = HashSet::new();
-                for branch in call.all("special") {
-                    if !codes.insert(branch.id().text) {
-                        return Err(("duplicate", branch.id().start));
-                    }
-                }
-            }
-            return Ok((resolved, root));
+            return validate(root, &mut contract, false);
         }
     }
     Err((
@@ -352,6 +354,39 @@ fn compile(
             .get(parser.furthest)
             .map_or(s.len(), |t| t.start),
     ))
+}
+fn validate<'s>(
+    root: Node<'s>,
+    mut contract: impl FnMut(usize, &str) -> Option<Effect>,
+    stateless: bool,
+) -> Result<(Screen<'s>, Node<'s>)> {
+    let resolved = resolve(&root, stateless)?;
+    for call in root.all("call") {
+        let api = call.get("path").unwrap();
+        let name = api
+            .all("ID")
+            .iter()
+            .map(|id| id.text)
+            .collect::<Vec<_>>()
+            .join(".");
+        let effect = contract(call.start, &name).ok_or(("api", api.start))?;
+        let mode = call.get("policy").unwrap().get("mode").unwrap();
+        if effect == Effect::Change && mode.text != "reject" {
+            return Err(("policy", mode.start));
+        }
+        match (effect, call.get("unknown")) {
+            (Effect::Change, None) => return Err(("unknown", api.start)),
+            (Effect::Read, Some(outcome)) => return Err(("unknown", outcome.start)),
+            _ => {}
+        }
+        let mut codes = HashSet::new();
+        for branch in call.all("special") {
+            if !codes.insert(branch.id().text) {
+                return Err(("duplicate", branch.id().start));
+            }
+        }
+    }
+    Ok((resolved, root))
 }
 type Names<'s> = HashMap<&'s str, &'s str>;
 type Facts<'s> = HashSet<&'s str>;
@@ -399,7 +434,7 @@ fn facts<'s>(n: &Node<'s>, known: &HashMap<&str, Facts<'s>>) -> Facts<'s> {
         _ => Facts::new(),
     }
 }
-fn resolve<'s>(root: &Node<'s>) -> Result<Screen<'s>> {
+fn resolve<'s>(root: &Node<'s>, stateless: bool) -> Result<Screen<'s>> {
     let mut screen = Screen {
         name: root.id().text,
         ..Screen::default()
@@ -419,7 +454,7 @@ fn resolve<'s>(root: &Node<'s>) -> Result<Screen<'s>> {
         }
     }
     let mut states = Facts::new();
-    if root.all("state").len() != 1 || root.all("first").len() != 1 {
+    if !stateless && (root.all("state").len() != 1 || root.all("first").len() != 1) {
         return Err(("initial", root.start));
     }
     for e in root.all("entry") {

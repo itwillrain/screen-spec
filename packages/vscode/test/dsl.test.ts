@@ -253,3 +253,42 @@ it("コロン付きのモデル・配列・下書きでも型補完と参照先�
     service.dispose();
   }
 });
+
+it("統合画面の補完と定義移動はフローと行のスコープを守る", async () => {
+  const service = new DslService(dir + "dist");
+  try {
+    const examples = readFileSync(
+      new URL("../../../docs/domain/composition-syntax.md", import.meta.url),
+      "utf8",
+    )
+      .split("```text")
+      .slice(1, 3)
+      .map((s) => s.split("```")[0].replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"));
+    for (const [index, prefix, choices, definition] of [
+      [0, "reset candidate, ", ["count", "error"], "count = 0"],
+      [0, "copy candidate, ", ["count", "error"], "count = 0"],
+      [0, "importCsv.received.", ["candidate", "count", "error"], "count = 0"],
+      [0, "when importCsv.", ["hasTasks"], "hasTasks ="],
+      [0, "-> importCsv.", ["apply"], "apply from"],
+      [0, "importCsv.apply(", ["replaceExisting"], "replaceExisting: bool"],
+      [1, "bind cell.", ["override"], "override: percent"],
+      [1, "display cell.", ["standard", "override", "shown", "effective"], "shown ="],
+      [1, "-> apply", ["applyPlan"], "applyPlan:"],
+      [1, "apply assignments", ["assignments"], "assignments key"],
+    ] as const) {
+      const text = examples[index];
+      const at = text.indexOf(prefix) + prefix.length;
+      const doc = await service.inspect(text);
+      expect(doc.issue).toBeUndefined();
+      expect(doc.completions(at)).toEqual(choices);
+      expect(doc.definition(at)).toMatchObject({ start: text.indexOf(definition) });
+    }
+    const bad = examples[1].replace("cell.override", "cell.wrong");
+    const doc = await service.inspect(bad);
+    expect(doc.issue?.start).toBe(bad.indexOf("wrong"));
+    expect(doc.completions(bad.indexOf("wrong") + 2)).toEqual(["override"]);
+    expect(doc.completions(bad.indexOf("稼働率"))).toEqual([]);
+  } finally {
+    service.dispose();
+  }
+});

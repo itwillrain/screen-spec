@@ -74,7 +74,7 @@ fn unresolved_bindings_do_not_fall_back_to_another_language() {
         (2, "cell.shown", "other.shown"),
         (2, "member, week", "member, member"),
         (2, "apply assignments", "apply missing"),
-        (2, "success -> applied", "success -> unknown"),
+        (2, "assignments -> applied", "assignments -> unknown"),
     ] {
         let text = example(i);
         assert!(text.contains(token));
@@ -105,4 +105,45 @@ fn components_can_share_a_screen_without_leaking_names() {
             .unwrap()
             + 1
     );
+}
+
+#[test]
+fn shared_screen_declarations_and_views() {
+    let mixed = example(2).replace(
+        "group allocation when editing {",
+        r#"
+      draft { enabled: bool = true note: string = "" }
+      rules { open = enabled && editing }
+      action disable: editing { enabled = false }
+      group allocation when open {
+        text memo "メモ" bind note
+        button off "閉じる" -> disable"#,
+    );
+    let ir = compile_ir(&mixed, |_| None).unwrap();
+    assert!(ir.contains(r#""screen":{"version":1"#));
+    assert!(compile_ir(&mixed.replace("bind note", "bind enabled"), |_| None).is_err());
+    assert!(compile_ir(
+        &mixed.replace("note: string", "assignments: string"),
+        |_| None
+    )
+    .is_err());
+}
+
+#[test]
+fn short_apply_preserves_the_preview_contract() {
+    let short = example(2);
+    let explicit = short.replace(
+        "{ apply assignments -> applied }",
+        "require assignments.previewReady { apply assignments on success -> applied }",
+    );
+    assert_ne!(short, explicit);
+    assert_eq!(
+        compile_ir(short, |_| None).unwrap(),
+        compile_ir(&explicit, |_| None).unwrap()
+    );
+    assert!(compile_ir(
+        &explicit.replace("apply assignments on", "apply other on"),
+        |_| None
+    )
+    .is_err());
 }
