@@ -3,7 +3,8 @@ import { chromium, expect } from "@playwright/test";
 export async function check(url) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+    const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(url);
@@ -50,6 +51,53 @@ export async function check(url) {
     await visit("候補が0件", csv, "when count > 0");
     await fact("受信した候補数", "0件");
     await expect(button("反映を試す")).toBeDisabled();
+    await page.getByRole("checkbox").check();
+    await press(jump);
+    const direct = page.url();
+    expect(new URL(direct).hash).toMatch(/^#csv\/[0-9a-f]{16}\/L\d+$/);
+    // Exercise both clipboard paths without touching the user's clipboard.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value) => {
+            document.body.dataset.copied = value;
+          },
+        },
+      });
+    });
+    await press("定義のURLをコピー");
+    await expect(page.locator("body")).toHaveAttribute("data-copied", direct);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+    });
+    await press("定義のURLをコピー");
+    await expect(page.getByRole("dialog")).toContainText("コピーできません");
+    await page.goBack();
+    await expect(button(jump)).toBeFocused();
+    await fact("受信した候補数", "0件");
+    await page.goForward();
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
+    await press("理由に戻る");
+    await expect(page.getByRole("checkbox")).toBeChecked();
+
+    const fresh = await page.context().newPage();
+    await fresh.goto(direct);
+    await expect(fresh.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
+    await fresh.getByRole("button", { name: "例に戻る" }).click();
+    await expect(fresh.getByRole("button", { name: "CSV取り込み" })).toBeFocused();
+    await expect(fresh.getByRole("checkbox")).not.toBeChecked();
+    await expect(fresh.locator("dl")).toContainText("未観測");
+    for (const [link, message] of [
+      [direct.replace(/L\d+$/, "L999999"), "行が見つかりません"],
+      [direct.replace(/#csv\/[^/]+/, "#csv/old"), "版が異なります"],
+      [url + "#missing", "例が見つかりません"],
+    ]) {
+      await fresh.goto(link);
+      await expect(fresh.getByRole("alert")).toContainText(message);
+      await expect(fresh.getByRole("dialog")).toHaveCount(0);
+    }
+    await fresh.close();
     await press("2件を受信");
     await fact("受信した候補数", "2件");
     await noJump();
@@ -119,6 +167,26 @@ export async function check(url) {
     await fact("受信した候補数", "未観測");
     expect(errors).toEqual([]);
     console.log("PASS: flow-v1, array-v1, screen v1");
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function checkDiagnostic(url) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    await page.goto(url + "#catalog");
+    await expect(page.locator("aside")).toContainText("定義エラー");
+    await expect(page.getByText("コンパイル結果を確認")).toHaveCount(0);
+    await page.getByRole("button", { name: "DSLの定義へ" }).click();
+    await expect(page.getByRole("dialog")).toHaveAccessibleName("broken.screen ・ 1行目");
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription("broken");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "CSV取り込み" }).click();
+    await page.getByRole("button", { name: "2件を受信" }).click();
+    await expect(page.getByRole("button", { name: "反映を試す" })).toBeEnabled();
+    console.log("PASS: compiler diagnostic and partial review");
   } finally {
     await browser.close();
   }
