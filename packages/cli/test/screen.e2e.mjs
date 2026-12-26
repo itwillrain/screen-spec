@@ -1545,5 +1545,7 @@ test(
       cli(["compile", fixture(t)("optional.screen", deliveryChange().form), "--contracts", contracts]).stdout,
     );
     await verifyBrowser(cart, air, { catalog, optional });
+    const { checkForm } = await import("../../../apps/viewer/experiments/checkout/check.mjs");
+    await checkForm(cart, optional);
   },
 );
