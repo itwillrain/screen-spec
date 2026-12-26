@@ -3,6 +3,8 @@ screen Matrix "週別アサイン（2名×2週）" {
   draft {
     a14Value: int? = 0
     a21Value: int?
+    b14Value: int? = 0
+    b14InPeriod: bool = false
     b21Value: int? = 30
     memberId: string = ""
     weekStart: string = ""
@@ -11,20 +13,23 @@ screen Matrix "週別アサイン（2名×2週）" {
   button openButton "初期表示" -> openMatrix when opening
   number a14 "佐藤 2026-12-14の週 稼働率" bind a14Value {
     range 0..100
-    change -> changeWeek("a", "2026-12-14")
+    change -> changeWeek("a", "2026-12-14", true)
   }
   number a21 "佐藤 2026-12-21の週 稼働率" bind a21Value {
     range 0..100
-    change -> changeWeek("a", "2026-12-21")
+    change -> changeWeek("a", "2026-12-21", true)
   }
-  label b14 "鈴木 2026-12-14の週 稼働率（期間外）" = 0
+  number b14 "鈴木 2026-12-14の週 稼働率" bind b14Value {
+    range 0..100
+    change -> changeWeek("b", "2026-12-14", b14InPeriod)
+  }
   number b21 "鈴木 2026-12-21の週 稼働率" bind b21Value {
     range 0..100
-    change -> changeWeek("b", "2026-12-21")
+    change -> changeWeek("b", "2026-12-21", true)
   }
 
   action openMatrix: opening -> ready
-  action changeWeek(member: string, week: string): ready {
+  action changeWeek(member: string, week: string, inPeriod: bool): ready require inPeriod {
     memberId = member
     weekStart = week
     run markEdited

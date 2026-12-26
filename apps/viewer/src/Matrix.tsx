@@ -1,9 +1,9 @@
-import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
+import { createCompiledRuntime, toViewerIr, type ScreenIr } from "@screen-spec/core/runtime";
 import { useState } from "react";
 
 export function Matrix({ ir }: { ir: ScreenIr }) {
   const [runtime] = useState(() => {
-    const session = createCompiledRuntime(ir);
+    const session = createCompiledRuntime(toViewerIr(ir).program);
     if (!session.send("openButton")) throw new Error("Cannot open matrix");
     return session;
   });
@@ -21,10 +21,10 @@ export function Matrix({ ir }: { ir: ScreenIr }) {
         }}
       >
         {cells.map((cell) => {
-          const disabled = !!change || !cell.change;
+          const disabled = !runtime.available(cell.id);
           return (
             <form
-              key={cell.id}
+              key={cell.id + String(disabled)}
               onSubmit={(event) => {
                 event.preventDefault();
                 if (disabled) return;
@@ -36,7 +36,7 @@ export function Matrix({ ir }: { ir: ScreenIr }) {
                   setError(cell.id + " は空欄または0〜100の整数で入力してください。");
                   return;
                 }
-                const { memberId, weekStart } = runtime.snapshot().data;
+                const { memberId, weekStart } = runtime.snapshot().data!;
                 setError(undefined);
                 setChange({ memberId: String(memberId), weekStart: String(weekStart), rawValue });
               }}

@@ -978,7 +978,12 @@ test("matrix DSL preserves cell IDs, state, event keys and nullable rates", asyn
       for (const day of ["14", "21"]) {
         const id = member.id + day;
         const view = ir.views.find((v) => v.id === id);
-        if (view.bind) initial[view.bind[0]] = member.weeks["2026-12-" + day] ?? null;
+        const week = "2026-12-" + day;
+        assert.equal(view.change.name, "changeWeek");
+        assert.deepEqual(view.change.args.slice(0, 2), [member.id, week]);
+        const inPeriod = !member.from || member.from <= week;
+        initial[view.bind[0]] = inPeriod ? (member.weeks[week] ?? null) : 0;
+        if (id === "b14") initial.b14InPeriod = inPeriod;
       }
     }
     const rt = createCompiledRuntime(ir, initial);
@@ -998,6 +1003,11 @@ test("matrix DSL preserves cell IDs, state, event keys and nullable rates", asyn
     assert.equal(rt.snapshot().data.weekStart, "2026-12-21");
     assert.equal(rt.send("a21", { value: 10 }), false);
   }
+  const earlier = createCompiledRuntime(ir, { b14InPeriod: true, b14Value: 50 });
+  earlier.send("openButton");
+  assert.equal(earlier.read("b14"), 50);
+  assert.notEqual(earlier.send("b14", { value: 0 }), false);
+  assert.equal(earlier.read("b14"), 0);
   const plan = { observe: fields, steps: [{ send: "openButton" }, { send: "a14", value: null }] };
   const result = JSON.parse(cli(["trace", file, save("matrix.json", JSON.stringify(plan))]).stdout);
   assert.deepEqual(
