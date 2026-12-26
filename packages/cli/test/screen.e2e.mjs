@@ -1526,3 +1526,20 @@ test("M38: replay checkout counterexamples and verify recovery without treating 
     2,
   );
 });
+
+test(
+  "M40: compare checkout and sensor recovery against browser controls",
+  {
+    skip:
+      !process.env.GITHUB_ACTIONS && !process.env.CHROMIUM && "Set CHROMIUM to run browser checks locally",
+  },
+  async (t) => {
+    const { verifyBrowser } = await import("../../../experiments/phase7/browser.mjs");
+    const { deliveryChange } = await import("../../../experiments/ir-verification/delivery.mjs");
+    const cart = JSON.parse(
+      cli(["compile", fixture(t)("cart.screen", deliveryChange().source), "--contracts", contracts]).stdout,
+    );
+    const air = JSON.parse(cli(["compile", "experiments/phase7/air.screen"]).stdout);
+    await verifyBrowser(cart, air);
+  },
+);

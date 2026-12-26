@@ -1,0 +1,19 @@
+screen Air "室内環境" {
+  draft {
+    high: bool? = null
+    acknowledged: bool = false
+  }
+  state { initial active }
+  rules {
+    prompt = high != null && high == true && !acknowledged
+  }
+  button alert "高値" -> raised
+  button missing "欠測" -> gap
+  button normal "通常値" -> clear
+  button acknowledge "換気を確認" -> confirm when prompt
+  label waiting "判定保留" when high == null
+  action raised: active { high = true }
+  action gap: active { high = null }
+  action clear: active { high = false acknowledged = false }
+  action confirm: active require prompt { acknowledged = true }
+}
