@@ -132,6 +132,7 @@ for (const width of [320, 375]) {
     await ui.getByLabel("配信先").selectOption("email");
     await ui.getByLabel("日時を指定して公開").check();
     const date = ui.getByLabel("公開日時（日本時間）");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await button(page, "作成する").click();
     await expect(date).toBeFocused();
     await date.fill("2099-01-02T09:10");
