@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { analyzeScreen, generateTestItems, validateSpec, type DocumentLoader } from "../src/index.js";
+import {
+  analyzeScreen,
+  generateTestItems,
+  parseYaml,
+  validateSpec,
+  type DocumentLoader,
+} from "../src/index.js";
 
 const loader: DocumentLoader = () => {
   throw new Error("no external refs");
@@ -21,8 +27,12 @@ screen:
 describe("分岐イベント", () => {
   it("順序付き分岐と末尾fallbackは妥当", async () => {
     const result = await validateSpec(
-      `${base}      branches:\n        - { id: editable, when: 'fields.role != "viewer"', to: editing }\n        - { id: readOnly, otherwise: true, to: viewing }\n`,
-      "https://ex.test/screen.yaml",
+      JSON.stringify(
+        parseYaml(
+          `${base}      branches:\n        - { id: editable, when: 'fields.role != "viewer"', to: editing }\n        - { id: readOnly, otherwise: true, to: viewing }\n`,
+        ),
+      ),
+      "https://ex.test/screen.view.json",
       loader,
     );
     expect(result.valid).toBe(true);
@@ -31,8 +41,12 @@ describe("分岐イベント", () => {
 
   it("branchesと線形結果は併用不可", async () => {
     const result = await validateSpec(
-      `${base}      to: editing\n      branches:\n        - { id: editable, when: 'fields.role != "viewer"', to: editing }\n`,
-      "https://ex.test/screen.yaml",
+      JSON.stringify(
+        parseYaml(
+          `${base}      to: editing\n      branches:\n        - { id: editable, when: 'fields.role != "viewer"', to: editing }\n`,
+        ),
+      ),
+      "https://ex.test/screen.view.json",
       loader,
     );
     expect(result.valid).toBe(false);

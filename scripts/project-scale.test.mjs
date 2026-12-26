@@ -6,13 +6,13 @@ import { project, checkImpact } from "./project-scale.mjs";
 it.each([180, 300])("%i画面の規模と共通項目の参照先を固定する", (count) => {
   const { files, shared } = project(count);
   expect(files.size).toBe(count);
-  const first = parseYaml(files.get("sample-0.screen.yaml")).screen;
+  const first = parseYaml(files.get("sample-0.view.json")).screen;
   expect(Object.keys(first.fields)).toHaveLength(30);
   expect(Object.keys(first.events)).toHaveLength(33);
   expect(first.fields.applyButton.$ref).toBe("shared.yaml#/components/fields/Apply");
   expect(parseYaml(shared).components.fields.Apply.enabledWhen).toBe("fields.candidateTaskCount != 0");
   expect([...files.values()].filter((text) => text.includes("shared.yaml#"))).toHaveLength(count / 3);
-  expect(parseYaml(files.get("sample-" + (count - 1) + ".screen.yaml")).screen.id).toBe(
+  expect(parseYaml(files.get("sample-" + (count - 1) + ".view.json")).screen.id).toBe(
     "sample-" + (count - 1),
   );
 });

@@ -1,3 +1,4 @@
+import { navigateScreen } from "./navigation";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -104,7 +105,7 @@ function Search({ ir, focus, restart }: { ir: ScreenIr; focus: boolean; restart:
                   history.replaceState(history.state, "", list);
                   detail.searchParams.set("roleOrder", "reverse");
                 }
-                location.assign(detail.href);
+                navigateScreen(detail.href);
               }}
             >
               {String(session.read("row.name", [row.id]))}の詳細
@@ -179,7 +180,7 @@ function RoleDetail({ ir }: { ir: ScreenIr }) {
       <button
         onClick={() => {
           if (session.send("backButton") !== false)
-            location.assign(reversed() ? "?screen=role-list&roleOrder=reverse" : "?screen=role-list");
+            navigateScreen(reversed() ? "?screen=role-list&roleOrder=reverse" : "?screen=role-list");
         }}
       >
         一覧へ戻る

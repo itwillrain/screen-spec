@@ -1,3 +1,4 @@
+import { navigateScreen } from "./navigation";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
 import { useState } from "react";
 import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
@@ -53,13 +54,13 @@ function persist(row: Notice) {
   sessionStorage.setItem(key, JSON.stringify([row, ...readRows().filter((r) => r.id !== row.id)]));
 }
 function go(page: string, id?: string) {
-  location.assign("?screen=notification-" + page + (id ? "&notificationId=" + encodeURIComponent(id) : ""));
+  navigateScreen("?screen=notification-" + page + (id ? "&notificationId=" + encodeURIComponent(id) : ""));
 }
 function japan(iso: string) {
   return new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 16);
 }
 export function NotificationReview({ ir }: { ir: ScreenIr }) {
-  const [rows] = useState(readRows);
+  const [rows, setRows] = useState(readRows);
   const id = new URLSearchParams(location.search).get("notificationId");
   if (ir.name === "NotificationList") return <List ir={ir} rows={rows} />;
   if (ir.name === "NotificationEdit" && id === null) return <Editor ir={ir} />;
@@ -70,7 +71,16 @@ export function NotificationReview({ ir }: { ir: ScreenIr }) {
         該当するお知らせがありません。<a href="?screen=notification-list">一覧へ戻る</a>
       </p>
     );
-  return ir.name === "NotificationEdit" ? <Editor ir={ir} row={row} /> : <Detail ir={ir} row={row} />;
+  return ir.name === "NotificationEdit" ? (
+    <Editor ir={ir} row={row} />
+  ) : (
+    <Detail
+      key={row.status}
+      ir={ir}
+      row={row}
+      onArchived={(updated) => setRows(rows.map((item) => (item.id === updated.id ? updated : item)))}
+    />
+  );
 }
 function List({ ir, rows }: { ir: ScreenIr; rows: Notice[] }) {
   const [rt] = useState(() => {
@@ -180,7 +190,15 @@ function List({ ir, rows }: { ir: ScreenIr; rows: Notice[] }) {
     </section>
   );
 }
-function Detail({ ir, row }: { ir: ScreenIr; row: Notice }) {
+function Detail({
+  ir,
+  row,
+  onArchived,
+}: {
+  ir: ScreenIr;
+  row: Notice;
+  onArchived: (updated: Notice) => void;
+}) {
   const [rt] = useState(() => {
     const session = createCompiledRuntime(ir, { notificationId: row.id });
     const output = session.send("fetchButton");
@@ -202,7 +220,7 @@ function Detail({ ir, row }: { ir: ScreenIr; row: Notice }) {
       return;
     }
     rt.reply(output[0].id, { kind: "success", result: { data } });
-    go("detail", row.id);
+    onArchived(data);
   }
   return (
     <section aria-label="お知らせ詳細">

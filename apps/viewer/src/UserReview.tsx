@@ -1,3 +1,4 @@
+import { navigateScreen } from "./navigation";
 import { useState } from "react";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
 import { editSession, type User } from "../../../examples/pages/users/access.mjs";
@@ -118,7 +119,7 @@ function List({ ir, users, options }: Sample) {
               <button
                 onClick={() => {
                   if (rt.send("row.open", { key: [row.id] }))
-                    location.assign(
+                    navigateScreen(
                       "?screen=user-edit&userId=" + encodeURIComponent(String(rt.snapshot().data.selectedId)),
                     );
                 }}
@@ -137,7 +138,7 @@ function List({ ir, users, options }: Sample) {
       <button
         disabled={!rows.length}
         onClick={() => {
-          if (rt.send("navigationButton")) location.assign("?screen=audit-log");
+          if (rt.send("navigationButton")) navigateScreen("?screen=audit-log");
         }}
       >
         監査ログ
@@ -171,7 +172,7 @@ function Edit({ ir, user, users, options }: Sample & { user: User }) {
             JSON.stringify(users.map((row) => (row.id === id ? updated : row))),
           );
           session.reply(request.id, { kind: "success", result: { data: updated } });
-          location.assign(listUrl);
+          navigateScreen(listUrl);
         } catch {
           session.reply(request.id, { kind: "failure" });
         }

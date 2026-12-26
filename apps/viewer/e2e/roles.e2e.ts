@@ -22,10 +22,17 @@ test("Role DSL keeps the selected key and the original reference URLs", async ({
   await expect(page.getByRole("alert").filter({ hasText: "50" })).toBeVisible();
   await input.fill("確認者");
   await page.getByRole("button", { name: "検索する", exact: true }).click();
+  const origin = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole("button", { name: "確認者の詳細" }).click();
   await expect(page).toHaveURL(/screen=role-detail&roleId=R2/);
   await expect(page.locator(".dsl-review")).toContainText("確認者");
   await expect(page.locator(".dsl-review")).toContainText("users");
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+  await page.goBack();
+  await expect(input).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/screen=role-detail&roleId=R2/);
+  await expect(page.locator(".dsl-review")).toContainText("確認者");
   await page.getByRole("button", { name: "一覧へ戻る", exact: true }).click();
   await page.getByRole("button", { name: "未割当の詳細" }).click();
   await expect(page.locator(".dsl-review")).toContainText("未割当");

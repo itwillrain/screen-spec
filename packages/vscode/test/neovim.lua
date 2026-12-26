@@ -21,7 +21,9 @@ local function smoke()
   assert(vim.fn.getline(field.range.start.line + 1):find("draft override", 1, true))
   local function typo()
     for _, d in ipairs(vim.diagnostic.get(0)) do
-      if d.code == "not-draft" then return true end
+      if d.code == "not-draft" then
+        return vim.fn.getline(d.lnum + 1):sub(d.col + 1, d.end_col) == "wrong"
+      end
     end
     return false
   end

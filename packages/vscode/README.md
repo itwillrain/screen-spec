@@ -92,6 +92,7 @@ Linux、Node.js 24.24.0、rustc 1.88.0（-O）、計測コードを JS に変換
 export SCREEN_SPEC_LSP="$PWD/packages/vscode/dist/screen-spec-lsp.cjs"
 nvim --headless -u NONE -l packages/vscode/test/screen.lua
 nvim --headless -u NONE -l packages/vscode/test/neovim.lua
+vim -Nu NONE -i NONE -n -es -S packages/vscode/test/weekly.vim
 ```
 
 ### Neovim 0.11 以降
@@ -114,6 +115,8 @@ vim.lsp.enable("screen_spec")
 `:checkhealth vim.lsp` で接続を確認します。LazyVim では週別画面の `cell.override` にカーソルを合わせて `gd`、素の Neovim では `:lua vim.lsp.buf.definition()` を使います。
 
 ### Vim + vim-lsp
+
+上の `weekly.vim` は Vim のジョブ通信で診断の行・列、補完、修正と定義移動を照合します。vim-lsp プラグイン自体の起動確認は含みません。
 
 [vim-lsp](https://github.com/prabirshrestha/vim-lsp) を導入し、信頼できるプロジェクトのルートから Vim を起動する場合の設定例です。
 

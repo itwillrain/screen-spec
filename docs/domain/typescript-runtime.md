@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import { resolveDocument, validateDocument } from "@screen-spec/core/node";
 import { generateScreenModule } from "@screen-spec/core";
 
-const path = "packages/core/test/fixtures/exchange-v01.yaml";
+const path = "packages/core/test/fixtures/exchange-v01.view.json";
 const validation = await validateDocument(path);
 if (!validation.valid) throw new Error(JSON.stringify(validation.issues));
 const { screen } = await resolveDocument(path);

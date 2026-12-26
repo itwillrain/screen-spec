@@ -23,7 +23,7 @@ it("ユーザー編集の送信中の不変条件をCLIで確認する", () => {
 it("反例のJSONを出力し、確認済みと終了コードを区別する", () => {
   const result = spawnSync(
     process.execPath,
-    [cli, "verify", fixture("overlap.screen.yaml"), "edit", fixture("overlap.domain.json")],
+    [cli, "verify", fixture("overlap.view.json"), "edit", fixture("overlap.domain.json")],
     { encoding: "utf8" },
   );
   expect(result.status, result.stderr).toBe(3);

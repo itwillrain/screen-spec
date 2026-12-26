@@ -21,8 +21,8 @@ screen-specをOpenAPIのようにアプリケーションや検証ツールか�
 ~~~ts
 import { validateDocument, resolveDocument } from "@screen-spec/core/node"
 
-const result = await validateDocument("./specs/pages/users/edit.screen.yaml")
-const resolved = await resolveDocument("./specs/pages/users/edit.screen.yaml")
+const result = await validateDocument("./specs/pages/users/edit.view.json")
+const resolved = await resolveDocument("./specs/pages/users/edit.view.json")
 ~~~
 
 ## 結果

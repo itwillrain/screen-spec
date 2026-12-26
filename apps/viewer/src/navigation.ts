@@ -74,6 +74,17 @@ export function pushLocation(url: URL, reviewField = false) {
   history.pushState({ viewer: current }, "", url);
 }
 
+const screenChange = "screen-spec:navigate";
+export function navigateScreen(path: string) {
+  const url = new URL(path, location.href);
+  pushLocation(url);
+  window.dispatchEvent(new Event(screenChange));
+  requestAnimationFrame(() => {
+    document.getElementById("main-content")?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+}
+
 export function isRestoring() {
   return restoring;
 }
@@ -112,8 +123,10 @@ export function installNavigation(onPop: () => void) {
       }),
     );
   };
+  window.addEventListener(screenChange, onPop);
   window.addEventListener("popstate", pop);
   return () => {
+    window.removeEventListener(screenChange, onPop);
     window.removeEventListener("popstate", pop);
     history.scrollRestoration = previous;
   };

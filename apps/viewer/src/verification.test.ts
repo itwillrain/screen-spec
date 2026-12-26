@@ -11,7 +11,10 @@ import { buildScreenView, loadAllScreens } from "./screen-view";
 import { references, verify } from "./verification";
 
 const path = (name: string) => fileURLToPath(new URL("../../../" + name, import.meta.url));
-const compatibilityFile = new URL("../../../packages/core/test/fixtures/exchange-v01.yaml", import.meta.url);
+const compatibilityFile = new URL(
+  "../../../packages/core/test/fixtures/exchange-v01.view.json",
+  import.meta.url,
+);
 const view = await buildScreenView(compatibilityFile.href, nodeFileLoader);
 it("反映ボタン、活性条件、分岐の参照元を表示順で返す", () => {
   expect(
@@ -49,7 +52,7 @@ it("無効な定義と過大な探索を拒否する", () => {
 it("画面一覧の1回の読込では同じ文書を再取得せず、次回の読込では更新する", async () => {
   let requests = 0;
   const read = (uri: string) => {
-    if (uri.endsWith("/manifest.json")) return '["sample.screen.yaml"]';
+    if (uri.endsWith("/manifest.json")) return '["sample.view.json"]';
     if (uri.endsWith("manifest.json")) return "[]";
     requests++;
     return readFileSync(fileURLToPath(compatibilityFile), "utf8");

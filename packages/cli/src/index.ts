@@ -8,13 +8,13 @@ import { compileSource, runScreen } from "./compile.js";
 function printUsage(): void {
   console.error(`Usage:
   screen-spec compile <file.screen> [--viewer] [--contracts <api.tsv>]
-  screen-spec validate <file.screen|file.yaml> [<file.screen|file.yaml> ...] [--contracts <api.tsv>]
+  screen-spec validate <file.screen|file.view.json|fixtures.yaml|components.yaml> [<file.screen|file.view.json|fixtures.yaml|components.yaml> ...] [--contracts <api.tsv>]
   screen-spec trace <file.screen> <events.json> [--contracts <api.tsv>]
   screen-spec testgen <file.screen> [--test-data <fixtures.yaml>] [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
-  screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
-  screen-spec diagnose <file.screen|screen.yaml> <eventId> <domain.json>
-  screen-spec verify <file.screen|screen.yaml> <eventId> <domain.json>
-  screen-spec coverage <file.screen|screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]`);
+  screen-spec testgen <file.view.json> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]
+  screen-spec diagnose <file.screen|file.view.json> <eventId> <domain.json>
+  screen-spec verify <file.screen|file.view.json> <eventId> <domain.json>
+  screen-spec coverage <file.screen|file.view.json> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]`);
 }
 
 interface TestgenOptions {

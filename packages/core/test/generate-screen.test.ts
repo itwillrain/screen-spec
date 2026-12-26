@@ -7,7 +7,7 @@ import { prepareOperation, type EvaluationScreen } from "../src/evaluate.js";
 import { generateScreenModule } from "../src/generate-screen.js";
 import { createScreen, type Input, type EventId } from "./fixtures/exchange.generated.js";
 
-const path = fileURLToPath(new URL("./fixtures/exchange-v01.yaml", import.meta.url));
+const path = fileURLToPath(new URL("./fixtures/exchange-v01.view.json", import.meta.url));
 const { screen } = (await resolveDocument(path)) as { screen: EvaluationScreen };
 const types = { candidateTaskCount: "number", replace: "boolean" } as const;
 

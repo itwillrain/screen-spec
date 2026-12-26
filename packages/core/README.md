@@ -1,6 +1,6 @@
 # @screen-spec/core
 
-screen-spec の YAML 仕様を、OpenAPI と同じようにアプリケーションや検証ツールから扱うためのコアライブラリです。YAML のパース、相対 $ref の解決、JSON Schema・意味解析・OpenAPI mapping の検証を提供します。
+DSL から生成した画面データ（`.view.json`）と Fixture・共通部品を、OpenAPI と同じようにアプリケーションや検証ツールから扱うためのコアライブラリです。YAML のパース、相対 $ref の解決、JSON Schema・意味解析・OpenAPI mapping の検証を提供します。
 
 ## Install
 
@@ -13,15 +13,15 @@ npm install @screen-spec/core
 ブラウザ安全な API はメインエントリから利用できます。外部参照の取得方法はローダーとして注入します。
 
 ```ts
-import { parseYaml, validateSpec } from "@screen-spec/core"
+import { validateSpec } from "@screen-spec/core"
 
-const raw = await fetch("/specs/users/edit.screen.yaml").then((response) => response.text())
-const result = await validateSpec(raw, new URL("/specs/users/edit.screen.yaml", location.href).href, async (uri) =>
+const raw = await fetch("/specs/pages/users/edit.view.json").then((response) => response.text())
+const result = await validateSpec(raw, new URL("/specs/pages/users/edit.view.json", location.href).href, async (uri) =>
   fetch(uri).then((response) => response.text()),
 )
 
 if (!result.valid) console.error(result.issues)
-const document = parseYaml(raw)
+const document = JSON.parse(raw)
 ```
 
 ## Node.js
@@ -31,8 +31,8 @@ Node 専用 API は `/node` サブパスから利用します。
 ```ts
 import { validateDocument, resolveDocument } from "@screen-spec/core/node"
 
-const result = await validateDocument("./specs/pages/users/edit.screen.yaml")
-const resolved = await resolveDocument("./specs/pages/users/edit.screen.yaml")
+const result = await validateDocument("./specs/pages/users/edit.view.json")
+const resolved = await resolveDocument("./specs/pages/users/edit.view.json")
 
 if (!result.valid) process.exitCode = 1
 ```

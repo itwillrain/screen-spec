@@ -1,6 +1,7 @@
 // ブラウザ内で spec を解決して表示用ビューモデルを組み立てる。
 // core はブラウザ安全なエントリ（parse / resolveRefs / validateSpec）だけを使う。
 import {
+  parseSpec,
   parseYaml,
   resolveRefs,
   validateSpec,
@@ -698,7 +699,7 @@ export async function buildScreenView(
   testDataDocuments: Array<{ document: SpecDoc; source?: string }> = [],
 ): Promise<ScreenView> {
   const rawText = await load(entryUri);
-  return buildParsedView(entryUri, load, testDataDocuments, rawText, parseYaml(rawText) as SpecDoc);
+  return buildParsedView(entryUri, load, testDataDocuments, rawText, parseSpec(rawText, entryUri) as SpecDoc);
 }
 
 async function buildParsedView(
@@ -913,6 +914,13 @@ export async function loadViewerProject(specsBaseUri: string, read: DocumentLoad
   };
   const manifestText = await load(new URL("manifest.json", specsBaseUri).href);
   const files = JSON.parse(manifestText) as string[];
+  if (
+    !Array.isArray(files) ||
+    files.some(
+      (file) => typeof file !== "string" || !new URL(file, specsBaseUri).pathname.endsWith(".view.json"),
+    )
+  )
+    throw Error("画面一覧には .view.json のみ指定できます");
   // Missing manifest is supported for older deployments. Once a file is
   // listed, report its failure without discarding unrelated fixture documents.
   const unreadable: string[] = [];
@@ -968,7 +976,7 @@ export async function loadViewerProject(specsBaseUri: string, read: DocumentLoad
       files.map(async (file) => {
         const uri = new URL(file, specsBaseUri).href;
         const rawText = await load(uri);
-        const document = parseYaml(rawText) as SpecDoc;
+        const document = parseSpec(rawText, uri) as SpecDoc;
         // 全ファイルの取得を待たず、届いた画面から検証する。結果はmanifest順に揃う。
         const screen = await buildParsedView(uri, load, testDataDocuments, rawText, document);
         return { uri, document, screen };

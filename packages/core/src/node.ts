@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { parseYaml } from "./parse.js";
+import { parseSpec } from "./parse.js";
 import { resolveRefs, type DocumentLoader } from "./resolve.js";
 import { validateSpec, type ValidateResult } from "./validate.js";
 
@@ -34,6 +34,6 @@ export function fileUri(filePath: string): string {
 /** ローカルパスの spec を読み、$ref を解決した正規化ドキュメントを返す。 */
 export async function resolveDocument(filePath: string): Promise<unknown> {
   const abs = resolvePath(filePath);
-  const raw = parseYaml(readFileSync(abs, "utf8"));
+  const raw = parseSpec(readFileSync(abs, "utf8"), pathToFileURL(abs).href);
   return resolveRefs(raw, pathToFileURL(abs).href, nodeFileLoader);
 }

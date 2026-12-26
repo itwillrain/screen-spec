@@ -1,6 +1,6 @@
 # M33.5　AIが書いた操作条件を反例から直す
 
-日程案が差戻し中でも共有できてしまう。初稿はスキーマと参照の検証を通ったが、禁止したい4通りのうち2通りで共有を開始できた。AIが修正したのは[画面仕様](share.screen.yaml)の共有ボタンの有効条件1行。修正後は、禁止4件と許可2件がすべて[事前の期待値](../../packages/core/test/ai-authoring.test.ts)に一致した。
+日程案が差戻し中でも共有できてしまう。初稿はスキーマと参照の検証を通ったが、禁止したい4通りのうち2通りで共有を開始できた。AIが修正したのは[固定入力](share.view.json)の共有ボタンの有効条件1行。修正後は、禁止4件と許可2件がすべて[事前の期待値](../../packages/core/test/ai-authoring.test.ts)に一致した。
 
 ## 実験の進め方
 
@@ -24,7 +24,7 @@
 
 ## 手元での再現
 
-履歴を含むチェックアウトのルートで実行する。初稿は一時ディレクトリに取り出すため、作業中の仕様を上書きしない。初稿の `verify` だけは終了コード3が期待値。4は判定不能なので成功に含めない。
+履歴を含むチェックアウトのルートで実行する。初稿の条件を現行の固定JSONに適用して一時ディレクトリに保存するため、作業中の仕様を上書きしない。初稿の `verify` だけは終了コード3が期待値。4は判定不能なので成功に含めない。
 
 ```sh
 set -eu
@@ -33,15 +33,20 @@ pnpm run build:cli
 dir=experiments/m33-5
 cli=packages/cli/dist/index.js
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp/draft.yaml" && rmdir "$tmp"' EXIT
-git show eb1f51a5406bf804216986ac3d6949836acc6fa3:$dir/share.screen.yaml > "$tmp/draft.yaml"
+trap 'rm -f "$tmp/draft.view.json" && rmdir "$tmp"' EXIT
+node --input-type=module <<'NODE' > "$tmp/draft.view.json"
+import { readFileSync } from "node:fs";
+const doc = JSON.parse(readFileSync("experiments/m33-5/share.view.json", "utf8"));
+doc.screen.fields.shareButton.enabledWhen = 'fields.approval != "pending"';
+console.log(JSON.stringify(doc));
+NODE
 
-for spec in "$tmp/draft.yaml" "$dir/share.screen.yaml"; do
+for spec in "$tmp/draft.view.json" "$dir/share.view.json"; do
   node "$cli" validate "$spec"
   node "$cli" diagnose "$spec" share "$dir/all.json"
   status=0
   node "$cli" verify "$spec" share "$dir/forbidden.json" || status=$?
-  if [ "$spec" = "$tmp/draft.yaml" ]; then
+  if [ "$spec" = "$tmp/draft.view.json" ]; then
     test "$status" = 3
   else
     test "$status" = 0

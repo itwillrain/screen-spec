@@ -12,10 +12,6 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const base = process.env.VIEWER_BASE ?? "/";
 const dir = mkdtempSync(resolve(tmpdir(), "viewer-check-"));
 const out = resolve(dir, "dist");
-function hasLegacy(id) {
-  const manifest = JSON.parse(readFileSync(resolve(out, "specs/manifest.json"), "utf8"));
-  return manifest.includes("yabane/" + id + ".screen.yaml");
-}
 async function check(browser, url, width) {
   const context = await browser.newContext({ viewport: { width, height: 800 } });
   try {
@@ -86,22 +82,11 @@ async function check(browser, url, width) {
     await expect(page.locator(".timeline")).toContainText("受理 updatePlan");
     await click("変更前後で全手順を比較");
     await expect(page.locator(".revision")).toContainText("表示値に差はありません");
-    if (hasLegacy("exchange")) {
-      await click("従来の仕様を開く（YAML）");
-      await expect(page.getByRole("tab").first()).toBeVisible();
-      await page.goBack();
-      await expect(button("Aを読込")).toBeVisible();
-    }
     await page.goto(direct);
     await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/button applyButton/);
     await page.keyboard.press("Escape");
     await page.goto(url + "?screen=yabane-weekly&tab=fields&field=weeklyRate");
-    if (hasLegacy("weekly")) {
-      await expect(page.getByRole("tab").first()).toBeVisible();
-      await expect(page.locator("#field-detail-title")).toBeVisible();
-      await page.keyboard.press("Escape");
-      await click("DSLで操作を確認");
-    } else {
+    {
       await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/number weeklyRate/);
       await page.keyboard.press("Escape");
     }
@@ -177,6 +162,7 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     try {
       const url = server.resolvedUrls.local[0];
+      if (process.argv.includes("--operations")) await operations(browser, url);
       for (const width of [1280, 320]) {
         await check(browser, url, width);
         await checkConditions(browser, url, width);
@@ -194,6 +180,78 @@ try {
   await main();
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+// Use the shipped DSL project. Measure in the page so Playwright transport and
+// navigation setup stay outside the interval. Wait for changed UI and a paint.
+async function operations(browser, url) {
+  const page = await browser.newPage();
+  try {
+    const destinations = {
+      "role-list": "role-detail",
+      "role-detail": "role-list",
+      "notification-list": "notification-edit",
+      "notification-detail": "notification-edit",
+      "user-list": "user-edit",
+    };
+    for (const [id, label, prepare] of [
+      ["yabane-exchange", "2件を受信"],
+      [
+        "yabane-weekly",
+        "0を入力",
+        async () => page.getByRole("button", { name: "期間内に戻す", exact: true }).click(),
+      ],
+      ["yabane-matrix", "b21 を変更", async () => page.getByLabel(/鈴木 2026-12-21/).fill("65")],
+      ["audit-log", "次へ"],
+      ["role-list", "確認者の詳細"],
+      ["role-detail&roleId=R2", "一覧へ戻る"],
+      ["notification-list", "お知らせを作成"],
+      ["notification-detail&notificationId=N2", "編集する"],
+      [
+        "notification-edit",
+        "プレビュー",
+        async () => {
+          await page.locator(".dsl-review").getByLabel("タイトル", { exact: true }).fill("確認");
+          await page.locator(".dsl-review").getByLabel("本文", { exact: true }).fill("公開前");
+        },
+      ],
+      ["user-list", "田中太郎を開く"],
+      ["user-edit&userId=u-001", "編集する"],
+    ]) {
+      const samples = [];
+      for (let i = 0; i < 7; i++) {
+        await page.goto(url + "?screen=" + id);
+        if (prepare) await prepare();
+        const button = page.locator(".dsl-review").getByRole("button", { name: label, exact: true });
+        await expect(button).toBeEnabled();
+        samples.push(
+          await button.evaluate(async (element, target) => {
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            await frame();
+            const content = () => document.querySelector(".dsl-review")?.innerHTML;
+            const before = content();
+            const start = performance.now();
+            element.click();
+            while (
+              target
+                ? !document.querySelector('.dsl-review[data-screen="' + target + '"]')
+                : !content() || before === content()
+            ) {
+              if (performance.now() - start > 2000) throw Error("No update: " + element.textContent);
+              await frame();
+            }
+            await frame();
+            await frame();
+            return performance.now() - start;
+          }, destinations[id.split("&")[0]]),
+        );
+      }
+      samples.sort((a, b) => a - b);
+      console.log("DSL operation", id, label, "[median,max]", JSON.stringify([samples[3], samples.at(-1)]));
+    }
+  } finally {
+    await page.close();
+  }
 }
 
 async function scale(browser, url) {
@@ -221,15 +279,14 @@ async function checkFixtures(browser, url) {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const legacy = ["exchange", "weekly"];
-    let screens = [],
-      extra = [],
+    const flowIds = ["exchange", "weekly"];
+    let extra = [],
       override;
     const manifest = (name, files) =>
       page.route("**/specs/" + name + ".json", (route) => route.fulfill({ json: files() }));
-    await manifest("manifest", () => screens.map((id) => "yabane/" + id + ".screen.yaml"));
+    await manifest("manifest", () => []);
     await manifest("test-data-manifest", () => [
-      ...[...legacy, "matrix"].map((id) => "yabane/" + id + ".fixtures.yaml"),
+      ...[...flowIds, "matrix"].map((id) => "yabane/" + id + ".fixtures.yaml"),
       ...extra,
     ]);
     await manifest("component-manifest", () => []);
@@ -257,12 +314,11 @@ async function checkFixtures(browser, url) {
         afterEnd: "weeklyRate=0",
       },
     };
-    for (const keep of [[...legacy], ["exchange"], ["weekly"], []]) {
-      screens = keep.filter(hasLegacy);
+    {
       await open();
       await expect(warnings).toHaveCount(0);
       await expect(page.getByRole("alert")).toHaveCount(0);
-      for (const id of legacy) {
+      for (const id of flowIds) {
         await nav(id).click();
         const list = page.locator(".fixtures");
         await list.locator("summary").click();
@@ -273,7 +329,7 @@ async function checkFixtures(browser, url) {
           await expect(row.locator("p")).toHaveText(value);
           await expect(row.locator("code")).toContainText("yabane/" + id + ".fixtures.yaml");
         }
-        await expect(page.getByText("従来の仕様を開く（YAML）")).toHaveCount(screens.includes(id) ? 1 : 0);
+        await expect(page.getByText("従来の仕様を開く（YAML）")).toHaveCount(0);
         const link = list.getByRole("button").first();
         await link.click();
         await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
@@ -297,8 +353,7 @@ async function checkFixtures(browser, url) {
       await expect(warnings).toContainText(reason);
       await expect(warnings).toContainText("invalid.fixtures.yaml");
     }
-    // A field present only in the legacy document must not pass as a DSL field.
-    screens = legacy.filter(hasLegacy);
+    // A field missing from the DSL index must not pass as a DSL field.
     extra = [];
     await page.route("**/specs/dsl/first.json", async (route) => {
       const response = await route.fetch();
@@ -318,7 +373,7 @@ async function checkFixtures(browser, url) {
     await expect(page.locator("[data-fixture]")).toHaveCount(5);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS Viewer fixture checks: four manifests, seven CSV and weekly cases, invalid references and missing data",
+      "PASS Viewer fixture checks: DSL manifest, seven CSV and weekly cases, invalid references and missing data",
     );
   } finally {
     await context.close();

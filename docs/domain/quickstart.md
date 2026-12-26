@@ -69,45 +69,8 @@ node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen a
 
 従来のv0.1形式は固定入力を使った[TypeScript 生成](typescript-runtime.md)と[React 連携](react-exchange.md)で確認できる。
 
-## 付録　旧画面YAMLの診断を再現する
+## 既存の画面を移行する
 
-既存の v0.1 向けの独立した例。上のDSLの手順だけで新規作成と検証は完了する。
-
-### 1. 反映ボタンを書く
-
-新しいファイル `first.screen.yaml` に次を保存する。Yabane の候補確認から計画反映までを抜粋した。最初は診断を試すため、遷移先に誤字を残している。
-
-```yaml
-specVersion: "0.1"
-screen:
-  id: first
-  name: 候補確認
-  fields:
-    applyButton:
-      label: 計画に反映
-      type: button
-      eventId: apply
-  states:
-    preview: { name: 候補確認中, initial: true }
-    applied: { name: 反映済み }
-  events:
-    apply: { trigger: click, from: preview, target: applyButton, to: applid }
-```
-
-### 2. 診断を読む
-
-```sh
-node packages/cli/dist/index.js validate first.screen.yaml
-```
-
-終了コードは 1。`[analyze]` は構文を読めた後の意味解析を表す。apply の遷移先 applid が未定義なので、宣言済みの applied に到達できないという警告も出る。まずエラー側のイベント名と状態名を確認する。
-
-### 3. 直して再検証する
-
-最後の行の `to: applid` を `to: applied` に変更して保存する。
-
-```sh
-node packages/cli/dist/index.js validate first.screen.yaml
-```
-
-`✓ first.screen.yaml is valid` と表示され、警告なしで終了コード 0 になる。以降はパッケージの実装を変更するまで再ビルド不要。
+1. 画面ごとにID、項目、権限、遷移、失敗・取消時の期待値を固定し、上の例と同じく `.screen` に記述する。共通部品・Fixture・OpenAPI はそれぞれの文書で管理する。
+2. CLI の `validate` に遷移先と Fixture も渡す。上記の `verify` と Viewer で境界値と操作結果を確認する。表現できない条件は Issue に残し、解決前に切り替えない。
+3. 公開索引・参照先・テストを同時に切り替え、旧画面を削除する。旧画面YAMLの読込・自動変換は提供しない。管理系の `.view.json` は生成物で、修正は DSL 側で行う。例として `pnpm run generate:users` でユーザー管理の検証用データを再生成できる。

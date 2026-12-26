@@ -52,7 +52,6 @@ interface Props {
   screens: ScreenView[];
   onNavigate: (screenId: string) => void;
   onNavigateField: (screenId: string, fieldId: string) => void;
-  onEdit?: () => void;
 }
 
 function currentTab() {
@@ -64,7 +63,7 @@ function currentTab() {
   return "overview";
 }
 
-export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onEdit }: Props) {
+export function ScreenDetail({ screen, screens, onNavigate, onNavigateField }: Props) {
   const behavior = [
     { id: "states", label: "操作と状態遷移", show: !!screen.stateMachine || screen.events.length > 0 },
     { id: "access", label: "権限", show: !!screen.accessControl },
@@ -91,7 +90,7 @@ export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onE
     { id: "behavior", label: "振る舞い", show: behavior.length > 0 },
     { id: "connections", label: "連携", show: connections.length > 0 },
     { id: "verification", label: "検証", show: true },
-    { id: "raw", label: screen.sourceUri.endsWith(".view.json") ? "生成データ" : "Raw YAML", show: true },
+    { id: "raw", label: "生成データ", show: true },
   ].filter((t) => t.show);
 
   const [tab, setTab] = useState(currentTab);
@@ -235,11 +234,6 @@ export function ScreenDetail({ screen, screens, onNavigate, onNavigateField, onE
             <span className="badge badge-ok">valid</span>
           ) : (
             <span className="badge badge-ng">{screen.issueCount} issue(s)</span>
-          )}
-          {onEdit && (
-            <button type="button" className="edit-screen-button" onClick={onEdit}>
-              編集
-            </button>
           )}
         </div>
         {screen.description ? (

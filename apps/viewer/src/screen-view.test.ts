@@ -1,3 +1,4 @@
+import { parseYaml } from "@screen-spec/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildScreenView,
@@ -79,7 +80,8 @@ describe("Component Identityのコピー", () => {
   });
 });
 
-const spec = `specVersion: "0.1"
+const spec = JSON.stringify(
+  parseYaml(`specVersion: "0.1"
 screen:
   id: review
   name: Review
@@ -91,11 +93,12 @@ screen:
       options:
         - { value: admin, label: Administrator }
       visibleWhen: fields.missing == true
-`;
+`),
+);
 
 describe("Field Review Workspace view model", () => {
   it("Fieldのoptionsと構造化診断を保持する", async () => {
-    const view = await buildScreenView("https://example.test/review.yaml", async () => spec);
+    const view = await buildScreenView("https://example.test/review.view.json", async () => spec);
     expect(view.group).toBe("Reviews");
     expect(view.fields[0].options).toEqual([{ value: "admin", label: "Administrator" }]);
     expect(
@@ -106,7 +109,8 @@ describe("Field Review Workspace view model", () => {
   });
 
   it("動的Optionsの供給元とOpenAPI path照合状態を保持する", async () => {
-    const dynamicSpec = `specVersion: "0.1"
+    const dynamicSpec = JSON.stringify(
+      parseYaml(`specVersion: "0.1"
 screen:
   id: dynamic
   name: Dynamic
@@ -132,7 +136,8 @@ screen:
       openapi: { operationId: getRoles, specRef: ./api.yaml }
       response:
         mapping:
-          data.roles: data.roles`;
+          data.roles: data.roles`),
+    );
     const api = `openapi: 3.1.0
 info: { title: API, version: 1.0.0 }
 paths:
@@ -157,7 +162,7 @@ paths:
                           properties:
                             id: { type: string }
                             name: { type: string }`;
-    const view = await buildScreenView("https://example.test/dynamic.yaml", async (uri) =>
+    const view = await buildScreenView("https://example.test/dynamic.view.json", async (uri) =>
       uri.endsWith("/api.yaml") ? api : dynamicSpec,
     );
     expect(view.valid).toBe(true);
@@ -183,7 +188,8 @@ paths:
 
 describe("UI Component Screen Elements view model", () => {
   it("Instance Bindingと定義順itemsを保持する", async () => {
-    const screen = `specVersion: "0.1"
+    const screen = JSON.stringify(
+      parseYaml(`specVersion: "0.1"
 screen:
   id: users
   name: Users
@@ -215,7 +221,8 @@ screen:
     loaded: { initial: true }
   events:
     changePage: { trigger: { component: pagination, event: pageChange }, from: loaded, to: loaded }
-`;
+`),
+    );
     const common = `specVersion: "0.1"
 components:
   ui:
@@ -224,7 +231,7 @@ components:
       fields:
         pageNumbers: { label: Page numbers, type: list, eventId: pageChange, eventContext: { page: { type: integer } } }
 `;
-    const view = await buildScreenView("https://example.test/users.yaml", async (uri) =>
+    const view = await buildScreenView("https://example.test/users.view.json", async (uri) =>
       uri.endsWith("/common.yaml") ? common : screen,
     );
     expect(view.valid).toBe(true);
@@ -253,14 +260,17 @@ components:
 });
 
 it("遅い画面を待たずに他画面の参照を解決し、一覧と影響範囲はmanifest順に返す", async () => {
-  const screen = (id: string) => `specVersion: "0.1"
+  const screen = (id: string) =>
+    JSON.stringify(
+      parseYaml(`specVersion: "0.1"
 screen:
   id: ${id}
   name: ${id}
   fields:
     role: { $ref: "shared.yaml#/components/fields/Role" }
     name: { $ref: "name.yaml#/components/fields/Name" }
-`;
+`),
+    );
   let release!: (text: string) => void;
   const slow = new Promise<string>((resolve) => {
     release = resolve;
@@ -271,14 +281,14 @@ screen:
     reads.push(file);
     switch (file) {
       case "/manifest.json":
-        return '["slow.yaml", "fast.yaml"]';
+        return '["slow.view.json", "fast.view.json"]';
       case "/test-data-manifest.json":
         return "[]";
       case "/component-manifest.json":
         return '["shared.yaml"]';
-      case "/slow.yaml":
+      case "/slow.view.json":
         return slow;
-      case "/fast.yaml":
+      case "/fast.view.json":
         return screen("fast");
       case "/name.yaml":
         return 'specVersion: "0.1"\ncomponents:\n  fields:\n    Name: { type: text, label: Name }';

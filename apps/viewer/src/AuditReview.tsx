@@ -1,3 +1,4 @@
+import { navigateScreen } from "./navigation";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
 import { useState } from "react";
 
@@ -128,7 +129,7 @@ export function AuditReview({ ir }: { ir: ScreenIr }) {
       {session.read("empty") !== undefined && <p>{String(session.read("empty"))}</p>}
       <button
         onClick={() => {
-          if (session.send("navigationButton") !== false) location.assign("?screen=user-list");
+          if (session.send("navigationButton") !== false) navigateScreen("?screen=user-list");
         }}
       >
         ユーザー一覧

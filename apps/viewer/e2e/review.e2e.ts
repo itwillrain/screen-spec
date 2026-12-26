@@ -62,7 +62,7 @@ test("打ち切りと判定不能を分け、イベント別に入力と結果�
 
 test("問題一覧から診断のある項目を開ける", async ({ page }) => {
   await legacyReview(page, (text) =>
-    text.replace("visibleWhen: fields.candidateTaskCount", "visibleWhen: fields.missing"),
+    text.replace('"visibleWhen": "fields.candidateTaskCount', '"visibleWhen": "fields.missing'),
   );
   await page.goto("/");
   const problems = page.getByRole("region", { name: "問題一覧" });
@@ -98,7 +98,7 @@ test("項目詳細を閉じて編集した入力に戻り、未検査がある�
 });
 
 test("仕様エラーがある画面では検証を止めて診断を案内する", async ({ page }) => {
-  await legacyReview(page, (text) => text.replace("type: checkbox", "type: nonexistent"));
+  await legacyReview(page, (text) => text.replace('"type": "checkbox"', '"type": "nonexistent"'));
   await page.goto(csv);
   await expect(page.getByText(/画面仕様にエラーがあるため/)).toBeVisible();
   await expect(page.getByRole("button", { name: "検証する" })).toHaveCount(0);

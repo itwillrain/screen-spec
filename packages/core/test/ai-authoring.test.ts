@@ -7,7 +7,7 @@ import { diagnoseBranches } from "../src/branch-diagnostics.js";
 import { verifyOperationUnavailable } from "../src/invariant.js";
 
 const root = new URL("../../../experiments/m33-5/", import.meta.url);
-const file = fileURLToPath(new URL("share.screen.yaml", root));
+const file = fileURLToPath(new URL("share.view.json", root));
 const domain = (name: string): unknown => JSON.parse(readFileSync(new URL(name, root), "utf8"));
 
 // Expectations are fixed before authoring. No values are derived from the screen.
