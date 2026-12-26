@@ -1,0 +1,2 @@
+Users.listUsers	read	UserPage	string	string	int	int
+Users.updateUserById	change	UserResult	string	string	string	string

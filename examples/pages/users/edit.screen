@@ -1,0 +1,60 @@
+screen UserEdit "ユーザー編集画面" {
+  model User { id string name string email string role string }
+  model UserResult { data User }
+  data {
+    userId string = ""
+    loadedId string = ""
+    canEdit bool = false
+    canSubmit bool = false
+    canRetry bool = false
+    canCancel bool = false
+    canLogout bool = false
+    canNavigate bool = false
+    canChangeName bool = false
+    canChangeEmail bool = false
+    canChangeRole bool = false
+    canChangeAlt bool = false
+  }
+  draft {
+    fullName string = ""
+    address string = ""
+    assignedRole string = ""
+    alternate string = ""
+  }
+  state { initial viewing, editing, submitting, error, uncertain }
+  rules {
+    matches = loadedId == userId && userId != ""
+    knownRole = assignedRole == "admin" || assignedRole == "editor" || assignedRole == "viewer"
+    enabled = editing && matches
+  }
+  label introText "ユーザー情報を編集してください。"
+  button editButton "編集する" -> edit
+  button submitButton "保存する" -> submit
+  text name "氏名" bind fullName when enabled && canChangeName
+  text email "メールアドレス" bind address when enabled && canChangeEmail
+  text role "ロール" bind assignedRole when enabled && canChangeRole && fullName != ""
+  text altEmail "予備メールアドレス" bind alternate when enabled && canChangeAlt && assignedRole == "admin"
+  label currentName "氏名" = fullName when matches && viewing
+  label currentEmail "メールアドレス" = address when matches && viewing
+  label currentRole "ロール" = assignedRole when matches && viewing
+  button cancelButton "キャンセル" -> cancel
+  button retryButton "再試行" -> retry
+  button navigationButton "移動" -> navigateFromSidebar
+  button logoutButton "ログアウト" -> logout
+
+  action edit: viewing -> editing require matches && canEdit && knownRole && assignedRole != "viewer"
+  action cancel: editing -> viewing require canCancel
+  action retry: error -> editing require matches && canRetry
+  action navigateFromSidebar: viewing -> viewing require canNavigate
+  action logout: viewing -> viewing require canLogout
+  action submit: editing require matches && canSubmit && knownRole && fullName != "" && address != "" {
+    call Users.updateUserById(userId, fullName, address, assignedRole) {
+      concurrency reject
+      pending -> submitting
+      success -> viewing { show "更新しました" }
+      failure VALIDATION_ERROR -> editing { show "入力内容を確認してください" }
+      failure -> error { show "更新に失敗しました" }
+      unknown -> uncertain { show "更新結果を確認してください" }
+    }
+  }
+}
