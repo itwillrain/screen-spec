@@ -1,5 +1,9 @@
-// Migration tests only. These contracts live outside the executable screen IR.
+// Compare authored contracts before switching a screen to the executable IR.
 const sections = [
+  "fields",
+  "events",
+  "states",
+  "data",
   "route",
   "params",
   "design",

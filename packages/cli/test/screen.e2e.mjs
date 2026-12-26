@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import "../../../experiments/admin-migration/contracts.node-test.mjs";
+import { roleDestination } from "../../../experiments/admin-migration/roles.mjs";
 
 const model = "crates/screen-model";
 const compiler = resolve(model, "target/debug/screen-check");
@@ -1605,6 +1606,55 @@ test("role list and detail preserve the selected ID and reject unrelated respons
   }
   const list = compile("role-list"),
     detail = compile("role-detail");
+  const table = parseYaml(readFileSync("examples/components/ui.yaml", "utf8")).components.ui.DataTable;
+  assert.equal(table.fields.rows.eventContext.rowId.type, "string");
+  for (const [{ screen, ir }, instance, targets] of [
+    [list, "roleTable", ["keyword", "searchButton", "roleTable.rows"]],
+    [
+      detail,
+      "permissionTable",
+      [
+        "name",
+        "description",
+        "userCount",
+        "permissionCount",
+        "permissionTable.rows",
+        "showUsersButton",
+        "backButton",
+      ],
+    ],
+  ]) {
+    const ui = screen.ui[instance];
+    assert.equal(ui.component.$ref, "../../components/ui.yaml#/components/ui/DataTable");
+    const repeat = ir.views.find((v) => v.kind === "repeat");
+    assert.equal(ui.bindings["rows.value"].source, "data." + repeat.bind[0]);
+    assert.deepEqual(repeat.keys, [[repeat.id, ui.bindings["rows.rowKey"].value]]);
+    const columns = repeat.children
+      .filter((v) => v.kind === "label")
+      .map((v) => {
+        assert.equal(v.value[0], "get");
+        assert.equal(v.value[1][0], repeat.id);
+        return { key: v.value[1][1], label: v.label };
+      });
+    assert.deepEqual(columns, ui.bindings["header.value"].value);
+    assert.equal(
+      ir.views.find((v) => v.id === "sortButton").click.name,
+      ui.events[table.fields.header.eventId],
+    );
+    const [image] = screen.design.images;
+    assert.equal(image.url, "wireframes/" + screen.id + ".svg");
+    assert.deepEqual(
+      image.mappings.map((m) => m.target),
+      targets,
+    );
+    for (const { target, regions } of image.mappings) {
+      assert.ok(target === instance + ".rows" || ir.views.some((v) => v.id === target), target);
+      assert.ok(regions.length);
+      for (const { x, y, width, height } of regions)
+        assert.ok(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1 && y + height <= 1);
+    }
+  }
+  assert.equal(list.screen.ui.roleTable.events[table.fields.rows.eventId], "openRole");
   assert.equal(list.screen.transitions.toRoleDetail.to, detail.screen.id);
   assert.equal(detail.screen.route, "/roles/{roleId}");
   assert.equal(detail.screen.params.path.roleId.required, true);
@@ -1613,9 +1663,17 @@ test("role list and detail preserve the selected ID and reject unrelated respons
   const rt = createCompiledRuntime(list.ir, { roleRows: [first, role] });
   assert.equal(rt.send("emptyButton"), false);
   assert.deepEqual(rt.send("loadedButton"), []);
-  rt.send("keyword", { value: "確認" });
+  const [limit] = list.screen.fields.keyword.validations;
+  assert.deepEqual([limit.rule, limit.value], ["maxLength", 50]);
+  const boundary = "確".repeat(48) + "🌸";
+  assert.deepEqual(rt.send("keyword", { value: boundary + "認" }), []);
+  const before = rt.snapshot();
+  assert.equal(rt.send("searchButton"), false);
+  assert.equal(rt.send("sortButton"), false);
+  assert.deepEqual(rt.snapshot(), before);
+  assert.deepEqual(rt.send("keyword", { value: boundary }), []);
   const [search] = rt.send("searchButton");
-  assert.deepEqual([search.api, search.args], ["Permissions.listRoles", ["確認"]]);
+  assert.deepEqual([search.api, search.args], ["Permissions.listRoles", [boundary]]);
   assert.equal(rt.send("loadedButton"), false);
   assert.equal(rt.send("row.open", { key: ["R2"] }), false);
   assert.equal(rt.reply(search.id, { kind: "success", result: { data: [role, role], total: 2 } }), false);
@@ -1623,10 +1681,13 @@ test("role list and detail preserve the selected ID and reject unrelated respons
   rt.send("loadedButton");
   assert.equal(rt.send("row.open", { key: ["R3"] }), false);
   assert.deepEqual(rt.send("row.open", { key: ["R2"] }), []);
-  const roleId = rt.snapshot().data.selectedId;
+  const destination = roleDestination(list.screen, detail.screen, rt.snapshot().data);
+  assert.equal(destination.url, "/roles/R2");
+  const { roleId } = destination.params;
   assert.equal(roleId, "R2");
   const [sort] = rt.send("sortButton");
   assert.equal(rt.snapshot().data.selectedId, "");
+  assert.equal(roleDestination(list.screen, detail.screen, rt.snapshot().data), undefined);
   rt.reply(sort.id, { kind: "failure" });
   const [retry] = rt.send("searchButton");
   rt.reply(retry.id, { kind: "success", result: { data: [], total: 0 } });

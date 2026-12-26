@@ -1,3 +1,4 @@
+import { roleLinks, roleDestination } from "./roles.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareContracts, routeGaps } from "./contracts.mjs";
@@ -64,4 +65,62 @@ test("user table columns must be accounted for by the list response before switc
     headers.map((h) => h.key).filter((key) => !Object.hasOwn(row.properties, key)),
     ["status"],
   );
+});
+
+test("admin migration isolates each of the nine #116 counterexamples", () => {
+  const { screens } = load();
+  const baseline = structuredClone(screens).reverse();
+  assert.deepEqual(compareContracts(screens, baseline), []);
+  const cases = [
+    ["notification-list", "transitions/toNotificationDetail/to", "user-list"],
+    ["user-edit", "design/images/0/mappings", "pop"],
+    ["role-detail", "ui/permissionTable/bindings/rows.rowKey", undefined],
+    ["user-list", "apiBindings/listUsers/request/query/role", undefined],
+    ["role-list", "fields/keyword/validations/0/value", 51],
+    ["user-edit", "fields/role/design", undefined],
+    ["user-edit", "events/submit/onError/cases/0/when/status", 401],
+    ["notification-edit", "events/save/branches", "reverse"],
+    ["audit-log", "fields/dateFrom/type", "text"],
+  ];
+  for (const [id, path, replacement] of cases) {
+    const next = structuredClone(baseline);
+    const parts = path.split("/");
+    const key = parts.pop();
+    const parent = parts.reduce(
+      (item, part) => item[part],
+      next.find((s) => s.id === id),
+    );
+    assert.ok(Object.hasOwn(parent, key), path);
+    if (replacement === undefined) delete parent[key];
+    else if (replacement === "pop") parent[key].pop();
+    else if (replacement === "reverse") parent[key].reverse();
+    else parent[key] = replacement;
+    const pointer = id + "#/" + path;
+    const changes = compareContracts(screens, next);
+    if (replacement === "reverse") {
+      assert.ok(changes.includes(pointer + "/0/id"));
+      assert.ok(changes.every((p) => p.startsWith(pointer + "/")));
+    } else if (replacement === "pop") assert.deepEqual(changes, [pointer + "/" + parent[key].length]);
+    else assert.deepEqual(changes, [pointer]);
+  }
+});
+
+test("Role navigation keeps missing sources, undefined contracts and explicit empty sets distinct", () => {
+  assert.equal(roleLinks(undefined).status, "unavailable");
+  assert.equal(roleLinks({}).status, "undefined");
+  assert.equal(roleLinks({ transitions: {} }).status, "none");
+  assert.equal(roleLinks({ transitions: null }).status, "undefined");
+  assert.equal(roleLinks({ transitions: [] }).status, "undefined");
+  const { screens } = load();
+  const list = screens.find((s) => s.id === "role-list");
+  const detail = screens.find((s) => s.id === "role-detail");
+  assert.deepEqual(roleLinks(list).links, [{ id: "toRoleDetail", trigger: "openRole", to: "role-detail" }]);
+  assert.deepEqual(
+    roleLinks(detail).links.map((link) => link.to),
+    ["user-list", "role-list"],
+  );
+  assert.equal(roleDestination(list, detail, { selectedId: "" }), undefined);
+  assert.equal(roleDestination(list, detail, { selectedId: "R/2" }).url, "/roles/R%2F2");
+  detail.params.path.roleId.required = false;
+  assert.equal(roleDestination(list, detail, { selectedId: "R2" }), undefined);
 });

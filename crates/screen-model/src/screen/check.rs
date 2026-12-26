@@ -75,6 +75,10 @@ impl<'s> Checker<'s> {
             if ty.ends_with('?') {
                 return Err(("nullable", field.start));
             }
+            if !write && ty == "string" && field.text == "length" {
+                ty = "int";
+                continue;
+            }
             if !write && ty.ends_with("[]") && field.text == "empty" {
                 ty = "bool";
                 continue;
