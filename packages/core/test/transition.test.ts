@@ -7,7 +7,7 @@ import { resolveDocument } from "../src/node.js";
 import type { EvaluationScreen } from "../src/evaluate.js";
 import { prepareTransition, type TransitionRule } from "../src/transition.js";
 
-const path = fileURLToPath(new URL("../../../examples/yabane/exchange.screen.yaml", import.meta.url));
+const path = fileURLToPath(new URL("./fixtures/exchange-v01.yaml", import.meta.url));
 const { screen } = (await resolveDocument(path)) as { screen: EvaluationScreen };
 const start = {
   kind: "input",

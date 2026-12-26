@@ -31,6 +31,8 @@ node --test packages/cli/test/screen.e2e.mjs
 
 操作再生で観測した結果と、全入力の検証や網羅率は別に扱う。CSVの旧イベントが失敗後に期待する0と、DSLの受信記録なしは同じ意味にしない。週別の0〜100への入力補正と期間判定は引き続きホスト側で行う。
 
+[v0.1 の固定入力](../../packages/core/test/fixtures/exchange-v01.yaml)は、旧形式の生成コード・遷移・性能比較の条件を維持するためのテスト専用データ。画面の変更は転記しない。
+
 削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。CSV・週別の verify、CSVの coverage、両画面の testgen、[エディタ実習と性能計測](../../packages/vscode/README.md)は旧画面YAMLを読まずに実行できる。FixtureのYAMLは独立したテストデータとして残す。
 
 ## 週別アサイン
