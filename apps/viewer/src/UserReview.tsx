@@ -242,6 +242,7 @@ function Edit({ ir, user, users, options }: Sample & { user: User }) {
           <label>
             ロール
             <select
+              aria-label="対象ユーザーのロール"
               disabled={session.read("role") === undefined}
               value={String(data.assignedRole)}
               onChange={(e) => send("role", e.currentTarget.value)}
