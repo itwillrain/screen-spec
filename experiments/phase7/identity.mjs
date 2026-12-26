@@ -19,7 +19,7 @@ const person = (id, role) => ({
   status: "active",
 });
 
-function select(list, rows) {
+function select(list, rows, chosen = "B") {
   const session = createCompiledRuntime(list, { userRows: rows });
   assert.deepEqual(session.send("loadedButton"), []);
   session.send("keyword", { value: "Person" });
@@ -33,7 +33,7 @@ function select(list, rows) {
     );
     assert.deepEqual(session.send("loadedButton"), []);
   }
-  assert.deepEqual(session.send("row.open", { key: ["B"] }), []);
+  assert.deepEqual(session.send("row.open", { key: [chosen] }), []);
   return session.snapshot().data;
 }
 
@@ -116,6 +116,9 @@ export function identityCases(contract, list, actual, candidate) {
   assert.throws(() => selectedUser(link, { selectedId: "B" }), /unmapped/);
   for (const key of ["getUser", "updateUser"])
     assert.equal(edit.apiBindings[key].request.path.userId, "{screen.route.userId}");
+  // B is first after sorting. Selecting the second row must not reuse B.
+  const sorted = select(list, [person("A", "editor"), person("B", "admin")], "A");
+  assert.equal(selectedUser({ ...link, args: assignment }, sorted), "/users/A/edit");
   const differences = [];
   let checked = 0;
   for (const entry of ["list", "direct"])
@@ -201,9 +204,14 @@ export function identityCases(contract, list, actual, candidate) {
     [{ args: { userId: 1 } }, "wrong-type"],
     [{ actor: "viewer" }, "forbidden"],
   ]) {
+    const issues = checkUpdate(contract, { ...args, ...change });
     assert.deepEqual(
-      checkUpdate(contract, { ...args, ...change }).map((x) => x.code),
+      issues.map((x) => x.code),
       [code],
+    );
+    console.log(
+      "M37 definition",
+      JSON.stringify({ expected: args, actual: { ...args, ...change }, diagnosis: issues[0], requests: [] }),
     );
     assert.deepEqual(checkUpdate(contract, args), []);
     faults.push(code);
@@ -222,11 +230,37 @@ export function identityCases(contract, list, actual, candidate) {
       if (defect === "revoked" && !inject) rt.changeActor("viewer");
       const role = rt.send("role", { value: "viewer" }) !== false;
       const out = rt.send("submitButton");
-      return { role, id: out && out[0].args[0] };
+      if (!out) return { role, request: null };
+      assert.equal(out.length, 1);
+      const [
+        {
+          api,
+          args: [userId, name, email, assignedRole],
+        },
+      ] = out;
+      return { role, request: { api, userId, name, email, assignedRole } };
     }
-    const expected = { role: false, id: defect === "revoked" ? false : "B" };
+    const request = (userId, assignedRole) => ({
+      api: "Users.updateUserById",
+      userId,
+      name: "Person " + userId,
+      email: userId + "@example.test",
+      assignedRole,
+    });
+    const expected = { role: false, request: defect === "revoked" ? null : request("B", "admin") };
+    const [first, role, wrong] = {
+      "wrong-row": ["list.screen#openUser", false, request("A", "admin")],
+      "target-as-actor": ["access.mjs#accessFor", true, request("B", "viewer")],
+      revoked: ["access.mjs#changeActor", false, request("B", "admin")],
+      late: ["identity.mjs#receiver", true, request("A", "viewer")],
+    }[defect];
     assert.deepEqual(probe(false), expected);
-    assert.notDeepEqual(probe(true), expected);
+    const actual = probe(true);
+    assert.deepEqual(actual, { role, request: wrong });
+    const sequence = ["load A", "select B", "reply B", "late A", "edit"];
+    if (defect === "revoked") sequence.push("revoke");
+    sequence.push("role=viewer", "submit");
+    console.log("M37 counterexample", JSON.stringify({ defect, sequence, first, expected, actual }));
     faults.push(defect);
   }
   console.log("M37 identity", JSON.stringify({ checked, differences, faults }));
