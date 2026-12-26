@@ -1,3 +1,5 @@
+import "../../../experiments/admin-migration/notification.node-test.mjs";
+import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
 import { auditDocument } from "../../../examples/pages/audit/project.mjs";
 import { roleDocument } from "../../../examples/pages/permissions/project.mjs";
 import assert from "node:assert/strict";
@@ -1852,6 +1854,26 @@ test("notification selection, archive and edit stay bound to the requested item"
     assert.equal(draft.snapshot().state, "saved");
     assert.equal(draft.snapshot().data.subject, item.title);
   }
+  const create = edit({ creating: true });
+  create.send("title", { value: "新規" });
+  create.send("body", { value: "本文" });
+  create.send("channel", { value: "push" });
+  assert.equal(create.send("saveButton"), false);
+  create.send("deliveryTiming", { value: "scheduled" });
+  assert.equal(create.send("createSaveButton"), false);
+  create.send("publishAt", { value: "2028-03-01T00:00:00Z" });
+  create.send("deliveryTiming", { value: "now" });
+  create.send("title", { value: "あ".repeat(101) });
+  assert.equal(create.send("createSaveButton"), false);
+  create.send("title", { value: "あ".repeat(100) });
+  const [post] = create.send("createSaveButton");
+  const wire = notificationRequest(post, Date.parse("2028-01-01T00:00:00Z"));
+  assert.equal(wire.method, "POST");
+  assert.equal(Object.hasOwn(wire.body, "publishAt"), false);
+  assert.equal(create.send("createSaveButton"), false);
+  create.reply(post.id, { kind: "success", result: { data: item } });
+  assert.equal(create.snapshot().data.notificationId, item.id);
+  assert.equal(create.snapshot().state, "saved");
   const form = edit({ notificationId });
   assert.equal(form.send("saveButton"), false);
   for (const [key, value] of [

@@ -1,7 +1,7 @@
 screen NotificationEdit "お知らせ編集画面" {
   model Notice { id string title string channel string publishAt string }
   model NoticeResult { data Notice }
-  data { notificationId string = "" }
+  data { creating bool = false notificationId string = "" }
   draft {
     subject string = ""
     content string = ""
@@ -12,7 +12,9 @@ screen NotificationEdit "お知らせ編集画面" {
   state { initial editing, previewing, submitting, saved, uncertain }
   rules {
     scheduled = timing == "scheduled"
-    ready = subject != "" && content != "" && destination != ""
+    knownChannel = destination == "web" || destination == "email" || destination == "push"
+    validTiming = timing == "now" || scheduled && date != ""
+    ready = subject != "" && subject.length <= 100 && content != "" && content.length <= 5000 && knownChannel && validTiming
   }
   text title "タイトル" bind subject when editing
   text body "本文" bind content when editing
@@ -23,16 +25,31 @@ screen NotificationEdit "お知らせ編集画面" {
   label previewTitle "タイトル" = subject when previewing
   label previewBody "本文" = content when previewing
   button closeButton "閉じる" -> closePreview when previewing
-  button saveButton "保存する" -> save
+  button saveButton "保存する" -> save when !creating
+  button createSaveButton "作成する" -> create when creating
   button cancelButton "キャンセル" -> cancel
   action preview: editing -> previewing
   action closePreview: previewing -> editing
   action cancel: editing -> editing
-  action save: editing require ready && notificationId != "" {
+  action save: editing require ready && !creating && notificationId != "" {
     call Notifications.updateNotificationById(notificationId, subject, content, destination, timing, date) {
       concurrency reject
       pending -> submitting
       success -> saved {
+        subject = result.data.title
+        destination = result.data.channel
+        date = result.data.publishAt
+      }
+      failure -> editing { show "保存に失敗しました" }
+      unknown -> uncertain { show "保存結果を確認してください" }
+    }
+  }
+  action create: editing require ready && creating && notificationId == "" {
+    call Notifications.createNotification(subject, content, destination, timing, date) {
+      concurrency reject
+      pending -> submitting
+      success -> saved {
+        notificationId = result.data.id
         subject = result.data.title
         destination = result.data.channel
         date = result.data.publishAt

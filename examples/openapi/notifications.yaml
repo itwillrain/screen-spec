@@ -23,6 +23,24 @@ paths:
                   total: { type: integer }
                   page: { type: integer }
                   pageSize: { type: integer }
+    post:
+      operationId: createNotification
+      summary: お知らせを作成して採番済みのIDを返す
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationInput" }
+      responses:
+        "201":
+          description: 作成済み
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Notification" }
   /notifications/{notificationId}:
     parameters:
       - { name: notificationId, in: path, required: true, schema: { type: string } }
@@ -74,8 +92,9 @@ components:
   schemas:
     Notification:
       type: object
+      required: [id, title, body, status, channel, publishAt]
       properties:
-        id: { type: string }
+        id: { type: string, minLength: 1 }
         title: { type: string }
         body: { type: string }
         status: { type: string, enum: [draft, scheduled, published, archived] }
@@ -86,8 +105,14 @@ components:
       type: object
       required: [title, body, channel, deliveryTiming]
       properties:
-        title: { type: string }
-        body: { type: string }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        body: { type: string, minLength: 1, maxLength: 5000 }
         channel: { type: string, enum: [web, email, push] }
         deliveryTiming: { type: string, enum: [now, scheduled] }
         publishAt: { type: string, format: date-time }
+      description: 即時公開時はpublishAtを省略。予約時はタイムゾーン付きの未来日時を指定し、サーバーでも受付時刻と比較する。
+      oneOf:
+        - properties: { deliveryTiming: { const: now } }
+          not: { required: [publishAt] }
+        - properties: { deliveryTiming: { const: scheduled } }
+          required: [publishAt]
