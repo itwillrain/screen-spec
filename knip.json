@@ -8,7 +8,7 @@
     "apps/docs": { "entry": ["blume.config.ts"] },
     "apps/viewer": {
       "ignoreUnresolved": ["./inputs.generated"],
-      "entry": ["src/main.tsx", "examples/measure-exchange.ts", "examples/browser.mjs", "experiments/dsl-review/review.tsx", "experiments/checkout/form.tsx", "scripts/*.node-test.mjs", "e2e/*.e2e.ts"]
+      "entry": ["src/main.tsx", "examples/measure-exchange.ts", "examples/browser.mjs", "experiments/dsl-review/review.tsx", "experiments/checkout/form.tsx", "scripts/*.node-test.mjs", "e2e/*.e2e.ts", "e2e/design-example.tsx"]
     },
     "packages/core": { "entry": ["src/index.ts", "src/node.ts", "src/runtime.ts"] },
     "packages/vscode": {},

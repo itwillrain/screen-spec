@@ -1,8 +1,12 @@
-import { navigateScreen } from "./navigation";
+import { ViewerDesign } from "./viewer-design";
+import { closeReviewField, navigateScreen } from "./navigation";
 import { createCompiledRuntime, type ScreenIr } from "@screen-spec/core/runtime";
-import { useState } from "react";
+import { lazy, Suspense, useState, useLayoutEffect, useRef, useContext } from "react";
 import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
 
+import { CurrentScreen } from "./dsl-directory";
+const channels: Record<string, string> = { web: "Web", email: "メール", push: "プッシュ通知" };
+const DateInspector = lazy(() => import("./DateInspector"));
 type Notice = { id: string; title: string; body: string; status: string; channel: string; publishAt: string };
 const key = "screen-spec:notifications:v1";
 const initial: Notice[] = [
@@ -296,6 +300,26 @@ function Editor({ ir, row }: { ir: ScreenIr; row?: Notice }) {
       setError(e instanceof Error ? e.message : "保存に失敗しました");
     }
   }
+  const { Layout, Fields, Preview } = useContext(ViewerDesign);
+  const design = useContext(CurrentScreen);
+  const dateId = ir.views.find((view) => view.bind?.[0] === "date")?.id;
+  const dateField = design?.fields.find((field) => field.key === dateId);
+  const inspecting = !!dateField && new URLSearchParams(location.search).get("inspect") === dateField.key;
+  const origin = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (inspecting) closeButton.current?.focus();
+    else if (wasOpen.current) origin.current?.focus();
+    wasOpen.current = inspecting;
+  }, [inspecting]);
+  function closeInspector() {
+    if (closeReviewField()) return;
+    const url = new URL(location.href);
+    url.searchParams.delete("inspect");
+    navigateScreen(url.href);
+    requestAnimationFrame(() => origin.current?.focus());
+  }
   if (snapshot.state === "previewing")
     return (
       <section aria-label="プレビュー">
@@ -305,82 +329,167 @@ function Editor({ ir, row }: { ir: ScreenIr; row?: Notice }) {
       </section>
     );
   return (
-    <section aria-label="お知らせ入力">
-      <h2>{row ? "編集" : "新規作成"}</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        <label>
-          タイトル
-          <input
-            required
-            maxLength={100}
-            value={String(d.subject)}
-            onChange={(e) => change("title", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          本文
-          <textarea
-            required
-            maxLength={5000}
-            value={String(d.content)}
-            onChange={(e) => change("body", e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          配信先
-          <select value={String(d.destination)} onChange={(e) => change("channel", e.currentTarget.value)}>
-            <option value="web">Web</option>
-            <option value="email">メール</option>
-            <option value="push">プッシュ通知</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>公開タイミング</legend>
-          {["now", "scheduled"].map((t) => (
-            <label key={t}>
-              <input
-                type="radio"
-                name="timing"
-                checked={d.timing === t}
-                onChange={() => change("deliveryTiming", t)}
-              />
-              {t === "now" ? "保存後すぐに公開" : "日時を指定して公開"}
-            </label>
-          ))}
-          {d.timing === "scheduled" && (
-            <label>
-              公開日時（日本時間）
-              <input
-                type="datetime-local"
-                required
-                value={d.date ? japan(String(d.date)) : ""}
-                onChange={(e) => {
-                  const date = e.currentTarget.value;
-                  change("publishAt", date ? date + ":00+09:00" : "");
+    <Layout
+      editor={
+        <section className="notice-editor" aria-label="お知らせ入力">
+          <h2>{row ? "編集 · " + row.id : "新規作成"}</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <Fields
+              title={
+                <label>
+                  タイトル
+                  <input
+                    required
+                    maxLength={100}
+                    value={String(d.subject)}
+                    onChange={(e) => change("title", e.currentTarget.value)}
+                  />
+                </label>
+              }
+              body={
+                <label>
+                  本文
+                  <textarea
+                    required
+                    maxLength={5000}
+                    value={String(d.content)}
+                    onChange={(e) => change("body", e.currentTarget.value)}
+                  />
+                </label>
+              }
+              channel={
+                <label>
+                  配信先
+                  <select
+                    value={String(d.destination)}
+                    onChange={(e) => change("channel", e.currentTarget.value)}
+                  >
+                    {Object.entries(channels).map(([key, name]) => (
+                      <option key={key} value={key}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              }
+              timing={
+                <fieldset>
+                  <legend>公開タイミング</legend>
+                  {dateField && (
+                    <button
+                      ref={origin}
+                      id="date-origin"
+                      type="button"
+                      aria-expanded={inspecting}
+                      onClick={() => {
+                        if (inspecting) {
+                          closeInspector();
+                          return;
+                        }
+                        const url = new URL(location.href);
+                        url.searchParams.set("inspect", dateField.key);
+                        navigateScreen(url.href, true);
+                      }}
+                    >
+                      項目定義
+                    </button>
+                  )}
+                  {["now", "scheduled"].map((t) => (
+                    <label key={t}>
+                      <input
+                        type="radio"
+                        name="timing"
+                        checked={d.timing === t}
+                        onChange={() => change("deliveryTiming", t)}
+                      />
+                      {t === "now" ? "保存後すぐに公開" : "日時を指定して公開"}
+                    </label>
+                  ))}
+                  {d.timing === "scheduled" && (
+                    <label>
+                      公開日時（日本時間）
+                      <input
+                        type="datetime-local"
+                        aria-describedby="date-guidance"
+                        required
+                        value={d.date ? japan(String(d.date)) : ""}
+                        onChange={(e) => {
+                          const date = e.currentTarget.value;
+                          change("publishAt", date ? date + ":00+09:00" : "");
+                        }}
+                      />
+                    </label>
+                  )}
+                  {d.timing === "scheduled" && (
+                    <p id="date-guidance" role="status">
+                      {d.date
+                        ? "予約時は必須。現在より後の日時を分単位で指定してください。"
+                        : "日時指定で公開 · 未入力。公開日時を入力するまで" +
+                          (row ? "保存" : "作成") +
+                          "できません。"}
+                    </p>
+                  )}
+                </fieldset>
+              }
+            />
+            {error && <p role="alert">{error}</p>}
+            <div className="notice-actions">
+              <button type="button" onClick={() => change("previewButton")}>
+                プレビュー
+              </button>
+              <button type="submit">{row ? "保存する" : "作成する"}</button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (rt.send("cancelButton")) go("list");
                 }}
-              />
-            </label>
-          )}
-        </fieldset>
-        {error && <p role="alert">{error}</p>}
-        <button type="button" onClick={() => change("previewButton")}>
-          プレビュー
-        </button>
-        <button type="submit">{row ? "保存する" : "作成する"}</button>
-        <button
-          type="button"
-          onClick={() => {
-            if (rt.send("cancelButton")) go("list");
-          }}
-        >
-          キャンセル
-        </button>
-      </form>
-    </section>
+              >
+                キャンセル
+              </button>
+            </div>
+          </form>
+        </section>
+      }
+      side={
+        inspecting && design && dateField ? (
+          <section
+            className="notice-side"
+            aria-label={dateField.label + "の項目定義"}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") closeInspector();
+            }}
+          >
+            <button type="button" ref={closeButton} id="date-close" onClick={closeInspector}>
+              閉じる
+            </button>
+            <h2>{dateField.label}</h2>
+            <code>
+              {dateField.key} · {dateField.type}
+            </code>
+            <Suspense fallback={<p>項目定義を確認中…</p>}>
+              <DateInspector screen={design} field={dateField} />
+            </Suspense>
+          </section>
+        ) : (
+          <Preview
+            channel={channels[String(d.destination)]}
+            timing={
+              d.timing === "scheduled"
+                ? d.date
+                  ? japan(String(d.date)).replace("T", " ") + " JST"
+                  : "公開日時未入力"
+                : "保存後すぐに公開"
+            }
+            subject={String(d.subject)}
+            content={String(d.content)}
+          />
+        )
+      }
+    />
   );
 }

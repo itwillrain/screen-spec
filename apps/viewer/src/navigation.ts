@@ -75,10 +75,11 @@ export function pushLocation(url: URL, reviewField = false) {
 }
 
 const screenChange = "screen-spec:navigate";
-export function navigateScreen(path: string) {
+export function navigateScreen(path: string, reviewField = false) {
   const url = new URL(path, location.href);
-  pushLocation(url);
+  pushLocation(url, reviewField);
   window.dispatchEvent(new Event(screenChange));
+  if (reviewField) return;
   requestAnimationFrame(() => {
     document.getElementById("main-content")?.focus({ preventScroll: true });
     window.scrollTo(0, 0);

@@ -1604,8 +1604,8 @@ function FieldDetail({
         {INPUT_FIELD_TYPES.has(field.type) && field.placeholder ? (
           <Detail label="プレースホルダー" value={field.placeholder} copy />
         ) : null}
-        {field.visibleWhen ? <Detail label="表示条件" value={field.visibleWhen} code /> : null}
-        {field.enabledWhen ? <Detail label="有効条件" value={field.enabledWhen} code /> : null}
+        {field.visibleWhen ? <Detail label="表示条件" value={field.visibleWhen} code condition /> : null}
+        {field.enabledWhen ? <Detail label="有効条件" value={field.enabledWhen} code condition /> : null}
         {section ? <Detail label="セクション" value={section} /> : null}
         {field.width ? <Detail label="幅" value={field.width} code /> : null}
       </dl>
@@ -2253,6 +2253,7 @@ function ComponentDetail({
 }
 
 function Detail({
+  condition,
   label,
   value,
   code,
@@ -2260,6 +2261,7 @@ function Detail({
   codeBlock,
   badge,
 }: {
+  condition?: boolean;
   label: string;
   value?: string;
   code?: boolean;
@@ -2268,7 +2270,7 @@ function Detail({
   badge?: boolean;
 }) {
   return (
-    <div>
+    <div className={condition ? "field-condition" : undefined}>
       <dt>{label}</dt>
       <dd>
         {value === undefined || value === "" ? (
@@ -2282,7 +2284,16 @@ function Detail({
         ) : badge ? (
           <TypeLabel value={value} />
         ) : code ? (
-          <code>{value}</code>
+          <code>
+            {condition
+              ? value.split(/(\s+(?:&&|\|\||[!=<>]=?)\s+)/).map((part, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && <wbr />}
+                    {part}
+                  </Fragment>
+                ))
+              : value}
+          </code>
         ) : (
           value
         )}

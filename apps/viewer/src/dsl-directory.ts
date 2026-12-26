@@ -34,6 +34,7 @@ export type DslProject = {
   items: (Item & { fields: string[]; transitions?: ScreenView["transitions"] })[];
   screens: Record<string, DslScreen>;
 };
+export const CurrentScreen = createContext<ScreenView | undefined>(undefined);
 export const ReviewContext = createContext<DslScreen | undefined>(undefined);
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
 export async function loadDsl(): Promise<DslProject> {

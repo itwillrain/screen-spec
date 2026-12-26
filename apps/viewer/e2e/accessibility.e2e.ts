@@ -23,6 +23,9 @@ for (const [width, height] of [
     await expect(toggle).toBeInViewport({ ratio: 0.99 });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("Tab");
+    await expect(page.locator(".viewer-settings summary")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
     await expect(page.locator(".theme-control select")).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });

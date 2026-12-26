@@ -1,4 +1,6 @@
+import { ViewerDesign } from "./viewer-design";
 import {
+  CurrentScreen,
   ReviewContext,
   type DslScreen,
   projectDiagnostics,
@@ -11,12 +13,25 @@ import {
 import { useScreen } from "../experiments/dsl-review/project";
 import { DiagnosticList } from "./DiagnosticList";
 import { installNavigation, pushLocation } from "./navigation";
-import { type ReactNode, Activity, useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  type ReactNode,
+  Activity,
+  useMemo,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ProjectTestData } from "@screen-spec/core";
 import { loadViewerProject, fetchLoader } from "./screen-view";
-import { ScreenDetail } from "./ScreenDetail";
+
+import "./review-layout.css";
 import { ScreenGraph } from "./ScreenGraph";
 
+const ScreenDetail = lazy(async () => ({ default: (await import("./ScreenDetail")).ScreenDetail }));
 type Panel = typeof import("./DslPanel").default;
 type State =
   | { status: "loading" }
@@ -55,6 +70,7 @@ function ThemeControl() {
 }
 
 export function App() {
+  const { Directory } = useContext(ViewerDesign);
   const [state, setState] = useState<State>({ status: "loading" });
   const [selected, setSelected] = useState<Selection>(
     () => new URLSearchParams(window.location.search).get("screen") ?? "overview",
@@ -71,6 +87,10 @@ export function App() {
   const [editing, setEditing] = useState(
     () => new URLSearchParams(window.location.search).get("mode") === "edit",
   );
+  const [tableQuery, setTableQuery] = useState("");
+  const [tableGroup, setTableGroup] = useState("");
+  const [graphOpen, setGraphOpen] = useState(false);
+  const lastInput = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
 
   const toggleSidebar = () => {
@@ -91,6 +111,7 @@ export function App() {
     const url = new URL(window.location.href);
     url.hash = "";
     for (const key of [
+      "inspect",
       "mode",
       "tab",
       "field",
@@ -119,6 +140,10 @@ export function App() {
       if (field && document.getElementById("field-detail-title")) {
         document.getElementById("field-detail-title")?.focus();
         return;
+      }
+      if (selection === selected && !section && lastInput.current?.isConnected) {
+        lastInput.current.focus();
+        if (document.activeElement === lastInput.current) return;
       }
       window.scrollTo(0, 0);
       mainRef.current?.focus({ preventScroll: true });
@@ -189,6 +214,24 @@ export function App() {
           s.group?.toLowerCase().includes(nq),
       )
     : entries;
+  const mixedSources = entries.some((s) => !s.dsl) && entries.some((s) => s.dsl);
+  const overview = !showDsl && !current;
+  const tableRows = overview
+    ? entries.filter(
+        (s) =>
+          (!tableGroup || (s.group ?? "その他") === tableGroup) &&
+          [s.name, s.id, s.route].some((value) =>
+            value?.toLowerCase().includes(tableQuery.trim().toLowerCase()),
+          ),
+      )
+    : [];
+  const crossWarnings = overview
+    ? [
+        ...projectDiagnostics(screens, state.projectTestData, state.project),
+        ...state.componentGraph.diagnostics,
+      ]
+    : [];
+  const diagnostics = entries.reduce((sum, s) => sum + s.diagnostics.length, 0);
   const navScreens = problems ? matched.filter((s) => s.diagnostics.length) : matched;
   const clearSearch = () => {
     setNavFilter("");
@@ -233,7 +276,10 @@ export function App() {
               {navOpen ? "閉じる" : "画面を選ぶ"}
             </button>
           </div>
-          <ThemeControl />
+          <details className="viewer-settings">
+            <summary>表示設定</summary>
+            <ThemeControl />
+          </details>
           {sidebarCollapsed ? (
             <span
               className="sidebar-current"
@@ -289,7 +335,7 @@ export function App() {
               id="screen-search"
               ref={search}
               aria-describedby="explorer-help"
-              placeholder="画面を検索"
+              placeholder="画面名・ID・グループ"
               aria-label="画面を検索"
               value={navFilter}
               onChange={(e) => setNavFilter(e.target.value)}
@@ -333,7 +379,7 @@ export function App() {
                           onClick={() => selectScreen(s.id)}
                         >
                           {s.name || s.id}
-                          {s.dsl && (
+                          {mixedSources && s.dsl && (
                             <span className="badge" aria-hidden="true">
                               {" "}
                               DSL
@@ -361,74 +407,93 @@ export function App() {
           </div>
         </nav>
 
-        <main id="main-content" className="page" ref={mainRef} tabIndex={-1}>
+        <main
+          onFocusCapture={(event) => {
+            if (event.target.closest(".dsl-review form")) lastInput.current = event.target;
+          }}
+          id="main-content"
+          className="page"
+          ref={mainRef}
+          tabIndex={-1}
+        >
           {state.unreadable.length > 0 && (
             <p role="alert">一部のFixtureを検査できません。{state.unreadable.join("、")}</p>
           )}
           {!state.project && <p role="alert">DSLの索引を読み込めません。従来の画面を表示します。</p>}
           {selectedEntry?.dsl && current && !editing && (
-            <button
-              className="link"
-              onClick={() => selectScreen(selected, undefined, showDsl ? "overview" : undefined)}
-            >
-              {showDsl ? "設計詳細を開く" : "DSLで操作を確認"}
-            </button>
+            <div className="review-switch">
+              <span>
+                {selectedEntry.group} / {selectedEntry.name}
+              </span>
+              <div role="group" aria-label="表示モード">
+                {showDsl ? (
+                  <strong aria-current="true">操作を試す</strong>
+                ) : (
+                  <button onClick={() => selectScreen(selected)}>DSLで操作を確認</button>
+                )}
+                {showDsl ? (
+                  <button onClick={() => selectScreen(selected, undefined, "overview")}>
+                    設計詳細を開く
+                  </button>
+                ) : (
+                  <strong aria-current="true">設計を見る</strong>
+                )}
+              </div>
+            </div>
           )}
           {selected !== "overview" && !selectedEntry ? (
             <p role="status">指定した画面が見つかりません。画面一覧から選択してください。</p>
           ) : null}
-          <DslSelection
-            documents={state.projectTestData}
-            project={state.project}
-            id={selectedEntry?.dsl ? selected : undefined}
-            visible={Boolean(showDsl)}
-            query={query}
-          >
-            {!showDsl && current && (
-              <ScreenDetail
-                key={current.id}
-                screen={current}
-                screens={screens}
-                onNavigate={(id) => selectScreen(id, undefined, "transitions")}
-                onNavigateField={selectScreen}
-              />
-            )}
-          </DslSelection>
-          {!showDsl && !current && (
-            <>
-              <header className="page-head">
-                <p className="eyebrow">overview</p>
+          <CurrentScreen value={current}>
+            <DslSelection
+              documents={state.projectTestData}
+              project={state.project}
+              id={selectedEntry?.dsl ? selected : undefined}
+              visible={Boolean(showDsl)}
+              query={query}
+            >
+              {!showDsl && current && (
+                <Suspense fallback={<p role="status">設計詳細を読み込み中…</p>}>
+                  <ScreenDetail
+                    key={current.id}
+                    screen={current}
+                    screens={screens}
+                    onNavigate={(id) => selectScreen(id, undefined, "transitions")}
+                    onNavigateField={selectScreen}
+                  />
+                </Suspense>
+              )}
+            </DslSelection>
+          </CurrentScreen>
+          {overview && (
+            <div className="directory">
+              <p className="eyebrow">Screen Spec / Viewer</p>
+              <header>
                 <h1>画面一覧</h1>
-                <p className="muted">{entries.length} 画面。ナビから各画面の詳細を開けます。</p>
+                <p>{entries.length}画面</p>
+                <p>定義の診断 {diagnostics}件</p>
+                <p>遷移情報未取得 {entries.filter((item) => !item.transitions).length}件</p>
               </header>
-
-              <section aria-label="問題一覧">
-                <h2>問題一覧</h2>
-                {!screens.some((s) => s.diagnostics.length) && (
-                  <p className="muted">各画面のエラー・警告はありません。</p>
-                )}
-                {screens
-                  .filter((s) => s.diagnostics.length)
-                  .map((s) => (
-                    <section key={s.id}>
-                      <h3>
-                        {s.name} <code>{s.id}</code>
-                      </h3>
-                      <DiagnosticList
-                        screen={s}
-                        onField={(key) => selectScreen(s.id, key)}
-                        onApi={(key) => selectScreen(s.id, undefined, "api", key)}
-                        onEvent={(key) => selectScreen(s.id, undefined, "states", key)}
-                        onSource={() => selectScreen(s.id, undefined, "raw")}
-                      />
-                    </section>
-                  ))}
-                {(() => {
-                  const crossWarnings = [
-                    ...projectDiagnostics(screens, state.projectTestData, state.project),
-                    ...state.componentGraph.diagnostics,
-                  ];
-                  return crossWarnings.length > 0 ? (
+              {diagnostics + crossWarnings.length > 0 && (
+                <section aria-label="問題一覧">
+                  <h2>問題一覧</h2>
+                  {screens
+                    .filter((s) => s.diagnostics.length)
+                    .map((s) => (
+                      <section key={s.id}>
+                        <h3>
+                          {s.name} <code>{s.id}</code>
+                        </h3>
+                        <DiagnosticList
+                          screen={s}
+                          onField={(key) => selectScreen(s.id, key)}
+                          onApi={(key) => selectScreen(s.id, undefined, "api", key)}
+                          onEvent={(key) => selectScreen(s.id, undefined, "states", key)}
+                          onSource={() => selectScreen(s.id, undefined, "raw")}
+                        />
+                      </section>
+                    ))}
+                  {crossWarnings.length > 0 && (
                     <section>
                       <h2>横断警告</h2>
                       <ul className="warnings">
@@ -449,53 +514,38 @@ export function App() {
                         ))}
                       </ul>
                     </section>
-                  ) : null;
-                })()}
-              </section>
-              <section>
-                <h2>画面間遷移</h2>
-                <ScreenGraph screens={entries} onNavigate={selectScreen} />
-              </section>
-
-              <section>
-                <h2>画面</h2>
-                <table className="fields">
-                  <thead>
-                    <tr>
-                      <th>id</th>
-                      <th>名前</th>
-                      <th>グループ</th>
-                      <th>route</th>
-                      <th>検証</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <button className="link" onClick={() => selectScreen(s.id)}>
-                            <code>{s.id}</code>
-                          </button>
-                        </td>
-                        <td>
-                          {s.name}
-                          {s.dsl && " · DSL"}
-                        </td>
-                        <td>{s.group ?? <span className="muted">その他</span>}</td>
-                        <td>{s.route ? <code>{s.route}</code> : <span className="muted">—</span>}</td>
-                        <td>
-                          {s.valid ? (
-                            <span className="badge badge-ok">valid</span>
-                          ) : (
-                            <span className="badge badge-ng">{s.issueCount}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-            </>
+                  )}
+                </section>
+              )}
+              <Directory
+                rows={tableRows.map(({ id, name, group, route, diagnostics }) => ({
+                  id,
+                  name,
+                  group,
+                  route,
+                  count: diagnostics.length,
+                }))}
+                groups={[...new Set(entries.map((s) => s.group ?? "その他"))]}
+                group={tableGroup}
+                query={tableQuery}
+                onGroup={setTableGroup}
+                onSearch={setTableQuery}
+                onOpen={selectScreen}
+                onProblems={(id) => selectScreen(id, undefined, "problems")}
+              />
+              <button
+                className="graph-toggle"
+                aria-expanded={graphOpen}
+                aria-controls="directory-graph"
+                onClick={() => setGraphOpen(!graphOpen)}
+              >
+                画面間遷移・図（{entries.reduce((sum, s) => sum + (s.transitions?.length ?? 0), 0)}件）
+                <span aria-hidden="true">{graphOpen ? "−" : "＋"}</span>
+              </button>
+              <div id="directory-graph">
+                {graphOpen && <ScreenGraph screens={entries} onNavigate={selectScreen} />}
+              </div>
+            </div>
           )}
         </main>
       </div>
@@ -527,6 +577,7 @@ function DslSelection({
   return (
     <ReviewSession
       key={target}
+      inspecting={params.has("inspect")}
       screen={screen}
       visible={visible}
       failed={failed}
@@ -540,6 +591,7 @@ function DslSelection({
 }
 
 function ReviewSession({
+  inspecting,
   screen,
   visible,
   failed,
@@ -548,6 +600,7 @@ function ReviewSession({
   documents,
   children,
 }: {
+  inspecting: boolean;
   screen?: DslScreen;
   visible: boolean;
   failed: boolean;
@@ -557,15 +610,16 @@ function ReviewSession({
   children: ReactNode;
 }) {
   const [notice, setNotice] = useState("");
-  const previous = useRef(visible);
+  const reviewing = visible && !inspecting;
+  const previous = useRef(reviewing);
   const pending = useRef<AbortController | undefined>(undefined);
   // A quick return must not cancel verification. Only supersession or leaving this target does.
   useEffect(() => () => pending.current?.abort(), []);
   const [opened, setOpened] = useState(visible);
   if (visible && !opened) setOpened(true);
   useEffect(() => {
-    const check = previous.current && !visible;
-    previous.current = visible;
+    const check = previous.current && !reviewing;
+    previous.current = reviewing;
     if (!check || !screen) return;
     pending.current?.abort();
     const controller = new AbortController();
@@ -591,7 +645,7 @@ function ReviewSession({
       if (!controller.signal.aborted)
         setNotice("現在の仕様の版を確認できません。読み込み済みの版を表示しています。");
     });
-  }, [visible, screen, replace]);
+  }, [reviewing, screen, replace]);
   const [Panel, setPanel] = useState<Panel | null>();
   const needed = visible && Panel === undefined;
   useEffect(() => {
@@ -629,9 +683,11 @@ function ReviewSession({
   return (
     <>
       {notice && <p role="status">{notice}</p>}
-      <Activity mode={visible ? "visible" : "hidden"}>
-        <Panel key={screen.revision} screen={screen} documents={documents} />
-      </Activity>
+      <ReviewContext value={screen}>
+        <Activity mode={visible ? "visible" : "hidden"}>
+          <Panel key={screen.revision} screen={screen} documents={documents} />
+        </Activity>
+      </ReviewContext>
       {detail}
     </>
   );

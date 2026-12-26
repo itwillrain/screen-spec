@@ -25,7 +25,11 @@ async function check(browser, url, width) {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const click = (name) => button(name).click({ timeout: 4000 });
     await page.goto(url);
-    await expect(page.locator("table.fields").getByText("yabane-exchange", { exact: true })).toHaveCount(1);
+    const table = page.getByRole("table", { name: "画面一覧" });
+    const exchange = table
+      .getByRole("row")
+      .filter({ has: page.getByText("yabane-exchange", { exact: true }) });
+    await expect(exchange).toHaveCount(1);
     for (const id of [
       "yabane-exchange",
       "yabane-weekly",
@@ -40,7 +44,7 @@ async function check(browser, url, width) {
       "user-edit",
     ])
       await expect(page.locator('[data-nav-id="' + id + '"]')).toHaveCount(1);
-    await click("yabane-exchange");
+    await exchange.getByRole("button", { name: "CSV取り込み", exact: true }).click({ timeout: 4000 });
     await expect(page.locator(".dsl-review h1")).toHaveText("CSV取り込み");
     assert.deepEqual(files, ["first.json"]);
     const replacement = page.getByRole("checkbox", { name: "既存の計画を入れ替える" });

@@ -5,6 +5,7 @@ for (const width of [320, 375, 1280]) {
   test("画面間遷移をキーボードでたどり、戻ると契機に復帰 " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
+    await page.getByRole("button", { name: /画面間遷移・図/ }).press("Enter");
     const list = page.getByRole("list", { name: "画面間遷移の一覧" });
     const target = list.getByRole("button", { name: "Role一覧画面から openRole で Role詳細画面へ" });
     await expect(target).toBeVisible();
@@ -40,6 +41,7 @@ test("DSL索引の同一始終点の2契機、明示0件、未取得、参照先
     await route.fulfill({ json });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: /画面間遷移・図/ }).press("Enter");
   const graph = page.getByRole("img", { name: "画面間遷移図" });
   for (const label of ["apply", "retry", "cancelMissing"]) {
     await expect(graph.locator("g.edgeLabel").filter({ hasText: new RegExp("^" + label + "$") })).toHaveCount(
@@ -57,6 +59,7 @@ test("DSL索引の同一始終点の2契機、明示0件、未取得、参照先
 test("図の読込失敗時も一覧から移動できる", async ({ page }) => {
   await page.route("**/mermaid.core-*.js", (route) => route.abort());
   await page.goto("/");
+  await page.getByRole("button", { name: /画面間遷移・図/ }).press("Enter");
   await expect(page.getByText(/画面遷移図の描画に失敗/)).toBeVisible();
   await page.getByRole("button", { name: "Role一覧画面から openRole で Role詳細画面へ" }).click();
   await expect(page).toHaveURL(/screen=role-detail/);
@@ -82,6 +85,7 @@ test("画面定義と図・一覧の始点、契機、行先が重複数まで�
     )
     .sort();
   await page.goto("/");
+  await page.getByRole("button", { name: /画面間遷移・図/ }).press("Enter");
   const graph = page.getByRole("img", { name: "画面間遷移図" });
   await expect(graph).toBeVisible();
   const readGraph = async () => {
@@ -123,6 +127,7 @@ test("画面定義と図・一覧の始点、契機、行先が重複数まで�
     await route.fulfill({ json });
   });
   await page.reload();
+  await page.getByRole("button", { name: /画面間遷移・図/ }).press("Enter");
   await expect(graph).toBeVisible();
   const changed = expected
     .map((row) => (row === "role-list/openRole/role-detail" ? "role-list/openRole/user-list" : row))
