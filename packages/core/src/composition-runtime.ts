@@ -27,7 +27,7 @@ export interface CompositionIr {
     array: string;
     keys: [string, string];
     fields: [string, "boolean" | "percent" | "draft"][];
-    editable: string;
+    editable: string | (["flag", string] | ["gt", string, number])[];
     rules: (
       | [string, "alias", string]
       | [string, "fallback", string, string]

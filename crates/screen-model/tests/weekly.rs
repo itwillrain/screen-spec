@@ -136,3 +136,38 @@ fn a_rule_change_updates_effective_value_without_rewriting_the_adapter() {
     assert_eq!(table.get(&key, "display"), Ok(Percent(0)));
     assert_eq!(table.applied(&key), Ok(Percent(50)));
 }
+
+#[test]
+fn edit_guard_preserves_visible_override_and_rechecks_each_row() {
+    let source = WEEKLY.replace("editable inPeriod", "editable inPeriod && standard > 0");
+    let model = Model::compile(&source).unwrap();
+    let mut table = model.bind(vec![
+        cell("a", W1, 0, true, Percent(30)), cell("a", W2, 100, false, Percent(50)),
+    ]).unwrap();
+    let key = Key::new("a", W1);
+    assert_eq!(table.edit(&key, Input::Text("")), Err("denied"));
+    for field in ["display", "effective", "override"] {
+        assert_eq!(table.get(&key, field), Ok(Percent(30)));
+    }
+    assert_eq!(table.applied(&key), Ok(Percent(30)));
+    table.set_field(&key, "standard", Percent(1)).unwrap();
+    assert_eq!(table.edit(&key, Input::Text("0")), Ok(()));
+    assert_eq!(table.edit(&Key::new("a", W2), Input::Text("0")), Err("denied"));
+    assert!(screen_model::compile_array_ir(&source).unwrap()
+        .contains(r#""editable": [["flag","inPeriod"],["gt","standard",0]]"#));
+}
+
+#[test]
+fn reject_invalid_edit_conditions_at_the_source_line() {
+    let screen = include_str!("../../../examples/yabane/screens/weekly.screen");
+    for (guard, code) in [
+        ("inPeriod && absent > 0", "unknown-name"), ("standard", "type"),
+        ("inPeriod > 0", "type"), ("override > 0", "type"),
+        ("standard > 101", "syntax"), ("inPeriod &&", "syntax"),
+        ("standard >= 0", "syntax"), ("inPeriod || inPeriod", "syntax"),
+    ] {
+        let source = screen.replace("editable inPeriod", &format!("editable {guard}"));
+        let err = screen_model::compile_ir(&source, |_| None).unwrap_err();
+        assert_eq!((err.line, err.code), (8, code), "{guard}");
+    }
+}

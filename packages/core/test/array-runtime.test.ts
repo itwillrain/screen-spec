@@ -162,3 +162,42 @@ test("週別の標準値101通り・週指定102通りを期間内外で照合�
     }
   }
 });
+
+test("編集可否は表示値と分離し、更新後の同じ行で再判定する", () => {
+  const key = ["a", "w1"] as const;
+  const table = bindArray(
+    {
+      ...ir,
+      editable: [
+        ["flag", "inPeriod"],
+        ["gt", "standard", 0],
+      ],
+    },
+    [{ member: "a", week: "w1", standard: 0, inPeriod: true, override: 30 }],
+  );
+  expect(table.editable(key)).toBe(false);
+  expect(table.edit(key, "")).toBe(false);
+  for (const name of ["display", "effective", "override"]) expect(table.get(key, name)).toBe(30);
+  expect(table.applied(key)).toBe(30);
+  table.setField(key, "standard", 1);
+  expect(table.editable(key)).toBe(true);
+  expect(table.edit(key, 0)).toBe(true);
+  table.setField(key, "inPeriod", false);
+  expect(table.edit(key, 50)).toBe(false);
+  expect(table.get(key, "override")).toBe(0);
+});
+
+test("不正な編集条件を行の有無によらず拒否する", () => {
+  for (const editable of [
+    [],
+    [["flag", "standard"]],
+    [["gt", "override", 0]],
+    [["gt", "standard", 101]],
+    [["gt", "standard", 0.1]],
+    [["flag", "inPeriod"], ["bad"]],
+    [["flag", "unknown"]],
+    [["gt", "0", 0]],
+  ]) {
+    expect(() => bindArray({ ...ir, editable }, [])).toThrow();
+  }
+});

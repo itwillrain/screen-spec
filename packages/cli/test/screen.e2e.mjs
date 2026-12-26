@@ -2136,3 +2136,54 @@ test("publish admin IR and detailed tabs from the same DSL sources", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("weekly editable alone changes permission without changing shown, effective or applied", async (t) => {
+  const { createCompiledRuntime, toViewerIr } = await import("@screen-spec/core/runtime");
+  const source = readFileSync(weeklyScreen, "utf8");
+  const guarded = fixture(t)(
+    "guarded.screen",
+    source.replace("editable inPeriod", "editable inPeriod && standard > 0"),
+  );
+  const before = composed(weeklyScreen),
+    after = composed(guarded);
+  assert.deepEqual(after.arrays[0].fields, before.arrays[0].fields);
+  const rows = [];
+  for (const inPeriod of [false, true])
+    for (let standard = 0; standard <= 100; standard++)
+      for (let override = -1; override <= 100; override++) {
+        rows.push({
+          member: String(rows.length),
+          week: "w",
+          standard,
+          inPeriod,
+          ...(override < 0 ? {} : { override }),
+        });
+      }
+  const make = (ir) => createCompiledRuntime(toViewerIr(ir).program, { assignments: rows });
+  const a = make(before),
+    b = make(after);
+  for (const row of rows) {
+    const key = [row.member, row.week];
+    assert.equal(a.available("weeklyRate", key), row.inPeriod);
+    const allowed = row.inPeriod && row.standard > 0;
+    assert.equal(b.available("weeklyRate", key), allowed);
+    if (!allowed) assert.equal(b.send("weeklyRate", { key, value: "" }), false);
+    for (const rt of [a, b]) {
+      assert.equal(rt.read("weeklyRate", key), row.inPeriod ? row.override : 0);
+      assert.equal(
+        rt.get("assignments", key, "effective"),
+        row.inPeriod ? (row.override ?? row.standard) : 0,
+      );
+      assert.equal(rt.applied("assignments", key), row.override);
+    }
+  }
+  const key = [rows.at(-1).member, "w"];
+  assert.equal(b.send("weeklyRate", { key, value: 30 }), true);
+  const pending = b.requestPreview("assignments");
+  b.setField("assignments", key, "standard", 0);
+  assert.equal(b.resolvePreview(pending, true), false);
+  assert.equal(b.available("applyButton"), false);
+  assert.equal(b.send("weeklyRate", { key, value: 0 }), false);
+  assert.equal(b.read("weeklyRate", key), 30);
+  assert.equal(b.applied("assignments", key), 100);
+});
