@@ -146,3 +146,14 @@ endif
 `:LspStatus` で接続、`:LspDefinition` で定義ジャンプを確認します。サーバーは単一ルートで動きます。外部ツールによる更新がクライアントから通知されない場合は参照元を開き直してください。
 
 文字位置のエンコーディングを通知しない vim-lsp では、絵文字の後ろでも位置が合うように全文同期と Unicode コードポイント単位の列を使います。
+
+### 管理系8画面の照合用DSL
+
+リポジトリ直下から、管理系のCLIと同じ4つの `contracts.tsv` を読み、エディタ用の環境変数を設定できます。現在のシェルで既存の設定を置き換えるため、検証用シェルで実行してください。プロジェクトを信頼できる場合に限り、同じシェルからエディタを起動します。
+
+```sh
+export SCREEN_SPEC_EFFECTS="$(node experiments/admin-migration/editor.mjs effects)"
+export SCREEN_SPEC_OPENAPI="$(node experiments/admin-migration/editor.mjs openapi)"
+```
+
+例として `examples/pages/users/edit.screen` の保存ボタンの `submit` から同じ画面の操作へ、`Users.updateUserById` から `examples/openapi/users.yaml` の該当操作へ移動できます。署名の型と引数順はCLIの `--contracts` で検証します。補完・定義移動・診断位置の検証は、実際のAPI通信や公開画面の切替を伴いません。

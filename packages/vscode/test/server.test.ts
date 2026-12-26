@@ -1,6 +1,6 @@
 import { dir as editorDir } from "./analyzer.js";
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { writeFileSync, rmSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
@@ -34,9 +34,20 @@ it.each(["vim-lsp", "standard"])(
 
     const file = editorDir + "dist/test-" + randomUUID() + ".cjs";
     writeFileSync(file, result.outputFiles[0].contents);
+    const settings = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [fileURLToPath(new URL("experiments/admin-migration/editor.mjs", root))],
+        { encoding: "utf8" },
+      ),
+    ) as { effects: Record<string, string>; openapi: Record<string, string> };
     const proc = spawn(process.execPath, [file, "--stdio"], {
       stdio: ["pipe", "pipe", "inherit"],
-      env: { ...process.env, SCREEN_SPEC_OPENAPI: JSON.stringify({ Store: "examples/openapi/users.yaml" }) },
+      env: {
+        ...process.env,
+        SCREEN_SPEC_EFFECTS: JSON.stringify(settings.effects),
+        SCREEN_SPEC_OPENAPI: JSON.stringify({ ...settings.openapi, Store: "examples/openapi/users.yaml" }),
+      },
     });
     const client = createProtocolConnection(
       new StreamMessageReader(proc.stdout),
@@ -176,6 +187,59 @@ it.each(["vim-lsp", "standard"])(
         expect(await client.sendRequest(DefinitionRequest.type, query)).toMatchObject({
           uri: path.href,
           range: { start: doc.positionAt(valid.indexOf(declaration)) },
+        });
+      }
+      for (const [sample, action] of [
+        ["audit/log", "search"],
+        ["permissions/role-list", "search"],
+        ["permissions/role-detail", "showUsers"],
+        ["notifications/list", "changePage"],
+        ["notifications/detail", "archive"],
+        ["notifications/edit", "save"],
+        ["users/list", "changePageSize"],
+        ["users/edit", "submit"],
+      ]) {
+        const path = new URL("examples/pages/" + sample + ".screen", root);
+        const valid = readFileSync(path, "utf8").replace(/\r?\n/g, "\r\n");
+        const doc = TextDocument.create(path.href, "screen-spec", 1, valid);
+        const start = valid.indexOf("-> " + action) + 3;
+        expect(start).toBeGreaterThan(2);
+        const position = doc.positionAt(start);
+        const query = { textDocument: { uri: path.href }, position };
+        const broken = valid.slice(0, start) + "missingAction" + valid.slice(start + action.length);
+        const diagnostics = (version: number) =>
+          sent.find((p) => p.uri === path.href && p.version === version)?.diagnostics;
+        await client.sendNotification(DidOpenTextDocumentNotification.type, {
+          textDocument: { uri: path.href, text: broken, languageId: doc.languageId, version: 1 },
+        });
+        await expect
+          .poll(() => diagnostics(1))
+          .toMatchObject([{ code: "action", range: { start: position } }]);
+        await client.sendNotification(DidChangeTextDocumentNotification.type, {
+          textDocument: { uri: path.href, version: 2 },
+          contentChanges: [{ text: valid }],
+        });
+        await expect.poll(() => diagnostics(2)).toEqual([]);
+        expect(await client.sendRequest(DefinitionRequest.type, query)).toMatchObject({
+          uri: path.href,
+          range: { start: doc.positionAt(valid.indexOf("action " + action) + 7) },
+        });
+        for (const match of valid.matchAll(/call (\w+)\.(\w+)\(/g)) {
+          const [, service, op] = match;
+          const url = new URL(settings.openapi[service], root);
+          const source = readFileSync(url, "utf8");
+          const offset = source.indexOf("operationId: " + op);
+          expect(offset).toBeGreaterThan(-1);
+          const target = TextDocument.create(url.href, "yaml", 1, source);
+          expect(
+            await client.sendRequest(DefinitionRequest.type, {
+              ...query,
+              position: doc.positionAt(match.index + 6 + service.length),
+            }),
+          ).toMatchObject({ uri: url.href, range: { start: target.positionAt(offset + 13) } });
+        }
+        await client.sendNotification(DidCloseTextDocumentNotification.type, {
+          textDocument: query.textDocument,
         });
       }
       if (name === "vim-lsp") return;
