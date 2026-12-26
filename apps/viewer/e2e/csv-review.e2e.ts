@@ -1,0 +1,144 @@
+import { expect, test, type Page } from "@playwright/test";
+const csv = "/?screen=yabane-exchange";
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).press("Enter");
+for (const order of ["待機中", "成功後", "失敗"]) {
+  test("遅延応答 " + order + " でもBを反映し再生できる", async ({ page }) => {
+    await page.goto(csv);
+    const act = (name: string) => press(page, name);
+    await act("2件を受信");
+    await page.getByRole("checkbox").check();
+    await act("Aを読込");
+    await expect(page.locator(".dsl-review dl")).toContainText("入替なし");
+    await act("Bを再読込");
+    if (order === "待機中") {
+      await act("A成功（遅延）");
+      await expect(page.locator(".timeline")).toContainText("Aの遅延成功を拒否");
+      await expect(page.locator(".dsl-review dl")).toContainText("採用候補未観測");
+      await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeDisabled();
+    }
+    await act("B成功（2件）");
+    if (order !== "待機中") await act(order === "失敗" ? "A失敗（遅延）" : "A成功（遅延）");
+    if (order !== "待機中")
+      await expect(page.locator(".timeline")).toContainText(
+        order === "失敗" ? "Aの遅延失敗を拒否" : "Aの遅延成功を拒否",
+      );
+    await expect(page.locator(".dsl-review dl")).toContainText("採用候補B");
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    await act("計画に反映");
+    await expect(page.locator(".timeline")).toContainText('updatePlan {"candidate":"B","replace":false}');
+    await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeDisabled();
+    await act("全手順を再生");
+    await expect(page.locator(".timeline")).toContainText("7手を再生し、すべて");
+    await act("この手順の定義へ");
+    await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/input apply/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "この手順の定義へ" })).toBeFocused();
+    await expect(page.locator(".timeline")).toContainText("7手を再生");
+  });
+}
+test("再読込時の解除漏れと文言だけの変更を同じ入力で比較", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(csv);
+  await press(page, "2件を受信");
+  await page.getByRole("checkbox").check();
+  for (const action of ["Aを読込", "Bを再読込", "B成功（2件）", "A成功（遅延）", "計画に反映"])
+    await press(page, action);
+  const select = page.getByLabel("比較する変更");
+  await select.selectOption({ index: 1 });
+  await press(page, "変更前後で全手順を比較");
+  await expect(page.locator(".revision")).toContainText("最初の差分は3手目");
+  await expect(page.locator(".point")).toContainText("入替");
+  await press(page, "最後の差分");
+  await expect(page.locator(".point")).toContainText('"replace":true');
+  await expect(page.locator(".point")).toContainText('"replace":false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await select.selectOption({ index: 2 });
+  await expect(page.locator(".point")).toHaveCount(0);
+  await press(page, "変更前後で全手順を比較");
+  await expect(page.locator(".revision")).toContainText("表示値に差はありません");
+});
+
+test("検索から検証・再生・定義を往復し共有先には結果を残さない", async ({ page, context }) => {
+  await page.goto("/");
+  const search = page.getByRole("searchbox", { name: "画面を検索" });
+  await search.fill("存在しない画面");
+  await press(page, "画面検索を解除");
+  await search.fill("CSV取り込み");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/screen=yabane-exchange/);
+  await press(page, "2件を受信");
+  await press(page, "全手順を再生");
+  await page.getByText("反映条件を検証", { exact: true }).press("Enter");
+  const check = page.getByRole("region", { name: "反映条件の検証" });
+  const select = check.getByLabel("観測条件");
+  for (const [index, expected] of ["操作不可 4", "操作可能 2", "判定不能 1", "打ち切り"].entries()) {
+    await select.selectOption({ index });
+    await press(page, "条件を検証");
+    await expect(check).toContainText(expected);
+  }
+  await expect(check).toContainText("1 / 4");
+  await press(page, "この手順の定義へ");
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/outcome success/);
+  const link = page.url();
+  expect(link).toMatch(/\?screen=yabane-exchange#csv\/[0-9a-f]{16}\/L\d+$/);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "この手順の定義へ" })).toBeFocused();
+  await expect(search).toHaveValue("CSV取り込み");
+  await expect(check).toContainText("打ち切り");
+  await expect(page.locator(".timeline")).toContainText("1手を再生");
+  const fresh = await context.newPage();
+  await fresh.goto(link);
+  await expect(fresh.getByRole("dialog")).toHaveAccessibleDescription(/outcome success/);
+  await fresh.keyboard.press("Escape");
+  await expect(fresh.locator(".timeline")).toContainText("0手");
+  await fresh.close();
+  await search.fill("user-list");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/screen=user-list/);
+  await page.goBack();
+  await expect(page.locator(".timeline")).toContainText("1手を再生");
+  await expect(check).toContainText("打ち切り");
+  await press(page, "初期状態に戻す");
+  await expect(page.locator(".timeline")).toContainText("0手");
+});
+test("拒否した再読込は指定を保持し、Bの受理後は再選択できる", async ({ page }) => {
+  await page.goto(csv);
+  await press(page, "2件を受信");
+  await page.getByRole("checkbox").check();
+  await press(page, "候補確認中に再読込");
+  await expect(page.locator(".timeline")).toContainText("再読込を拒否");
+  await expect(page.getByRole("checkbox")).toBeChecked();
+  await press(page, "計画に反映");
+  await expect(page.locator(".timeline")).toContainText('{"candidate":"prior","replace":true}');
+  await press(page, "初期状態に戻す");
+  for (const action of ["Aを読込", "Bを再読込", "B成功（2件）"]) await press(page, action);
+  await page.getByRole("checkbox").check();
+  await press(page, "A成功（遅延）");
+  await press(page, "計画に反映");
+  await expect(page.locator(".timeline")).toContainText('{"candidate":"B","replace":true}');
+});
+
+test("0件と未観測を区別し、条件変更後の比較と検証を取り違えない", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(csv);
+  await expect(page.locator(".dsl-review aside")).toContainText("未観測");
+  await press(page, "0件を受信");
+  await expect(page.locator(".dsl-review aside")).toContainText("候補は0件");
+  await press(page, "反映条件の定義へ");
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/input apply/);
+  await page.keyboard.press("Escape");
+  await press(page, "変更前後で全手順を比較");
+  await expect(page.locator(".point")).toContainText("1手目");
+  await page.getByText("反映条件を検証", { exact: true }).press("Enter");
+  await press(page, "条件を検証");
+  await expect(page.getByText("全件操作不可")).toBeVisible();
+  await page.getByLabel("観測条件").selectOption({ index: 2 });
+  await expect(page.getByText("全件操作不可")).toHaveCount(0);
+  await press(page, "条件を検証");
+  await expect(page.getByText(/観測値が不足/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await press(page, "2件を受信");
+  await expect(page.locator(".point")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".timeline")).toContainText("0手");
+});

@@ -1,5 +1,6 @@
+import type { Slot } from "./review-state";
 import { agrees, confirm, outcome, type recorder, type Operation } from "./trace";
-import { useState } from "react";
+import { useState, useLayoutEffect } from "react";
 import type { Source } from "./navigation";
 export type Values = Record<string, string>;
 export type Session = { observe: () => Values; trace: ReturnType<typeof recorder> };
@@ -11,6 +12,7 @@ export type Step<T> = Observation & {
 };
 
 export type Revision<I> = Source & {
+  alternatives?: Revision<I>["after"][];
   after:
     | { error: string }
     | (Source & { description: string } & (
@@ -21,6 +23,9 @@ export type Revision<I> = Source & {
 
 type Change = { key: string; before: string; after: string };
 type Point = { label: string; changes: Change[] };
+export type ComparisonMemory = {
+  comparison: Slot<{ length: number; choice: number; index: number; report?: Report }>;
+};
 type Report = { points: Point[]; error?: string };
 
 export function differences(before: Values, after: Values) {
@@ -121,78 +126,121 @@ function SourceChange({ before, after }: { before: Source; after: Source }) {
 
 export function Comparison<I, T extends Session>({
   steps,
+  memory,
   revision,
   original,
   create,
 }: {
   steps: Step<T>[];
+  memory?: ComparisonMemory;
   revision: Revision<I>;
   original: () => T;
   create: (ir: I) => T;
 }) {
-  const { after } = revision;
-  const [report, setReport] = useState<Report>();
-  const [index, setIndex] = useState(0);
+  const choices = [revision.after, ...(revision.alternatives ?? [])];
+  const saved = memory?.comparison.read();
+  const same = saved?.length === steps.length ? saved : undefined;
+  const [choice, setChoice] = useState(saved?.choice ?? 0);
+  const after = choices[choice];
+  const [report, setReport] = useState<Report | undefined>(same?.report);
+  const [index, setIndex] = useState(same?.index ?? 0);
+  useLayoutEffect(
+    () => memory?.comparison.write({ length: steps.length, choice, index, report }),
+    [memory, steps.length, choice, index, report],
+  );
   const point = report?.points[index];
-  if ("error" in after) return <p>比較できません。{after.error}</p>;
-  const { ir, diagnostic } = after;
   return (
     <div className="revision" role="region" aria-label="仕様変更の比較">
       <h3>仕様変更の比較</h3>
-      <strong>{after.description}</strong>
-      <p>
-        変更前 {revision.revision} → 変更後 {after.revision}
-      </p>
-      <SourceChange before={revision} after={after} />
-      {diagnostic ? (
-        <p role="alert">
-          変更後の定義エラー · {diagnostic.line && diagnostic.line + "行目 "}
-          {diagnostic.message}。比較できません。
-        </p>
-      ) : (
-        <button
-          disabled={!steps.length}
-          onClick={() => {
-            setIndex(0);
-            setReport(compare(steps, original, () => create(ir)));
-          }}
-        >
-          変更前後で全手順を比較
-        </button>
+      {choices.length > 1 ? (
+        <label>
+          比較する変更
+          <select
+            value={choice}
+            onChange={(event) => {
+              setChoice(Number(event.currentTarget.value));
+              setReport(undefined);
+              setIndex(0);
+            }}
+          >
+            {choices.map((v, i) => (
+              <option key={i} value={i}>
+                {"error" in v ? v.error : v.description}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : "error" in after ? null : (
+        <strong>{after.description}</strong>
       )}
-      {!steps.length && !diagnostic && <p>上の画面を操作すると、その手順を両方の定義で再生できます。</p>}
-      {report && (
+      {"error" in after ? (
+        <p role="alert">比較できません。{after.error}</p>
+      ) : (
         <>
-          <p aria-live="polite">
-            {report.error ??
-              (report.points.length
-                ? `最初の差分は${report.points[0].label}。差分は計${report.points.length}か所です。`
-                : `初期状態と全${steps.length}手の操作結果・表示値に差はありません。`)}
+          <p>記録した同じ入力・応答順で両方の版を再生します。</p>
+          <p>
+            変更前 {revision.revision} → 変更後 {after.revision}
           </p>
-          {report.points.length > 1 && (
-            <div className="actions">
-              <button disabled={index === 0} onClick={() => setIndex(index - 1)}>
-                前の差分
-              </button>
-              <span>
-                {index + 1} / {report.points.length}
-              </span>
-              <button disabled={index === report.points.length - 1} onClick={() => setIndex(index + 1)}>
-                次の差分
-              </button>
-            </div>
+          <SourceChange before={revision} after={after} />
+          {after.diagnostic ? (
+            <p role="alert">
+              変更後の定義エラー · {after.diagnostic.line && after.diagnostic.line + "行目 "}
+              {after.diagnostic.message}。比較できません。
+            </p>
+          ) : (
+            <button
+              disabled={!steps.length}
+              onClick={() => {
+                setIndex(0);
+                setReport(compare(steps, original, () => create(after.ir)));
+              }}
+            >
+              変更前後で全手順を比較
+            </button>
           )}
-          {point && (
-            <div className="point" aria-live="polite">
-              <strong>{point.label}</strong>
-              {point.changes.map(({ key, before, after }) => (
-                <div key={key} className="pair">
-                  <strong>{key}</strong>
-                  <span>変更前　{before}</span>
-                  <span>変更後　{after}</span>
+          {!steps.length && !after.diagnostic && (
+            <p>上の画面を操作すると、その手順を両方の定義で再生できます。</p>
+          )}
+          {report && (
+            <>
+              <p aria-live="polite">
+                {report.error ??
+                  (report.points.length
+                    ? `最初の差分は${report.points[0].label}。差分は計${report.points.length}か所です。`
+                    : `初期状態と全${steps.length}手の操作結果・表示値に差はありません。`)}
+              </p>
+              {report.points.length > 1 && (
+                <div className="actions">
+                  <button disabled={index === 0} onClick={() => setIndex(index - 1)}>
+                    前の差分
+                  </button>
+                  <span>
+                    {index + 1} / {report.points.length}
+                  </span>
+                  <button disabled={index === report.points.length - 1} onClick={() => setIndex(index + 1)}>
+                    次の差分
+                  </button>
+                  <button
+                    disabled={index === report.points.length - 1}
+                    onClick={() => setIndex(report.points.length - 1)}
+                  >
+                    最後の差分
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+              {point && (
+                <div className="point" aria-live="polite">
+                  <strong>{point.label}</strong>
+                  {point.changes.map(({ key, before, after }) => (
+                    <div key={key} className="pair">
+                      <strong>{key}</strong>
+                      <span>変更前　{before}</span>
+                      <span>変更後　{after}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </>
       )}

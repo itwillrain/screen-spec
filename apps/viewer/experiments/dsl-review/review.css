@@ -52,3 +52,8 @@ dialog li::marker { color: var(--muted); }
 .pair span { background: var(--panel); padding: .35rem; white-space: pre-wrap; }
 @media (max-width: 600px) { .pair { grid-template-columns: minmax(0,1fr); } }
 }
+
+@scope (.dsl-review) {
+  select { max-width: 100%; font: inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: .4rem; min-height: 44px; }
+  label:has(select) { flex-wrap: wrap; gap: .35rem; min-width: 0; max-width: 100%; }
+}

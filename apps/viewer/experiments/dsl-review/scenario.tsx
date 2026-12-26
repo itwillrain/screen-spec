@@ -1,6 +1,9 @@
+import type { Slot } from "./review-state";
+import type { ComparisonMemory } from "./compare";
 import { agrees, confirm, outcome } from "./trace";
 import { Comparison, differences, type Revision, type Observation, type Session, type Step } from "./compare";
-import { useState } from "react";
+import { SourceButton, type Source } from "./navigation";
+import { useLayoutEffect, useState } from "react";
 
 function measure<T extends Session>(session: T, execute: Step<T>["execute"]): Observation {
   const before = session.observe();
@@ -8,11 +11,28 @@ function measure<T extends Session>(session: T, execute: Step<T>["execute"]): Ob
   return { before, result, after: session.observe() };
 }
 
+type Review = { length: number; index: number; message?: string; actual?: Observation };
+export type ScenarioMemory<T> = ComparisonMemory & { steps: Slot<Step<T>[]>; review: Slot<Review> };
+type LineFor = (source: string, event: Record<string, unknown>) => number | undefined;
+
 // Commands take the target explicitly. Replay must never act on the live instance.
-export function useScenario<I, T extends Session>(ir: I, revision: Revision<I>, factory: (input: I) => T) {
+export function useScenario<I, T extends Session>(
+  ir: I,
+  revision: Revision<I>,
+  factory: (input: I) => T,
+  lineFor?: LineFor,
+  memory?: ScenarioMemory<T>,
+) {
   const create = () => factory(ir);
-  const [session] = useState(create);
-  const [steps, setSteps] = useState<Step<T>[]>([]);
+  const [steps, setSteps] = useState<Step<T>[]>(() => memory?.steps.read() ?? []);
+  const [session] = useState(() => {
+    const fresh = create();
+    for (const step of steps) step.execute(fresh);
+    return fresh;
+  });
+  useLayoutEffect(() => {
+    memory?.steps.write(steps);
+  }, [memory, steps]);
   function perform(label: string, execute: Step<T>["execute"]) {
     const start = session.trace.operations.length;
     const step = {
@@ -30,8 +50,15 @@ export function useScenario<I, T extends Session>(ir: I, revision: Revision<I>, 
     count: steps.length,
     history: (
       <>
-        <Timeline create={create} steps={steps} />
-        <Comparison key={steps.length} revision={revision} original={create} create={factory} steps={steps} />
+        <Timeline create={create} steps={steps} example={revision} lineFor={lineFor} memory={memory} />
+        <Comparison
+          memory={memory}
+          key={steps.length}
+          revision={revision}
+          original={create}
+          create={factory}
+          steps={steps}
+        />
       </>
     ),
   };
@@ -54,13 +81,23 @@ function Difference({ before, after }: Pick<Observation, "before" | "after">) {
   );
 }
 
-function Timeline<T extends Session>({ create, steps }: { create: () => T; steps: Step<T>[] }) {
-  const [review, setReview] = useState<{
-    length: number;
-    index: number;
-    message?: string;
-    actual?: Observation;
-  }>();
+function Timeline<T extends Session>({
+  create,
+  steps,
+  example,
+  lineFor,
+  memory,
+}: {
+  create: () => T;
+  steps: Step<T>[];
+  example: Source;
+  lineFor?: LineFor;
+  memory?: ScenarioMemory<T>;
+}) {
+  const [review, setReview] = useState<Review | undefined>(() => memory?.review.read());
+  useLayoutEffect(() => {
+    memory?.review.write(review);
+  }, [memory, review]);
   const current = review?.length === steps.length ? review : undefined;
   const index = current?.index ?? steps.length - 1;
   const selected = steps[index];
@@ -142,6 +179,21 @@ function Timeline<T extends Session>({ create, steps }: { create: () => T; steps
               {index + 1}手目 · {selected.label}
             </strong>
             <p>{selected.result}</p>
+            {lineFor && (
+              <>
+                <p>
+                  採用候補 {selected.before.採用候補} → {selected.after.採用候補} ／ 入替{" "}
+                  {selected.before.入替} → {selected.after.入替} ／ 反映 {selected.before.反映操作} →{" "}
+                  {selected.after.反映操作}
+                </p>
+                <SourceButton
+                  name="csv"
+                  example={example}
+                  line={lineFor(example.source, selected.operations.at(-1)!.event)}
+                  label="この手順の定義へ"
+                />
+              </>
+            )}
             <Difference before={selected.before} after={selected.after} />
           </div>
           <div className="actions">
