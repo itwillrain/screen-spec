@@ -192,3 +192,19 @@ crates/screen-model/target/debug/screen-check examples/yabane/screens/exchange.s
 ```
 
 CLIの結合試験が正本のコンパイル結果と照合する。Yabane は同じコミットの生成IRと flow-runtime.ts を同期し、createBoundFlow を使う。候補の識別子だけをフローに渡し、CSV本文・実際の計画・保存処理はホスト側に置く。同期前のアプリには変更が届かないため、更新時に再読込と再選択を両側の独立した期待値で検査する。
+
+
+## 行の編集条件を変更する
+
+[週別アサイン](../../examples/yabane/screens/weekly.screen)で、標準稼働率が0%の週だけ編集を禁止する場合は、配列内の1行を変更する。
+
+```diff
+-    editable inPeriod
++    editable inPeriod && standard > 0
+```
+
+期間内で標準0%、週指定30%なら、表示値・実効値は30%のまま編集を拒否する。標準を1%に戻すと再び編集できる。期間外の表示は従来どおり0%。React側で編集用の入力を追加する必要はない。
+
+- 同じ行の bool の名前、または percent の名前と整数（0〜100）の `>` 比較を、1個以上 `&&` で結ぶ。派生値も型が一致すれば使える。比較対象の percent? は、先に `??` で代替値を決める。括弧・論理和・他の比較演算子は対象外。
+- 単一の bool は従来どおり文字列のまま出力する。複合条件の array-v1 は `"editable": [["flag","inPeriod"],["gt","standard",0]]` を出力する。新しい条件には対応版のRuntimeが必要。旧Runtimeは配列形式を拒否する。
+- Rustのコンパイラをビルド後、リポジトリ直下で `node --test --test-name-pattern="weekly editable" packages/cli/test/screen.e2e.mjs` を実行すると、両仕様の20,604通りを比較できる。事前に `pnpm run build:packages` を実行する。

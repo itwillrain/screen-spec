@@ -73,13 +73,29 @@ function prepare(ir: unknown) {
       steps.push((v) => v.set(name, v.get(v.get(a) ? b : c)));
     } else throw new Error("invalid array rule: " + name);
   }
-  check(identifier(editable) && types.get(editable) === "boolean", "invalid edit guard");
+  const terms = typeof editable === "string" ? [["flag", editable]] : editable;
+  check(Array.isArray(terms) && terms.length > 0, "invalid edit guard");
+  const guards: ((values: Values) => boolean)[] = [];
+  for (const term of terms) {
+    check(Array.isArray(term), "invalid edit guard");
+    const [op, name, threshold] = term;
+    check(identifier(name), "invalid edit guard");
+    if (op === "flag" && term.length === 2 && types.get(name) === "boolean") {
+      guards.push((values) => values.get(name) === true);
+    } else if (op === "gt" && term.length === 3 && types.get(name) === "percent") {
+      percent(threshold);
+      guards.push((values) => {
+        const current = values.get(name);
+        return typeof current === "number" && current > threshold;
+      });
+    } else throw new Error("invalid edit guard");
+  }
   return {
     first: keys[0] as string,
     second: keys[1] as string,
     inputs,
     draft,
-    editable,
+    editable: (values: Values) => guards.every((guard) => guard(values)),
     derive(values: Values) {
       for (const step of steps) step(values);
     },
@@ -136,14 +152,14 @@ export function bindArray(ir: unknown, records: readonly Record<string, unknown>
       return values.get(name);
     },
     editable(key: Key) {
-      return row(key).values.get(editable) === true;
+      return editable(row(key).values);
     },
     applied(key: Key) {
       return row(key).applied;
     },
     edit(key: Key, value: number | "") {
       const { values } = row(key);
-      if (values.get(editable) !== true) return false;
+      if (!editable(values)) return false;
       if (value !== "") percent(value);
       values.set(draft, value === "" ? undefined : value);
       derive(values);

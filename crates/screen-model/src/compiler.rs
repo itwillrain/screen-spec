@@ -1,3 +1,4 @@
+use crate::edit_guard::Condition;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug)]
@@ -55,7 +56,7 @@ pub struct Model {
     pub(crate) types: BTreeMap<String, Type>,
     pub(crate) fields: BTreeMap<String, Type>,
     pub(crate) draft: String,
-    pub(crate) editable: String,
+    pub(crate) editable: Vec<Condition>,
     pub(crate) rules: Vec<(String, Expr)>,
 }
 
@@ -83,8 +84,9 @@ impl Model {
         for (index, text) in lines {
             let line = index + 1;
             let parts: Vec<_> = text.split_whitespace().collect();
-            if let ["editable", flag] = parts.as_slice() {
-                if editable.replace((line, *flag)).is_some() {
+            if parts.first() == Some(&"editable") && !text.contains(':') {
+                let flag = text.trim_start()["editable".len()..].trim();
+                if editable.replace((line, flag)).is_some() {
                     return Err(error("duplicate", line, "editable"));
                 }
                 continue;
@@ -130,15 +132,11 @@ impl Model {
         let (line, flag) = editable.ok_or_else(|| error("editable", i+1, "missing guard"))?;
         let mut types = fields.clone();
         let rules = order(&mut pending, &mut types)?;
-        match types.get(flag) {
-            None => return Err(error("unknown-name", line, flag)),
-            Some(Type::Boolean) => {}
-            _ => return Err(error("type", line, flag)),
-        }
+        let editable = Condition::compile(line, flag, &types)?;
         Ok(Self {
             array: (*name).into(),
             keys: [(*first).into(), (*second).into()],
-            types, fields, draft, editable: flag.into(), rules,
+            types, fields, draft, editable, rules,
         })
     }
 }

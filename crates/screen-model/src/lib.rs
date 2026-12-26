@@ -1,5 +1,6 @@
 //! Experimental keyed records for Screen Spec. No filesystem or UI dependencies.
 mod array_ir;
+mod edit_guard;
 mod document;
 pub use document::{compile_array_or_flow, compile_ir};
 pub use array_ir::compile_array_ir;
@@ -142,7 +143,7 @@ impl Table<'_> {
 
     pub fn edit(&mut self, key: &Key, input: Input<'_>) -> Result<(), &'static str> {
         let row = self.rows.get_mut(key).ok_or("unknown-key")?;
-        if row.values[&self.model.editable] != Value::Bool(true) {
+        if !self.model.editable.iter().all(|condition| condition.allows(&row.values)) {
             return Err("denied");
         }
         let value = input.percentage()?;
