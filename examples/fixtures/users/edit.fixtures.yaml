@@ -11,6 +11,7 @@ testData:
         user:
           id: u-001
           name: 田中太郎
+          status: active
           email: taro@example.com
           role: editor
         roleOptions:
@@ -30,6 +31,7 @@ testData:
         user:
           id: u-002
           name: 佐藤花子
+          status: inactive
           email: hanako@example.com
           role: admin
         roleOptions:

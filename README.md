@@ -84,13 +84,16 @@ node packages/cli/dist/index.js validate examples/yabane/screens/*.screen
 node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen apply examples/yabane/exchange.failed.domain.json
 ```
 
-### 移行中の画面YAMLの例
+### ユーザー画面の検証と生成
+
+公開11画面の正本はすべて .screen です。権限・分岐・共通項目を含む詳細設計はDSLから再生成し、検証・テスト生成に使います。.view.json は編集せず、DSL変更後に再生成してください。
 
 ```bash
-pnpm run validate examples/pages/users/edit.screen.yaml
-pnpm run validate examples/pages/users/edit.screen.yaml examples/pages/users/list.screen.yaml examples/fixtures/users/edit.fixtures.yaml
-pnpm run testgen examples/pages/users/edit.screen.yaml --test-data examples/fixtures/users/edit.fixtures.yaml --format markdown
-pnpm run testgen examples/pages/users/edit.screen.yaml --test-data examples/fixtures/users/edit.fixtures.yaml --format csv --output user-edit-tests.csv
+pnpm run generate:users
+pnpm run validate examples/pages/users/edit.view.json
+pnpm run validate examples/pages/users/edit.view.json examples/pages/users/list.view.json examples/fixtures/users/edit.fixtures.yaml
+pnpm run testgen examples/pages/users/edit.view.json --test-data examples/fixtures/users/edit.fixtures.yaml --format markdown
+pnpm run testgen examples/pages/users/edit.view.json --test-data examples/fixtures/users/edit.fixtures.yaml --format csv --output user-edit-tests.csv
 pnpm test
 pnpm run typecheck
 ```
@@ -122,7 +125,7 @@ JSON で診断・具体例を返します。定義域の指定方法、探索上
 指定状態で操作を開始できないことを有限の Input Domain 内で検証します。送信中の再送信禁止の例:
 
 ```bash
-node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml submit packages/cli/test/fixtures/submission.domain.json
+node packages/cli/dist/index.js verify examples/pages/users/edit.view.json submit packages/cli/test/fixtures/submission.domain.json
 ```
 
 確認済み（終了コード0）、反例（3）、判定不能（4）の JSON を返します。反例には入力、状態、Event、実際の評価を含めます。詳しくは [M9 の評価規則](docs/domain/evaluation.md#m9-の観測点と不変条件の検証) を参照してください。既存コマンドや v0.1 の文書形式は変わりません。
@@ -132,7 +135,7 @@ node packages/cli/dist/index.js verify examples/pages/users/edit.screen.yaml sub
 明示した定義域で選択可能と確認できた Branch に対して、Fixture の given から実際に選択できた分岐の割合を確認します。
 
 ```bash
-node packages/cli/dist/index.js coverage examples/pages/users/edit.screen.yaml edit examples/pages/users/edit.edit.coverage.json examples/fixtures/users/edit.fixtures.yaml
+node packages/cli/dist/index.js coverage examples/pages/users/edit.view.json edit examples/pages/users/edit.edit.coverage.json examples/fixtures/users/edit.fixtures.yaml
 ```
 
 ユーザー編集の既存 Fixture では 1/2、未確認の readOnly の入力例は `role: viewer`。Viewer のテスト項目タブでも同じ設定で計算できます。[評価規則](docs/domain/evaluation.md#m10-の分岐網羅率) を参照してください。実装テストの実行率ではありません。

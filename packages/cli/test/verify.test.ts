@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 const cli = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`fixtures/${name}`, import.meta.url));
-const userEdit = fileURLToPath(new URL("../../../examples/pages/users/edit.screen.yaml", import.meta.url));
+const userEdit = fileURLToPath(new URL("../../../examples/pages/users/edit.view.json", import.meta.url));
 
 it("ユーザー編集の送信中の不変条件をCLIで確認する", () => {
   const result = spawnSync(

@@ -12,7 +12,8 @@ test("YAML manifest excludes compiled admin sources and keeps all Yabane fixture
   assert.ok(existsSync(join(root, "pages/audit/log.screen")));
   for (const name of ["list", "detail", "edit"])
     assert.ok(existsSync(join(root, "pages/notifications", name + ".screen")));
-  assert.deepEqual(screens, ["pages/users/edit.screen.yaml", "pages/users/list.screen.yaml"]);
+  for (const name of ["list", "edit"]) assert.ok(existsSync(join(root, "pages/users", name + ".screen")));
+  assert.deepEqual(screens, []);
   assert.ok(testData.includes("yabane/exchange.fixtures.yaml"));
   assert.ok(testData.includes("yabane/matrix.fixtures.yaml"));
   assert.ok(testData.includes("yabane/weekly.fixtures.yaml"));

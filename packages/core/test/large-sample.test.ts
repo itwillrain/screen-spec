@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { validateDocument } from "../src/node.js";
 
 const examples = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../examples");
-const screens = ["pages/users/edit.screen.yaml", "pages/users/list.screen.yaml"];
+const screens = ["pages/users/edit.view.json", "pages/users/list.view.json"];
 
 describe("large multi-domain sample", () => {
   it.each(screens)("%s is a valid Screen Specification", async (path) => {

@@ -69,6 +69,7 @@ email:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm run validate examples/pages/users/edit.screen.yaml
+pnpm run generate:users
+pnpm run validate examples/pages/users/edit.view.json
 pnpm test
 ```

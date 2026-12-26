@@ -279,7 +279,7 @@ it.each(["vim-lsp", "standard"])(
       });
       await expect.poll(() => sent.at(-1)?.version).toBe(2);
       expect(sent.at(-1)?.diagnostics).toEqual([]);
-      const edit = await open("examples/pages/users/edit.screen.yaml");
+      const edit = await open("packages/vscode/test/fixtures/reference.screen.yaml");
       const fields = await open("examples/components/fields.yaml", (s) => "\n\n" + s);
       expect(
         await client.sendRequest(DefinitionRequest.type, {

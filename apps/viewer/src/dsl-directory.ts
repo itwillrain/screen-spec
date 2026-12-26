@@ -7,11 +7,17 @@ import type { ScreenView } from "./screen-view";
 type Item = {
   id: string;
   title: string;
-  kind: "csv" | "weekly" | "matrix" | "role" | "audit" | "notification" | "observation";
+  kind: "csv" | "weekly" | "matrix" | "role" | "audit" | "user" | "notification" | "observation";
 };
 export type DslScreen = Item &
   (
     | (Revision<CompositionIr> & { kind: "csv" | "weekly"; ir: CompositionIr })
+    | (Source & {
+        kind: "user";
+        ir: ScreenIr;
+        users: import("../../../examples/pages/users/access.mjs").User[];
+        options: { id: string; name: string }[];
+      })
     | (Source & { kind: "notification"; ir: ScreenIr })
     | (Source & { kind: "audit"; ir: ScreenIr })
     | (Source & { kind: "role"; ir: ScreenIr })
@@ -37,7 +43,9 @@ export async function loadDsl(): Promise<DslProject> {
     !project.items.every(
       (item) =>
         /^[a-z0-9-]+$/.test(item.id) &&
-        ["csv", "weekly", "matrix", "role", "audit", "notification", "observation"].includes(item.kind) &&
+        ["csv", "weekly", "matrix", "role", "audit", "user", "notification", "observation"].includes(
+          item.kind,
+        ) &&
         (item.transitions === undefined ||
           (Array.isArray(item.transitions) &&
             item.transitions.every(
@@ -75,15 +83,17 @@ export function directory(screens: ScreenView[], project?: DslProject) {
     const old = byId.get(id);
     byId.set(id, {
       group:
-        kind === "notification"
-          ? "お知らせ管理"
-          : kind === "audit"
-            ? "監査・ログ"
-            : kind === "role"
-              ? "権限管理"
-              : kind === "observation"
-                ? "操作条件"
-                : "Yabane",
+        kind === "user"
+          ? "ユーザー管理"
+          : kind === "notification"
+            ? "お知らせ管理"
+            : kind === "audit"
+              ? "監査・ログ"
+              : kind === "role"
+                ? "権限管理"
+                : kind === "observation"
+                  ? "操作条件"
+                  : "Yabane",
       route: undefined,
       valid: true,
       issueCount: 0,

@@ -54,12 +54,12 @@ test("画面遷移の参照先から参照元と起点に戻る", async ({ page 
 });
 
 test("未解決の参照をリンクにしない", async ({ page }) => {
-  await page.route("**/pages/users/list.screen.yaml", async (route) => {
+  await page.route("**/pages/users/list.view.json", async (route) => {
     const response = await route.fetch();
-    const body = (await response.text())
-      .replace("to: user-edit", "to: missing-screen")
-      .replace("apiCall: listUsers", "apiCall: missing-api");
-    await route.fulfill({ response, body });
+    const json = await response.json();
+    json.screen.transitions.toUserEdit.to = "missing-screen";
+    json.screen.events.search.action.apiCall = "missing-api";
+    await route.fulfill({ response, json });
   });
   await page.goto("/?screen=user-list&tab=transitions");
   await expect(page.getByText(/missing-screen.*画面を読み込めません/)).toBeVisible();

@@ -7,7 +7,7 @@ const cli = file("../dist/index.js");
 const args = [
   cli,
   "coverage",
-  file("../../../examples/pages/users/edit.screen.yaml"),
+  file("../../../examples/pages/users/edit.view.json"),
   "edit",
   file("../../../examples/pages/users/edit.edit.coverage.json"),
   file("../../../examples/fixtures/users/edit.fixtures.yaml"),

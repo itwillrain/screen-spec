@@ -42,7 +42,7 @@ describe("YAML serialization", () => {
 
 describe("validateDocument", () => {
   it("画面ファイル（$ref 参照つき）が妥当", async () => {
-    const result = await validateDocument(example("pages/users/edit.screen.yaml"));
+    const result = await validateDocument(example("pages/users/edit.view.json"));
     expect(result.issues).toEqual([]);
     expect(result.valid).toBe(true);
   });
@@ -63,7 +63,7 @@ describe("validateDocument", () => {
 
 describe("resolveRefs", () => {
   it("外部 $ref を展開し、純粋参照が具体値へ置換される", async () => {
-    const path = example("pages/users/edit.screen.yaml");
+    const path = example("pages/users/edit.view.json");
     const raw = parseYaml(readFileSync(path, "utf8"));
     const resolved = (await resolveRefs(raw, fileUri(path), nodeFileLoader)) as any;
     const email = resolved.screen.fields.email;
@@ -74,7 +74,7 @@ describe("resolveRefs", () => {
   });
 
   it("動的OptionsのScreen DataとField Bindingを保持する", async () => {
-    const path = example("pages/users/edit.screen.yaml");
+    const path = example("pages/users/edit.view.json");
     const raw = parseYaml(readFileSync(path, "utf8"));
     const resolved = (await resolveRefs(raw, fileUri(path), nodeFileLoader)) as any;
     expect(resolved.screen.data.roleOptions.schema.type).toBe("array");
@@ -95,7 +95,7 @@ describe("browser-style resolution (HTTP base URL + custom loader)", () => {
   };
 
   it("http ベース URL に対して外部 $ref を相対 URL 解決できる", async () => {
-    const entry = `${BASE}pages/users/edit.screen.yaml`;
+    const entry = `${BASE}pages/users/edit.view.json`;
     const raw = parseYaml(await httpLoader(entry));
     const resolved = (await resolveRefs(raw, entry, httpLoader)) as any;
     expect(resolved.screen.fields.email.type).toBe("email");
@@ -103,7 +103,7 @@ describe("browser-style resolution (HTTP base URL + custom loader)", () => {
   });
 
   it("validateSpec が fs 非依存のローダーで妥当と判定する", async () => {
-    const entry = `${BASE}pages/users/edit.screen.yaml`;
+    const entry = `${BASE}pages/users/edit.view.json`;
     const result = await validateSpec(await httpLoader(entry), entry, httpLoader);
     expect(result.valid).toBe(true);
   });
@@ -148,7 +148,7 @@ describe("状態機械の解析（analyzeScreen・案C）", () => {
   });
 
   it("サンプル画面（状態遷移つき）は error なし・warning なし", async () => {
-    const result = await validateDocument(example("pages/users/edit.screen.yaml"));
+    const result = await validateDocument(example("pages/users/edit.view.json"));
     expect(result.valid).toBe(true);
     expect(result.warnings).toEqual([]);
   });

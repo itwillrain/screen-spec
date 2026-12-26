@@ -67,7 +67,7 @@ export SCREEN_SPEC_OPENAPI='{"Store":"contracts/store.yaml"}'
 
 開発用ウィンドウで[テスト用フォーム](test/fixtures/form.screen.yaml)を開き、`eventId: saveForm` の値を消して補完します。`badEvent` で警告、`to: badState` でエラーになります。
 
-[ユーザー編集](../../examples/pages/users/edit.screen.yaml) の `email` の `$ref` 値で F12 を押すと、[共通項目](../../examples/components/fields.yaml) の `EmailField` に移動します。共通項目のキーを変えると、保存前でも開いている参照元を再検証します。
+[参照テスト](../../packages/vscode/test/fixtures/reference.screen.yaml) の `email` の `$ref` 値で F12 を押すと、[共通項目](../../examples/components/fields.yaml) の `EmailField` に移動します。共通項目のキーを変えると、保存前でも開いている参照元を再検証します。
 
 ### YAML の範囲と制約
 

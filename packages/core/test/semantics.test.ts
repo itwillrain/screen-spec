@@ -10,7 +10,7 @@ async function example(path: string) {
   return ((await resolveDocument(file)) as { screen: EvaluationScreen }).screen;
 }
 const csv = await example("./fixtures/exchange-v01.yaml");
-const users = await example("../../../examples/pages/users/edit.screen.yaml");
+const users = await example("../../../examples/pages/users/edit.view.json");
 const success = prepareTransition(csv, "readSucceeded", {
   kind: "outcome",
   copy: { candidateTaskCount: "number" },

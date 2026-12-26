@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { load } from "js-yaml";
 
 interface Mapping {
   target: string;
@@ -22,17 +21,15 @@ const examples = [
   "notifications/list.design.json",
   "permissions/role-detail.design.json",
   "permissions/role-list.design.json",
-  "users/edit.screen.yaml",
-  "users/list.screen.yaml",
+  "users/edit.design.json",
+  "users/list.design.json",
 ];
 
 describe("example design references", () => {
   it.each(examples)("%s has local images and maps every laid-out Screen Element", (relativePath) => {
     const screenPath = resolve("examples/pages", relativePath);
     const raw = readFileSync(screenPath, "utf8");
-    const example: ScreenExample = relativePath.endsWith(".design.json")
-      ? { screen: JSON.parse(raw) }
-      : (load(raw) as ScreenExample);
+    const example: ScreenExample = { screen: JSON.parse(raw) };
     const images = example.screen.design?.images ?? [];
     expect(images.length, "design.images").toBeGreaterThan(0);
 

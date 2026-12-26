@@ -6,7 +6,7 @@ import { analyzeProject } from "../src/index.js";
 import { resolveDocument } from "../src/node.js";
 
 const examples = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../examples");
-const screens = ["pages/users/edit.screen.yaml", "pages/users/list.screen.yaml"];
+const screens = ["pages/users/edit.view.json", "pages/users/list.view.json"];
 
 describe("large sample project", () => {
   it("reports the audit link when the compiled screens are missing", async () => {

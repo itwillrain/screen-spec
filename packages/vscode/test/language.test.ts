@@ -26,7 +26,7 @@ describe("Screen Spec YAML", () => {
     expect(def?.start).toBe(form.indexOf("saveButton:"));
   });
   it("式の項目と別ファイルのJSON Pointerを区別する", () => {
-    const uri = new URL("../../../examples/pages/users/edit.screen.yaml", import.meta.url);
+    const uri = new URL("./fixtures/reference.screen.yaml", import.meta.url);
     const text = load(uri.href);
     const source = new ScreenSource(text);
     expect(source.definition(text.indexOf("fields.role") + 8)?.start).toBe(
@@ -34,7 +34,7 @@ describe("Screen Spec YAML", () => {
     );
     const ref = source.referenceAt(text.indexOf("EmailField"));
     const dest = reference(uri.href, ref!);
-    expect(dest?.uri).toBe(new URL("../../components/fields.yaml", uri).href);
+    expect(dest?.uri).toBe(new URL("../../../../examples/components/fields.yaml", uri).href);
     const target = load(dest!.uri);
     expect(new ScreenSource(target).locate(dest!.path)?.start).toBe(target.indexOf("EmailField:"));
     expect(reference(uri.href, "https://example.org/a.yaml")).toBeUndefined();

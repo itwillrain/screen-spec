@@ -7,7 +7,7 @@ import { parseYaml } from "../src/parse.js";
 import { checkApiBinding } from "../src/openapi.js";
 
 const example = (path: string) => fileURLToPath(new URL(`../../../examples/${path}`, import.meta.url));
-const { screen } = (await resolveDocument(example("pages/users/edit.screen.yaml"))) as { screen: any };
+const { screen } = (await resolveDocument(example("pages/users/edit.view.json"))) as { screen: any };
 const users = parseYaml(readFileSync(example("openapi/users.yaml"), "utf8")) as any;
 
 it("ユーザー編集の修正前のパス引数と400応答の欠落を特定する", () => {

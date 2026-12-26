@@ -30,7 +30,7 @@ it("v0.1 互換の固定入力と独立した Fixture が有効", async () => {
 });
 
 it("ユーザー編集では Actor と編集対象ロールを独立に評価する", async () => {
-  const operation = prepareOperation(await screen("pages/users/edit.screen.yaml"), "edit");
+  const operation = prepareOperation(await screen("pages/users/edit.view.json"), "edit");
   const input = { state: "viewing", actor: "admin", fields: { role: "admin" } };
   assert.deepEqual(operation.evaluate(input), { kind: "selected", branch: "editable", to: "editing" });
   assert.deepEqual(operation.evaluate({ ...input, fields: { role: "viewer" } }), {
