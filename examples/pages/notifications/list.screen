@@ -1,0 +1,53 @@
+screen NotificationList "お知らせ一覧画面" {
+  model Notice { id string title string status string channel string publishAt string }
+  model NoticePage { data Notice[] total int page int pageSize int }
+  data {
+    notificationRows Notice[]
+    notificationTotal int = 0
+    page int = 1
+    pageSize int = 20
+    selectedId string = ""
+  }
+  draft { query string = "" filter string = "" requestedPage int = 1 }
+  state { initial loading, loaded, empty }
+  button loadedButton "取得完了" -> onLoaded
+  button emptyButton "該当なし" -> onEmpty
+  text keyword "キーワード" bind query when loaded
+  text status "公開状態" bind filter when loaded
+  button searchButton "検索する" -> search
+  button createButton "お知らせを作成" -> createNotification
+  button sortButton "並べ替え" -> sortNotifications
+  number pageInput "移動先" bind requestedPage when loaded { range 1..2147483647 }
+  button pageButton "ページ移動" -> changePage
+  label currentPage "現在ページ" = page
+  label totalCount "総件数" = notificationTotal
+  label size "表示件数" = pageSize
+  repeat row in notificationRows key row.id {
+    label title "タイトル" = row.title when loaded
+    label rowStatus "公開状態" = row.status when loaded
+    label channel "配信先" = row.channel when loaded
+    label publishAt "公開日時" = row.publishAt when loaded
+    button open "詳細" -> openNotification(row.id) when loaded
+  }
+  action onLoaded: loading -> loaded require !fetchRows.pending && !notificationRows.empty
+  action onEmpty: loading -> empty require !fetchRows.pending && notificationRows.empty
+  action openNotification(chosen: string): loaded { selectedId = chosen }
+  action createNotification: loaded { selectedId = "" }
+  action search: loaded { run fetchRows(1) }
+  action sortNotifications: loaded { run fetchRows(page) }
+  action changePage: loaded { run fetchRows(requestedPage) }
+  action fetchRows(target: int): loaded {
+    selectedId = ""
+    call Notifications.listNotifications(query, filter, target) {
+      concurrency reject
+      pending -> loading
+      success -> loading {
+        notificationRows = result.data
+        notificationTotal = result.total
+        page = result.page
+        pageSize = result.pageSize
+      }
+      failure -> loaded { show "お知らせ一覧を取得できませんでした" }
+    }
+  }
+}

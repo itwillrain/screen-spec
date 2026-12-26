@@ -1656,3 +1656,146 @@ test("role list and detail preserve the selected ID and reject unrelated respons
     assert.deepEqual(page.send("backButton"), []);
   }
 });
+
+test("notification selection, archive and edit stay bound to the requested item", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const { parseYaml } = await import("@screen-spec/core");
+  const root = "examples/pages/notifications/";
+  const compile = (name) => {
+    const file = root + name + ".screen";
+    const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
+    const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
+    assert.equal(ir.title, screen.name);
+    for (const id of Object.keys(screen.fields))
+      assert.ok(
+        ir.views.some((v) => v.id === id),
+        id,
+      );
+    for (const [id, event] of Object.entries(screen.events)) {
+      const action = ir.actions.find((a) => a.name === id);
+      assert.deepEqual(action.from, [event.from]);
+      if (event.action || event.branches) {
+        const call = action.call ?? ir.actions.find((a) => a.name === action.start.effects[0][1].name).call;
+        for (const path of event.branches ?? [event]) {
+          assert.equal(
+            call.api,
+            "Notifications." + screen.apiBindings[path.action.apiCall].openapi.operationId,
+          );
+          assert.equal(call.pending, path.to);
+          if (path.onSuccess) assert.equal(call.success.to, path.onSuccess.to);
+          if (path.onError) assert.equal(call.failure.to, path.onError.to);
+        }
+      } else assert.equal(action.start.to ?? event.from, event.to);
+    }
+    return (initial) => createCompiledRuntime(ir, initial);
+  };
+  const list = compile("list"),
+    detail = compile("detail"),
+    edit = compile("edit");
+  const item = {
+    id: "N2",
+    title: "通知",
+    body: "本文",
+    channel: "web",
+    status: "draft",
+    publishAt: "2026-12-21T00:00:00Z",
+  };
+  const rows = list({ notificationRows: [item] });
+  rows.send("loadedButton");
+  rows.send("keyword", { value: "通知" });
+  rows.send("status", { value: "draft" });
+  rows.send("pageInput", { value: 2 });
+  const [request] = rows.send("pageButton");
+  assert.deepEqual(request.args, ["通知", "draft", 2]);
+  assert.equal(rows.send("searchButton"), false);
+  rows.reply(request.id, {
+    kind: "success",
+    result: { data: [{ ...item, id: "N1" }, item], page: 2, total: 22, pageSize: 20 },
+  });
+  rows.send("loadedButton");
+  assert.equal(rows.read("currentPage"), 2);
+  assert.equal(rows.send("row.open", { key: ["missing"] }), false);
+  rows.send("row.open", { key: ["N2"] });
+  const notificationId = rows.snapshot().data.selectedId;
+  assert.equal(notificationId, "N2");
+  rows.send("createButton");
+  assert.equal(rows.snapshot().data.selectedId, "");
+  for (const kind of ["archived", "success", "failure", "unknown", "mismatch"]) {
+    const page = detail({ notificationId });
+    const [get] = page.send("fetchButton");
+    assert.deepEqual([get.api, get.args], ["Notifications.getNotificationById", ["N2"]]);
+    const data = {
+      ...item,
+      id: kind === "mismatch" ? "N1" : "N2",
+      status: kind === "archived" ? "archived" : "draft",
+    };
+    page.reply(get.id, { kind: "success", result: { data } });
+    if (kind === "mismatch") {
+      assert.equal(page.send("loadedButton"), false);
+      assert.equal(page.read("title"), undefined);
+      assert.equal(page.send("archiveButton"), false);
+      continue;
+    }
+    page.send("loadedButton");
+    assert.equal(page.read("title"), "通知");
+    if (kind === "archived") {
+      assert.equal(page.read("archiveButton"), undefined);
+      assert.equal(page.send("archiveButton"), false);
+      continue;
+    }
+    const [archive] = page.send("archiveButton");
+    assert.deepEqual(archive.args, ["N2"]);
+    assert.equal(page.send("archiveButton"), false);
+    page.reply(
+      archive.id,
+      kind === "success" ? { kind, result: { data: { ...item, status: "archived" } } } : { kind },
+    );
+    assert.equal(
+      page.snapshot().state,
+      { success: "archived", failure: "error", unknown: "uncertain" }[kind],
+    );
+    assert.equal(page.send("archiveButton"), false);
+  }
+  for (const id of ["", notificationId]) {
+    const draft = edit({ notificationId: id });
+    for (const [key, value] of [
+      ["title", "下書き"],
+      ["body", "本文"],
+      ["channel", "web"],
+    ])
+      draft.send(key, { value });
+    if (!id) {
+      assert.equal(draft.send("saveButton"), false);
+      continue;
+    }
+    const [first] = draft.send("saveButton");
+    assert.equal(first.args[4], "now");
+    draft.reply(first.id, { kind: "failure" });
+    assert.equal(draft.read("title"), "下書き");
+    const [retry] = draft.send("saveButton");
+    assert.equal(draft.reply(first.id, { kind: "success", result: { data: item } }), false);
+    draft.reply(retry.id, { kind: "success", result: { data: item } });
+    assert.equal(draft.snapshot().state, "saved");
+    assert.equal(draft.snapshot().data.subject, item.title);
+  }
+  const form = edit({ notificationId });
+  assert.equal(form.send("saveButton"), false);
+  for (const [key, value] of [
+    ["title", "通知"],
+    ["body", "本文"],
+    ["channel", "web"],
+  ])
+    form.send(key, { value });
+  form.send("previewButton");
+  assert.equal(form.send("saveButton"), false);
+  form.send("closeButton");
+  assert.equal(form.read("publishAt"), undefined);
+  form.send("deliveryTiming", { value: "scheduled" });
+  form.send("publishAt", { value: item.publishAt });
+  const [save] = form.send("saveButton");
+  assert.deepEqual(save.args, ["N2", "通知", "本文", "web", "scheduled", item.publishAt]);
+  assert.equal(form.send("saveButton"), false);
+  form.reply(save.id, { kind: "unknown" });
+  assert.equal(form.snapshot().state, "uncertain");
+  assert.equal(form.send("saveButton"), false);
+});

@@ -1,0 +1,41 @@
+screen NotificationDetail "お知らせ詳細画面" {
+  model Notice { id string title string body string status string channel string publishAt string }
+  model NoticeResult { data Notice }
+  data { notificationId string = "" notice Notice? }
+  state { initial loading, viewing, archiving, archived, error, uncertain }
+  rules {
+    matches = notice != null && notice.id == notificationId && notificationId != ""
+    canArchive = viewing && notice != null && notice.status != "archived"
+  }
+  button fetchButton "取得" -> fetchNotice
+  button loadedButton "取得完了" -> loaded
+  label title "タイトル" = notice.title when viewing && notice != null
+  label body "本文" = notice.body when viewing && notice != null
+  label status "公開状態" = notice.status when viewing && notice != null
+  label channel "配信先" = notice.channel when viewing && notice != null
+  label publishAt "公開日時" = notice.publishAt when viewing && notice != null
+  button editButton "編集する" -> edit when viewing
+  button backButton "一覧へ戻る" -> back when viewing
+  button archiveButton "アーカイブ" -> archive when canArchive
+  action fetchNotice: loading require notificationId != "" {
+    notice = null
+    call Notifications.getNotificationById(notificationId) {
+      concurrency reject
+      pending -> loading
+      success -> loading { notice = result.data }
+      failure -> loading { show "お知らせを取得できませんでした" }
+    }
+  }
+  action loaded: loading -> viewing require !fetchNotice.pending && matches
+  action edit: viewing -> viewing
+  action back: viewing -> viewing
+  action archive: viewing require canArchive {
+    call Notifications.archiveNotificationById(notificationId) {
+      concurrency reject
+      pending -> archiving
+      success -> archived { notice = result.data show "お知らせをアーカイブしました" }
+      failure -> error { show "アーカイブに失敗しました" }
+      unknown -> uncertain { show "アーカイブの結果を確認してください" }
+    }
+  }
+}
