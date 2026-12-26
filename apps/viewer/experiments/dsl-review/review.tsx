@@ -1,17 +1,24 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCompiledRuntime, type FlowIr, type ScreenIr } from "@screen-spec/core/runtime";
 import "../../src/themes.css";
 import "./review.css";
 
-type Example<T> = { path: string; source: string; ir: T };
+import { SourceButton, SourceDialog, useReviewLocation, type Source } from "./navigation";
+type Example<T> = Source &
+  ({ ir: T; diagnostic?: never } | { ir: null; diagnostic: { message: string; line?: number } });
+type WeeklyIr = { format: "array-v1"; editable: string };
 declare const __EXAMPLES__: {
   csv: Example<FlowIr>;
-  weekly: Example<{ format: "array-v1"; editable: string }>;
+  weekly: Example<WeeklyIr>;
   catalog: Example<ScreenIr>;
 };
 const examples = __EXAMPLES__;
-const labels = { csv: "CSV取り込み", weekly: "週別アサイン", catalog: examples.catalog.ir.title };
+const labels = {
+  csv: "CSV取り込み",
+  weekly: "週別アサイン",
+  catalog: examples.catalog.ir?.title ?? "商品一覧",
+};
 type Name = keyof typeof labels;
 
 // Fixture-only references until the compiler supplies source spans.
@@ -22,15 +29,15 @@ function uniqueLine(source: string, declaration: string) {
   return index >= 0 && index === lines.lastIndexOf(declaration) ? index + 1 : undefined;
 }
 
-const apply = examples.csv.ir.rules.find((rule) => rule.kind === "input" && rule.name === "apply");
+const apply = examples.csv.ir?.rules.find((rule) => rule.kind === "input" && rule.name === "apply");
 const applyLine =
   apply && uniqueLine(examples.csv.source, `input apply from ${apply.from.join(" ")} -> ${apply.to}`);
 const guardLine = apply?.positive && uniqueLine(examples.csv.source, `when ${apply.positive} > 0`);
 const editableLine =
-  examples.weekly.ir.editable === "inPeriod"
+  examples.weekly.ir?.editable === "inPeriod"
     ? uniqueLine(examples.weekly.source, "editable inPeriod")
     : undefined;
-const product = examples.catalog.ir.views.find((view) => view.kind === "repeat" && view.id === "product");
+const product = examples.catalog.ir?.views.find((view) => view.kind === "repeat" && view.id === "product");
 const quantity = product?.children.find((view) => view.kind === "number" && view.id === "quantity");
 const [minimum, maximum] = quantity?.range ?? [];
 const quantityLine =
@@ -46,45 +53,14 @@ const quantityLine =
     : undefined;
 const trialQuantity = 3;
 
-function Reason({ example, line, children }: { example: Example<unknown>; line?: number; children: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const target = useRef<HTMLLIElement>(null);
+function Reason({ name, line, children }: { name: Name; line?: number; children: string }) {
   return (
     <aside>
       <strong>{children}</strong>
       {line === undefined ? (
         <p>対応する定義を特定できません。</p>
       ) : (
-        <>
-          <button
-            aria-haspopup="dialog"
-            onClick={() => {
-              dialog.current?.showModal();
-              target.current?.scrollIntoView({ block: "center" });
-            }}
-          >
-            DSLの定義へ
-          </button>
-          <dialog ref={dialog} aria-labelledby="location" aria-describedby="definition">
-            <h2 id="location">
-              {example.path} ・ {line}行目
-            </h2>
-            <form method="dialog">
-              <button>理由に戻る</button>
-            </form>
-            <ol>
-              {example.source.split(/\r?\n/).map((text, index) =>
-                index + 1 === line ? (
-                  <li key={index} id="definition" ref={target}>
-                    {text}
-                  </li>
-                ) : (
-                  <li key={index}>{text}</li>
-                ),
-              )}
-            </ol>
-          </dialog>
-        </>
+        <SourceButton name={name} example={examples[name]} line={line} />
       )}
     </aside>
   );
@@ -94,17 +70,14 @@ function ApplyReason({ state, count }: { state: string; count: unknown }) {
   if (apply && !apply.from.includes(state)) {
     return (
       <Reason
-        example={examples.csv}
+        name="csv"
         line={applyLine}
       >{`現在は ${state} です。反映できる状態は ${apply.from.join("、")} です。`}</Reason>
     );
   }
   if (apply?.positive === "count" && count === 0) {
     return (
-      <Reason
-        example={examples.csv}
-        line={applyLine && guardLine && guardLine > applyLine ? guardLine : undefined}
-      >
+      <Reason name="csv" line={applyLine && guardLine && guardLine > applyLine ? guardLine : undefined}>
         候補が0件です。反映には1件以上必要です。
       </Reason>
     );
@@ -132,8 +105,8 @@ function useStep(initial: string) {
 }
 
 // One instance per example. Commands only run in user event handlers.
-function Csv() {
-  const [flow] = useState(() => createCompiledRuntime(examples.csv.ir));
+function Csv({ ir }: { ir: FlowIr }) {
+  const [flow] = useState(() => createCompiledRuntime(ir));
   const [replace, setReplace] = useState(false);
   const [message, setMessage] = useStep("読込結果を選んでください。");
   function read(result: number | "failure" | "cancel") {
@@ -193,9 +166,9 @@ function Csv() {
 
 const key = ["a", "w1"] as const;
 const percent = (value: unknown) => (value === undefined ? "空欄" : String(value) + "%");
-function Weekly() {
+function Weekly({ ir }: { ir: WeeklyIr }) {
   const [cells] = useState(() =>
-    createCompiledRuntime(examples.weekly.ir, [
+    createCompiledRuntime(ir, [
       { member: "b", week: "w1", standard: 70, inPeriod: true },
       { member: "a", week: "w1", standard: 80, inPeriod: false, override: 50 },
     ]),
@@ -239,8 +212,8 @@ function Weekly() {
         </button>
       </div>
       {!editable &&
-        (examples.weekly.ir.editable === "inPeriod" && cells.get(key, "inPeriod") === false ? (
-          <Reason example={examples.weekly} line={editableLine}>
+        (examples.weekly.ir?.editable === "inPeriod" && cells.get(key, "inPeriod") === false ? (
+          <Reason name="weekly" line={editableLine}>
             期間外のため編集できません（inPeriod = false）。
           </Reason>
         ) : (
@@ -254,9 +227,9 @@ function Weekly() {
   );
 }
 
-function Catalog() {
+function Catalog({ ir }: { ir: ScreenIr }) {
   const [runtime] = useState(() =>
-    createCompiledRuntime(examples.catalog.ir, {
+    createCompiledRuntime(ir, {
       products: [
         { id: "a", quantity: 1, limit: 2 },
         { id: "b", quantity: 1, limit: 4 },
@@ -302,7 +275,7 @@ function Catalog() {
       ))}
       <p role="status">{result}</p>
       {row && (
-        <Reason example={examples.catalog} line={quantityLine}>
+        <Reason name="catalog" line={quantityLine}>
           {quantityLine
             ? `商品 ${row.id} の入力値は${trialQuantity}、定義範囲は${minimum}〜${row.limit}です。`
             : "数量の変更が拒否されました。"}
@@ -313,8 +286,19 @@ function Catalog() {
   );
 }
 
+function Run({ name }: { name: Name }) {
+  switch (name) {
+    case "csv":
+      return examples.csv.ir && <Csv ir={examples.csv.ir} />;
+    case "weekly":
+      return examples.weekly.ir && <Weekly ir={examples.weekly.ir} />;
+    case "catalog":
+      return examples.catalog.ir && <Catalog ir={examples.catalog.ir} />;
+  }
+}
+
 function Review() {
-  const [name, setName] = useState<Name>("csv");
+  const { name, select, line, warning, close } = useReviewLocation<Name>(examples, "csv");
   const [reset, setReset] = useState(0);
   const example = examples[name];
   return (
@@ -324,26 +308,44 @@ function Review() {
       <p>既存の3つの定義を個別に実行します。例を切り替えると初期状態に戻ります。</p>
       <nav aria-label="確認する例">
         {(Object.keys(labels) as Name[]).map((id) => (
-          <button key={id} aria-pressed={id === name} onClick={() => setName(id)}>
+          <button
+            key={id}
+            aria-pressed={id === name}
+            onClick={() => {
+              if (id !== name || warning) select(id);
+            }}
+          >
             {labels[id]}
+            {examples[id].diagnostic && "（定義エラー）"}
           </button>
         ))}
       </nav>
+      {warning && <p role="alert">{warning}</p>}
       <section key={name}>
         <div className="actions">
           <h2>{labels[name]}</h2>
-          <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>
+          {example.ir && <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>}
         </div>
         <code>{example.path}</code>
-        <div key={reset}>{name === "csv" ? <Csv /> : name === "weekly" ? <Weekly /> : <Catalog />}</div>
+        {example.diagnostic ? (
+          <Reason
+            name={name}
+            line={example.diagnostic.line}
+          >{`定義エラーで実行できません。 ${example.diagnostic.message}`}</Reason>
+        ) : (
+          <Run key={reset} name={name} />
+        )}
+        {line !== undefined && <SourceDialog key={line} example={example} line={line} close={close} />}
         <details>
           <summary>コンパイル元を確認</summary>
           <pre>{example.source}</pre>
         </details>
-        <details>
-          <summary>コンパイル結果を確認</summary>
-          <pre>{JSON.stringify(example.ir, null, 2)}</pre>
-        </details>
+        {example.ir && (
+          <details>
+            <summary>コンパイル結果を確認</summary>
+            <pre>{JSON.stringify(example.ir, null, 2)}</pre>
+          </details>
+        )}
       </section>
       <p>
         操作の可否はRuntimeで確認しています。理由と定義行は、この3例の観測値とコンパイル結果を原文と照合したものです。
