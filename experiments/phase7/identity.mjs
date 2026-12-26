@@ -1,3 +1,4 @@
+import { assignment, selectedUser, destination as receive } from "./navigation.mjs";
 import assert from "node:assert/strict";
 import { createCompiledRuntime } from "@screen-spec/core/runtime";
 import { editSession } from "../../examples/pages/users/access.mjs";
@@ -33,7 +34,7 @@ function select(list, rows) {
     assert.deepEqual(session.send("loadedButton"), []);
   }
   assert.deepEqual(session.send("row.open", { key: ["B"] }), []);
-  return session.snapshot().data.selectedId;
+  return session.snapshot().data;
 }
 
 function route(edit, id, query = "") {
@@ -70,9 +71,11 @@ function receiver(ir, ignoreGeneration = false) {
   };
 }
 
-function observe(list, edit, ir, entry, actor, target) {
+function observe(list, edit, link, ir, entry, actor, target) {
   const rows = [person("A", "editor"), person("B", target)];
-  const id = entry === "list" ? select(list, rows) : "B";
+  const path =
+    entry === "list" ? selectedUser({ ...link, args: assignment }, select(list, rows)) : "/users/B/edit";
+  const { id } = receive(path);
   const destination = route(edit, id);
   assert.equal(destination.id, "B");
   const get = receiver(ir);
@@ -107,18 +110,42 @@ export function identityCases(contract, list, actual, candidate) {
   const { edit, api } = contract;
   assert.ok(api.components.schemas.UserInput.required.includes("role"));
   assert.equal(contract.list.transitions.toUserEdit.to, edit.id);
+  const link = contract.list.transitions.toUserEdit;
+  assert.equal(link.trigger, "openUser");
+  assert.equal(contract.list.events.openUser.trigger.event, "rowSelect");
+  assert.throws(() => selectedUser(link, { selectedId: "B" }), /unmapped/);
+  for (const key of ["getUser", "updateUser"])
+    assert.equal(edit.apiBindings[key].request.path.userId, "{screen.route.userId}");
   const differences = [];
   let checked = 0;
   for (const entry of ["list", "direct"])
     for (const target of ["viewer", "admin"])
       for (const [actor, expected] of Object.entries(policy)) {
         const key = [entry, target, actor].join("/");
-        const live = observe(list, edit, actual, entry, actor, target);
+        const live = observe(list, edit, link, actual, entry, actor, target);
         if (live.edit !== expected.edit) {
           differences.push(key);
+          console.log(
+            "M37 deviation",
+            JSON.stringify({
+              key,
+              sequence: [entry, "B", "editButton"],
+              first: "examples/pages/users/edit.screen#action edit",
+              expected,
+              live,
+              publicWrites: 0,
+              expectedRequest: [
+                "Users.updateUserById",
+                "B",
+                "New",
+                "new@example.test",
+                expected.role ? "editor" : target,
+              ],
+            }),
+          );
           assert.deepEqual(live, { view: true, edit: false, role: false });
         } else assert.deepEqual(live, expected);
-        assert.deepEqual(observe(list, edit, candidate, entry, actor, target), expected, key);
+        assert.deepEqual(observe(list, edit, link, candidate, entry, actor, target), expected, key);
         checked++;
       }
   assert.equal(checked, 16);
@@ -152,6 +179,19 @@ export function identityCases(contract, list, actual, candidate) {
     assert.equal(rt.send("submitButton"), false);
     assert.equal(get.load("B", "admin")(null), false);
     assert.equal(get.current, undefined);
+  }
+  for (const code of ["403", "404"]) {
+    const get = receiver(candidate);
+    assert.ok(get.load("B", "editor")(b));
+    const rt = get.current;
+    rt.send("editButton");
+    rt.send("name", { value: "New" });
+    const [write] = rt.send("submitButton");
+    assert.equal(rt.send("submitButton"), false);
+    assert.notEqual(rt.reply(write.id, { kind: "failure", code }), false);
+    assert.equal(rt.snapshot().state, "error");
+    assert.equal(rt.send("submitButton"), false);
+    assert.equal(rt.reply(write.id, { kind: "success", result: { data: b } }), false);
   }
   const args = { actor: "editor", targetRole: "admin", args: { userId: "B" } };
   const faults = [];
