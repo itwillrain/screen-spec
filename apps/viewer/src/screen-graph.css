@@ -1,0 +1,24 @@
+.graph-routes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0 1rem;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.graph-routes li {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.graph-routes code {
+  display: block;
+  color: var(--muted);
+}
+.graph-routes .link {
+  text-align: left;
+  min-height: 2.75rem;
+}

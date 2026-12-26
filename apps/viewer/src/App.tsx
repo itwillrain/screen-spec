@@ -496,8 +496,7 @@ export function App() {
               </section>
               <section>
                 <h2>画面間遷移</h2>
-                <p className="muted">各画面の transitions を集約した画面遷移図です。</p>
-                <ScreenGraph screens={entries} />
+                <ScreenGraph screens={entries} onNavigate={selectScreen} />
               </section>
 
               <section>
