@@ -333,6 +333,7 @@ test("CSV controls share the flow guard but distinguish zero from missing", asyn
 test("weekly screen ties preview and apply to the current draft and instance", async () => {
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const ir = composed(weeklyScreen);
+  assert.deepEqual(ir.views.find((view) => view.id === "applyButton")?.binding, ["apply", "applyPlan"]);
   const key = ["a", "w"];
   const make = () =>
     createCompiledRuntime(ir, { assignments: [{ member: "a", week: "w", standard: 80, inPeriod: true }] });
