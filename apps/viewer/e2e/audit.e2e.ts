@@ -26,6 +26,14 @@ test("監査ログの日付・検索・ページ移動・失敗復帰と遷移�
   await audit.getByLabel("開始日").fill("2026-12-23");
   await button("検索する").click();
   await expect(audit.getByText("監査ログはありません")).toBeVisible();
+  await audit.getByLabel("開始日").fill("");
+  await audit.getByLabel("操作者").fill("");
+  await button("検索する").click();
+  await button("次へ").click();
+  await audit.getByLabel("操作者").fill("U02");
+  await button("並べ替え").click();
+  await expect(audit.getByRole("status")).toContainText("11件 · 1 / 1");
+  await expect(rows).toHaveCount(12);
   await button("ユーザー一覧").click();
   await expect(page).toHaveURL(/screen=user-list/);
   await page.goto("/?screen=audit-log&tab=fields&field=dateFrom");

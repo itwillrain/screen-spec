@@ -46,8 +46,15 @@ export function AuditReview({ ir }: { ir: ScreenIr }) {
     );
     const next = button === "sortButton" ? !ascending : ascending;
     if (!next) rows.reverse();
-    const start = (Number(page) - 1) * size;
-    const result = { data: rows.slice(start, start + size), page, pageSize: size, total: rows.length };
+    // A changed filter can remove the current page before a sort or page request.
+    const actualPage = Math.min(Number(page), Math.max(1, Math.ceil(rows.length / size)));
+    const start = (actualPage - 1) * size;
+    const result = {
+      data: rows.slice(start, start + size),
+      page: actualPage,
+      pageSize: size,
+      total: rows.length,
+    };
     if (session.reply(id, { kind: "success", result }) === false) {
       session.reply(id, { kind: "failure" });
       setError("応答を確認してください");
