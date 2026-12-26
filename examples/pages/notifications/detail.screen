@@ -29,11 +29,16 @@ screen NotificationDetail "お知らせ詳細画面" {
   action loaded: loading -> viewing require !fetchNotice.pending && matches
   action edit: viewing -> viewing
   action back: viewing -> viewing
+  action confirmTarget(returnedId: string): archived -> archived require returnedId == notificationId
   action archive: viewing require canArchive {
     call Notifications.archiveNotificationById(notificationId) {
       concurrency reject
       pending -> archiving
-      success -> archived { notice = result.data show "お知らせをアーカイブしました" }
+      success -> archived {
+        run confirmTarget(result.data.id)
+        notice = result.data
+        show "お知らせをアーカイブしました"
+      }
       failure -> error { show "アーカイブに失敗しました" }
       unknown -> uncertain { show "アーカイブの結果を確認してください" }
     }

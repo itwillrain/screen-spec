@@ -47,11 +47,15 @@ screen UserEdit "ユーザー編集画面" {
   action retry: error -> editing require matches && canRetry
   action navigateFromSidebar: viewing -> viewing require canNavigate
   action logout: viewing -> viewing require canLogout
+  action confirmTarget(returnedId: string): viewing -> viewing require returnedId == userId
   action submit: editing require matches && canSubmit && knownRole && fullName != "" && fullName.length <= 50 && address != "" {
     call Users.updateUserById(userId, fullName, address, assignedRole) {
       concurrency reject
       pending -> submitting
-      success -> viewing { show "更新しました" }
+      success -> viewing {
+        run confirmTarget(result.data.id)
+        show "更新しました"
+      }
       failure VALIDATION_ERROR -> editing { show "入力内容を確認してください" }
       failure -> error { show "更新に失敗しました" }
       unknown -> uncertain { show "更新結果を確認してください" }
