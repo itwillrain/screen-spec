@@ -25,7 +25,7 @@ for (const order of ["待機中", "成功後", "失敗"]) {
     await expect(page.locator(".dsl-review dl")).toContainText("採用候補B");
     await expect(page.getByRole("checkbox")).not.toBeChecked();
     await act("計画に反映");
-    await expect(page.locator(".timeline")).toContainText('updatePlan {"candidate":"B","replace":false}');
+    await expect(page.locator(".timeline")).toContainText('updatePlan {"candidate":"fresh","replace":false}');
     await expect(page.getByRole("button", { name: "計画に反映", exact: true })).toBeDisabled();
     await act("全手順を再生");
     await expect(page.locator(".timeline")).toContainText("7手を再生し、すべて");
@@ -109,13 +109,13 @@ test("拒否した再読込は指定を保持し、Bの受理後は再選択で�
   await expect(page.locator(".timeline")).toContainText("再読込を拒否");
   await expect(page.getByRole("checkbox")).toBeChecked();
   await press(page, "計画に反映");
-  await expect(page.locator(".timeline")).toContainText('{"candidate":"prior","replace":true}');
+  await expect(page.locator(".timeline")).toContainText('{"candidate":"sample","replace":true}');
   await press(page, "初期状態に戻す");
   for (const action of ["Aを読込", "Bを再読込", "B成功（2件）"]) await press(page, action);
   await page.getByRole("checkbox").check();
   await press(page, "A成功（遅延）");
   await press(page, "計画に反映");
-  await expect(page.locator(".timeline")).toContainText('{"candidate":"B","replace":true}');
+  await expect(page.locator(".timeline")).toContainText('{"candidate":"fresh","replace":true}');
 });
 
 test("0件と未観測を区別し、条件変更後の比較と検証を取り違えない", async ({ page }) => {

@@ -57,21 +57,21 @@ function session(ir: CompositionIr) {
   let first: Pending | undefined, second: Pending | undefined;
   function race(stage: number, success = false) {
     if (stage === 0) {
-      first = start("read", "A");
+      first = start("read", "old");
       return first ? "Aを要求" : "読込要求なし";
     }
     if (stage === 1) {
-      second = start("refresh", "B");
+      second = start("refresh", "new");
       return second ? "Bを要求" : "再読込要求なし";
     }
     if (stage === 2 && second) {
-      const result = respond(second, "success", { candidate: "B", count: 2 });
+      const result = respond(second, "success", { candidate: "fresh", count: 2 });
       second = undefined;
       return result === false ? "B成功を拒否" : "B成功を受理";
     }
     if (!first) throw new Error("Missing A");
     const result = success
-      ? respond(first, "success", { candidate: "A", count: 2 })
+      ? respond(first, "success", { candidate: "obsolete", count: 2 })
       : respond(first, "failure", { error: "obsolete" });
     first = undefined;
     return "Aの遅延" + (success ? "成功" : "失敗") + (result === false ? "を拒否" : "を受理");
@@ -93,7 +93,7 @@ function session(ir: CompositionIr) {
     const reply =
       value === "failure"
         ? respond(request, "failure", { error: "invalid" })
-        : respond(request, "success", { candidate: "prior", count: value });
+        : respond(request, "success", { candidate: "sample", count: value });
     return reply === false ? "応答を拒否" : value === "failure" ? "読込失敗" : "読込完了";
   }
   function send(id: string, value?: number | boolean | "", key?: Key) {
@@ -135,7 +135,13 @@ function session(ir: CompositionIr) {
     };
     if (!weekly) {
       const count = runtime.read("candidateTaskCount");
-      facts.採用候補 = String(snap.flows.importCsv.data.candidate ?? "未観測");
+      const candidate = snap.flows.importCsv.data.candidate;
+      facts.採用候補 =
+        candidate === "fresh"
+          ? "B（fresh）"
+          : candidate === "obsolete"
+            ? "A（obsolete）"
+            : String(candidate ?? "未観測");
       facts.受信した候補数 = count === undefined ? "未観測" : String(count) + "件";
       facts.入替欄 = runtime.visible("replace") ? "表示" : "非表示";
       facts.入替 = runtime.read("replace") ? "あり" : "なし";
@@ -163,7 +169,7 @@ function session(ir: CompositionIr) {
     stage,
     canReplyA: () => Boolean(first && (second || stage() === 3)),
     rejectRefresh() {
-      const request = start("refresh", "B");
+      const request = start("refresh", "new");
       if (request) second = request;
       return request ? "Bを要求" : "再読込を拒否";
     },
