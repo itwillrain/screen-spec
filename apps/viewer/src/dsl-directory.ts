@@ -4,11 +4,17 @@ import type { Source } from "../experiments/dsl-review/navigation";
 import type { Revision } from "../experiments/dsl-review/compare";
 import type { ScreenView } from "./screen-view";
 
-type Item = { id: string; title: string; kind: "csv" | "weekly" | "matrix" };
+type Item = { id: string; title: string; kind: "csv" | "weekly" | "matrix" | "observation" };
 export type DslScreen = Item &
   (
     | (Revision<CompositionIr> & { kind: "csv" | "weekly"; ir: CompositionIr })
     | (Source & { kind: "matrix"; ir: ScreenIr })
+    | (Source & {
+        kind: "observation";
+        ir: ScreenIr;
+        button: string;
+        observations: { name: string; values: Record<string, unknown> }[];
+      })
   );
 export type DslProject = { items: (Item & { fields: string[] })[]; screens: Record<string, DslScreen> };
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
@@ -21,7 +27,7 @@ export async function loadDsl(): Promise<DslProject> {
     !project.items.every(
       (item) =>
         /^[a-z0-9-]+$/.test(item.id) &&
-        ["csv", "weekly", "matrix"].includes(item.kind) &&
+        ["csv", "weekly", "matrix", "observation"].includes(item.kind) &&
         Array.isArray(item.fields) &&
         item.fields.every((id) => typeof id === "string" && id.length > 0),
     ) ||
@@ -45,10 +51,10 @@ export function directory(screens: ScreenView[], project?: DslProject) {
     dsl: false,
   }));
   const byId = new Map(entries.map((s) => [s.id, s]));
-  for (const { id, title } of project?.items ?? []) {
+  for (const { id, title, kind } of project?.items ?? []) {
     const old = byId.get(id);
     byId.set(id, {
-      group: "Yabane",
+      group: kind === "observation" ? "操作条件" : "Yabane",
       route: undefined,
       valid: true,
       issueCount: 0,

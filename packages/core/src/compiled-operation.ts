@@ -19,13 +19,18 @@ function unknown(reference: string, value: unknown): Selection {
   return { kind: "inconclusive", reason: value === undefined ? "missing-input" : "type-mismatch", reference };
 }
 
-function ordinaryButtons(ir: ScreenIr, eventId: string, target?: string) {
+function ordinaryButtons(ir: ScreenIr, eventId: string | undefined, target?: string) {
   const matches: { id: string; location: string }[] = [];
   function walk(views: ScreenIr["views"], prefix: string, path: string) {
     views.forEach((v, index) => {
       const id = prefix + v.id;
       const location = path + "/" + index;
-      if (v.kind === "button" && v.click?.name === eventId && (!target || id === target))
+      if (
+        v.kind === "button" &&
+        v.click &&
+        (eventId === undefined || v.click.name === eventId) &&
+        (target === undefined || id === target)
+      )
         matches.push({ id, location });
       walk(v.children, id + ".", location + "/children");
     });
@@ -34,23 +39,33 @@ function ordinaryButtons(ir: ScreenIr, eventId: string, target?: string) {
   return matches;
 }
 
-function ordinaryOperation(ir: ScreenIr, id: string, domain: InputDomain): Evaluate {
-  if (!ir.states.includes(domain.state)) throw new Error("Unknown screen state");
+/** Inspect one observed button at rest. Never use a draft initializer as evidence. */
+export function prepareButtonObservation(ir: ScreenIr, id: string, state = ir.initial) {
+  if (ordinaryButtons(ir, undefined, id).length !== 1) throw new Error("Expected one screen button");
+  return prepareScalarObservation(ir, id, state);
+}
+
+function prepareScalarObservation(ir: ScreenIr, id: string, state: string) {
+  if (!ir.states.includes(state)) throw new Error("Unknown screen state");
   if (ir.data.some((f) => !/^(bool|string|int|money)\??$/.test(f.type)) || ir.actions.some((a) => a.call))
     throw new Error("Expected a synchronous screen with scalar data");
-  const program = { ...ir, initial: domain.state };
-  return ({ fields }) => {
-    // A draft initializer is not evidence that an observation has this value.
-    for (const { name, type } of ir.data) {
-      if (!Object.hasOwn(fields, name)) return unknown(name, undefined);
+  const program = { ...ir, initial: state };
+  const inputs = ir.data.map(({ name, type }) => ({
+    name,
+    nullable: type.endsWith("?"),
+    accepts: type.startsWith("bool")
+      ? (x: unknown) => typeof x === "boolean"
+      : type.startsWith("string")
+        ? (x: unknown) => typeof x === "string"
+        : Number.isSafeInteger,
+  }));
+  return (fields: EvaluationInput["fields"]): Selection => {
+    for (const { name, nullable, accepts } of inputs) {
+      if (!Object.hasOwn(fields, name))
+        return { kind: "inconclusive", reason: "missing-input", reference: name };
       const value = fields[name];
-      if (value === null && type.endsWith("?")) continue;
-      const valid = type.startsWith("bool")
-        ? typeof value === "boolean"
-        : type.startsWith("string")
-          ? typeof value === "string"
-          : Number.isSafeInteger(value);
-      if (!valid) return unknown(name, value);
+      if (!(nullable && value === null) && !accepts(value))
+        return { kind: "inconclusive", reason: "type-mismatch", reference: name };
     }
     const engine = createScreenEngine(program, fields);
     if (!engine.visible(id)) return { kind: "denied", reason: "visibility" };
@@ -91,10 +106,11 @@ export function resolveOperation(
     if (program.flows.length || program.arrays.length || program.views.length)
       throw new Error("Cannot isolate an ordinary button in a composition");
     const { id, location } = ordinary[0];
+    const assess = prepareScalarObservation(ir, id, domain.state);
     return observed(
       domain,
       new Set(ir.data.map((f) => f.name)),
-      ordinaryOperation(ir, id, domain),
+      ({ fields }) => assess(fields),
       location,
       [],
     );
