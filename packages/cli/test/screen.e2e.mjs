@@ -1915,9 +1915,10 @@ test("user list passes the selected ID and user edit respects actor and target i
   }
   const listIr = compile("list", list),
     editIr = compile("edit", edit);
-  const user = { id: "U2", name: "A", email: "a@example.test", role: "admin" };
+  const user = { id: "U2", name: "A", email: "a@example.test", role: "admin", status: "active" };
   const users = createCompiledRuntime(listIr, { userRows: [user] });
   users.send("loadedButton");
+  assert.equal(users.read("row.status", ["U2"]), "active");
   users.send("keyword", { value: "A" });
   users.send("role", { value: "admin" });
   users.send("sizeInput", { value: 50 });
@@ -1932,29 +1933,42 @@ test("user list passes the selected ID and user edit respects actor and target i
   users.send("row.open", { key: ["U2"] });
   const userId = users.snapshot().data.selectedId;
   assert.equal(userId, "U2");
-  const open = (actor, targetRole, overrides = {}) => {
-    const access = edit.accessControl.roles[actor];
-    const allowed = (id) => (access?.events?.[id] ?? access?.events?.["*"])?.execute === true;
-    const editable = (key) => access?.fields?.[key]?.edit ?? access?.fields?.["*"]?.edit ?? false;
-    return createCompiledRuntime(editIr, {
+  const { accessFor, editSession } = await import("../../../examples/pages/users/access.mjs");
+  const open = (actor, targetRole, overrides = {}) =>
+    createCompiledRuntime(editIr, {
       userId,
       loadedId: user.id,
       fullName: user.name,
       address: user.email,
       assignedRole: targetRole,
-      canEdit: allowed("edit"),
-      canSubmit: allowed("submit"),
-      canRetry: allowed("retry"),
-      canCancel: allowed("cancel"),
-      canNavigate: allowed("navigateFromSidebar"),
-      canLogout: allowed("logout"),
-      canChangeRole: editable("role"),
-      canChangeAlt: editable("altEmail"),
-      canChangeName: editable("name"),
-      canChangeEmail: editable("email"),
+      ...accessFor(actor),
       ...overrides,
     });
-  };
+  assert.deepEqual(
+    edit.accessControl,
+    (await import("../../../examples/pages/users/access.mjs")).accessControl,
+  );
+  const live = editSession(createCompiledRuntime, editIr, user, "admin");
+  live.send("editButton");
+  live.send("role", { value: "editor" });
+  live.changeActor("editor");
+  assert.equal(live.send("submitButton"), false);
+  assert.equal(live.snapshot().data.assignedRole, "admin");
+  live.send("editButton");
+  assert.equal(live.send("role", { value: "viewer" }), false);
+  const [stale] = live.send("submitButton");
+  live.changeActor("viewer");
+  assert.equal(live.reply(stale.id, { kind: "success", result: { data: user } }), false);
+  assert.equal(live.send("editButton"), false);
+  live.changeActor("admin");
+  live.send("editButton");
+  live.send("name", { value: "長".repeat(51) });
+  assert.equal(live.send("submitButton"), false);
+  live.send("name", { value: "長".repeat(50) });
+  const [current] = live.send("submitButton");
+  assert.notEqual(current.id, stale.id);
+  assert.equal(live.reply(stale.id, { kind: "failure" }), false);
+  assert.equal(live.snapshot().state, "submitting");
   for (const actor of ["admin", "editor", "viewer", "unknown"]) {
     for (const targetRole of ["admin", "editor", "viewer"]) {
       const rt = open(actor, targetRole);

@@ -47,7 +47,7 @@ screen UserEdit "ユーザー編集画面" {
   action retry: error -> editing require matches && canRetry
   action navigateFromSidebar: viewing -> viewing require canNavigate
   action logout: viewing -> viewing require canLogout
-  action submit: editing require matches && canSubmit && knownRole && fullName != "" && address != "" {
+  action submit: editing require matches && canSubmit && knownRole && fullName != "" && fullName.length <= 50 && address != "" {
     call Users.updateUserById(userId, fullName, address, assignedRole) {
       concurrency reject
       pending -> submitting

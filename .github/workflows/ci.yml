@@ -23,6 +23,7 @@ jobs:
         id: changes
         if: github.event_name == 'pull_request'
         run: |
+          git grep -l -E "(edit|list)\.screen\.yaml" -- "*.ts" "*.tsx" "*.mjs" "*.lua" "*.md" "*.yml" | sed "s/^/User migration reference /"
           # The merge commit's first parent is the PR base. Include deletions and renames.
           if ! git diff --quiet HEAD^1 HEAD -- examples/pages/notifications/ examples/openapi/notifications.yaml apps/viewer/src/NotificationReview.tsx apps/viewer/e2e/notifications.e2e.ts examples/pages/permissions/ examples/pages/audit/ examples/pages/compile.mjs apps/viewer/scripts/publish-admin.mjs apps/viewer/src/AuditReview.tsx apps/viewer/e2e/audit.e2e.ts apps/viewer/src/RoleReview.tsx apps/viewer/e2e/roles.e2e.ts; then
             echo "admin=true" >> "$GITHUB_OUTPUT"

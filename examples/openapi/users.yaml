@@ -132,6 +132,7 @@ components:
       type: object
       properties:
         id: { type: string }
+        status: { type: string, enum: [active, inactive], readOnly: true }
         name: { type: string }
         email: { type: string, format: email }
         role: { $ref: "#/components/schemas/Role" }
