@@ -6,9 +6,9 @@ import { compileSource, runScreen } from "./compile.js";
 
 function printUsage(): void {
   console.error(`Usage:
-  screen-spec compile <file.screen> [--contracts <api.tsv>]
+  screen-spec compile <file.screen> [--viewer] [--contracts <api.tsv>]
   screen-spec validate <file.screen> [<file.screen> ...] [--contracts <api.tsv>]
-  screen-spec trace <file.screen> <events.json>
+  screen-spec trace <file.screen> <events.json> [--contracts <api.tsv>]
   screen-spec validate <file.yaml> [<file.yaml> ...]
   screen-spec testgen <file.screen> [--contracts <api.tsv>] [--format markdown|csv] [--output <file>]
   screen-spec testgen <screen.yaml> [--test-data <fixtures.yaml>] [--format markdown|csv] [--output <file>]

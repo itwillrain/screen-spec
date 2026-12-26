@@ -1,3 +1,4 @@
+import { toViewerIr } from "@screen-spec/core/runtime";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -23,7 +24,9 @@ export function compileSource(source: string, options: string[]) {
 export function runScreen(command: "validate" | "compile" | "trace", args: string[]): number {
   const files = [...args];
   const options: string[] = [];
-  if (command !== "trace" && files.at(-2) === "--contracts") options.push(...files.splice(-2));
+  if (files.at(-2) === "--contracts") options.push(...files.splice(-2));
+  const viewer = command === "compile" && files.at(-1) === "--viewer";
+  if (viewer) files.pop();
   const sources = command === "trace" ? files.slice(0, 1) : files;
   if (
     !sources.length ||
@@ -48,7 +51,8 @@ export function runScreen(command: "validate" | "compile" | "trace", args: strin
       if (command === "trace") {
         const plan: unknown = JSON.parse(readFileSync(files[1], "utf8"));
         console.log(JSON.stringify(trace(ir, plan)));
-      } else if (command === "compile") process.stdout.write(stdout);
+      } else if (viewer) console.log(JSON.stringify(toViewerIr(ir)));
+      else if (command === "compile") process.stdout.write(stdout);
       else console.log("✓ " + source + " is valid");
     } catch (error) {
       console.error(error instanceof SyntaxError ? "Invalid compiler or trace JSON" : String(error));

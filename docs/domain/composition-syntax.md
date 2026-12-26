@@ -178,4 +178,4 @@ group allocation when open {
 
 エディタは flow 内の reset・copy で列挙済みの名前を除外し、received ではコピーされる項目を提示する。配列行では bind は下書き、display は数値の候補に絞る。定義移動は解析成功時に利用できる。
 
-通常の repeat の内側へのコンポーネントの入れ子、任意の式からのフロー内部値の参照、画面全体の trace、Viewer表示、旧YAMLの撤去は含まない。
+画面全体の再生とViewerへの受け渡しは[画面実行契約 v1](viewer-ir.md)を参照。通常の repeat の内側へのコンポーネントの入れ子、任意の式からのフロー内部値の参照、旧YAMLの撤去は含まない。

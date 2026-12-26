@@ -168,7 +168,7 @@ fn action(n: &Node, signatures: &HashMap<usize, Signature>) -> String {
         ),
     ])
 }
-fn view(n: &Node) -> String {
+fn view(n: &Node, lines: &[usize]) -> String {
     let v = &n.children[0];
     let options = v.get("options").map_or_else(Vec::new, |o| o.all("option"));
     let event = |name: &str| {
@@ -188,6 +188,7 @@ fn view(n: &Node) -> String {
     obj([
         ("kind", q(kind)),
         ("id", id(v)),
+        ("line", lines.partition_point(|&i| i <= v.start).to_string()),
         ("label", opt(v.get("STR"), literal)),
         (
             "when",
@@ -218,7 +219,7 @@ fn view(n: &Node) -> String {
                 .get("children")
                 .into_iter()
                 .flat_map(|c| c.children.iter().filter(|x| x.kind == "view"))
-                .map(view)),
+                .map(|child| view(child, lines))),
         ),
     ])
 }
@@ -252,6 +253,10 @@ pub(super) fn encode(source: &str, checked: Checked) -> Result<String, Finding> 
             return Err(finding(source, ("string", s.start)));
         }
     }
+    let offsets: Vec<_> = std::iter::once(0)
+        .chain(source.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let lines = offsets.as_slice();
     let states = root.all("entry");
     let field = |f: &Node| {
         obj([
@@ -311,7 +316,10 @@ pub(super) fn encode(source: &str, checked: Checked) -> Result<String, Finding> 
                 .into_iter()
                 .map(|r| obj([("name", id(r)), ("expr", value(r.get("expr").unwrap()))]))),
         ),
-        ("views", arr(root.all("view").into_iter().map(view))),
+        (
+            "views",
+            arr(root.all("view").into_iter().map(|child| view(child, lines))),
+        ),
         (
             "actions",
             arr(root
