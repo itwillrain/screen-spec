@@ -66,12 +66,24 @@ jobs:
           SCREEN_SPEC_COMPILER: ${{ github.workspace }}/crates/screen-model/target/debug/screen-check
         run: |
           node --input-type=module <<'NODE'
-          import { execFileSync } from 'node:child_process';
+          import { spawnSync } from 'node:child_process';
+          import { readdirSync } from 'node:fs';
           import { resolve } from 'node:path';
           import { discoverSpecFiles } from './apps/viewer/scripts/copy-specs.mjs';
-          const { screens, testData } = discoverSpecFiles(resolve('examples'));
-          const files = [...screens, 'yabane/screens/exchange.screen', 'yabane/screens/weekly.screen', ...testData].map(file => resolve('examples', file));
-          execFileSync(process.execPath, ['packages/cli/dist/index.js', 'validate', ...files], { stdio: 'inherit' });
+          const root = resolve('examples');
+          const { screens, testData } = discoverSpecFiles(root);
+          // Standalone flow and array examples outside screens/ are compiler inputs only.
+          const dsl = readdirSync(root, { recursive: true }).filter(path =>
+            /(^|\/)screens\/[^/]+\.screen$/.test(path) && !path.includes('invalid')
+          ).sort();
+          console.log(`Screen sources: ${dsl.length} DSL, ${screens.length} YAML, ${testData.length} fixture documents`);
+          const files = [...screens, ...dsl, ...testData].map(file => resolve(root, file));
+          const result = spawnSync(process.execPath, ['packages/cli/dist/index.js', 'validate', ...files], {
+            encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe']
+          });
+          if (result.error) throw result.error;
+          process.stderr.write(result.stderr);
+          if (result.status !== 0 || result.stderr.includes('⚠ [project]')) process.exitCode = 1;
           NODE
 
       - name: Build docs

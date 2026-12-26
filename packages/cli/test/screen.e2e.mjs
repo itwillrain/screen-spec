@@ -833,3 +833,133 @@ test("validate resolves project fixtures against compiled screens and keeps real
   assert.match(conflict.stderr, /\[project\].*appendCandidate/);
   cli(["validate", csvScreen, csv, "--contracts"], 2);
 });
+
+test("ordinary DSL buttons use the same state, visibility and guard as replay", (t) => {
+  const save = fixture(t);
+  const source = `screen First "候補確認" {
+  draft { agreed: bool = false }
+  state { initial preview, applied }
+  checkbox consent "同意" bind agreed
+  group footer when preview {
+    button applyButton "計画に反映" -> apply
+  }
+  action apply: preview -> applied require agreed
+}`;
+  const file = save("first.screen", source);
+  const run = (fields, status, options = {}) =>
+    cli(
+      [
+        "verify",
+        file,
+        "apply",
+        save("domain.json", JSON.stringify({ state: "preview", fields, ...options })),
+      ],
+      status,
+    );
+  const both = { agreed: [false, true] };
+  assert.deepEqual(JSON.parse(run(both, 3).stdout).counts, { allowed: 1, denied: 1, inconclusive: 0 });
+  run({ agreed: [false] }, 0);
+  run(both, 0, { state: "applied" });
+  run({}, 4);
+  run({ agreed: ["false"] }, 4);
+  run({ consent: [false] }, 1);
+  run(both, 1, { state: "typo" });
+  const send = { send: "footer.applyButton" };
+  const plan = { steps: [send, { send: "consent", value: true }, send, send] };
+  const trace = JSON.parse(cli(["trace", file, save("plan.json", JSON.stringify(plan))]).stdout);
+  assert.deepEqual(
+    trace.steps.map((s) => s.accepted),
+    [false, true, true, false],
+  );
+  save("first.screen", source.replace(" require agreed", ""));
+  run({ agreed: [false] }, 3);
+  save("first.screen", source.replace("  action", '  button second "反映" -> apply\n  action'));
+  run(both, 1);
+  run(both, 3, { target: "footer.applyButton" });
+});
+
+test("matrix fixtures replay on the weekly DSL by member and week in both orders", async (t) => {
+  const save = fixture(t);
+  const weeks = ["2026-12-14", "2026-12-21"];
+  const keys = ["a", "b"].flatMap((id) => weeks.map((week) => [id, week]));
+  const observe = keys.map((key) => ({ id: "weeklyRate", key, fields: ["effective"] }));
+  const edit = (index, value) => ({ send: "weeklyRate", key: keys[index], value });
+  for (const { given, expected } of await casesFor("matrix")) {
+    for (const order of [weeks, [...weeks].reverse()]) {
+      const assignments = given.members.flatMap((m) =>
+        order.map((week) => ({
+          member: m.id,
+          week,
+          standard: m.rate,
+          inPeriod: (!m.from || m.from <= week) && (!m.through || week <= m.through),
+          override: m.weeks[week],
+        })),
+      );
+      const replay = (steps) =>
+        JSON.parse(
+          cli([
+            "trace",
+            weeklyScreen,
+            save("matrix.json", JSON.stringify({ initial: { assignments }, observe, steps })),
+          ]).stdout,
+        );
+      const result = replay([
+        edit(3, 65),
+        edit(2, 65),
+        { set: "inPeriod", array: "assignments", key: keys[2], value: true },
+      ]);
+      const items = result.initial.items;
+      assert.deepEqual(
+        items.map((x) => x.value ?? ""),
+        ["a14", "a21", "b14", "b21"].map((id) => expected.fields[id]),
+      );
+      assert.deepEqual(
+        items.map((x) => x.available),
+        [true, true, false, true],
+      );
+      assert.deepEqual(
+        items.map((x) => x.fields.effective),
+        [0, 80, 0, 30],
+      );
+      assert.deepEqual(
+        result.steps.map((x) => x.accepted),
+        [true, false, true],
+      );
+      assert.deepEqual(
+        result.steps[0].after.items.map((x) => x.draft),
+        [0, null, 50, 65],
+      );
+      assert.equal(result.steps[2].after.items[2].value, 50);
+      assert.equal(result.steps[2].after.items[2].available, true);
+      const cleared = replay([edit(1, 50), edit(1, "")]).steps;
+      assert.deepEqual(
+        cleared.map((x) => x.after.items[1].fields.effective),
+        [50, 80],
+      );
+      assert.deepEqual(
+        cleared[1].after.items.map((x) => x.applied),
+        [0, null, 50, 30],
+      );
+    }
+  }
+});
+
+test("DSL quickstart diagnoses the typo and verifies the corrected screen", (t) => {
+  const save = fixture(t);
+  const guide = readFileSync("docs/domain/quickstart.md", "utf8").replaceAll("\r\n", "\n");
+  const block = (lang) => guide.split("```" + lang + "\n")[1].split("\n```")[0];
+  const source = block("screen");
+  const file = save("first.screen", source);
+  assert.match(cli(["validate", file], 1).stderr, /first\.screen:6: state/);
+  save("first.screen", source.replace("applid", "applied"));
+  cli(["validate", file]);
+  const result = cli(["verify", file, "apply", save("domain.json", block("json"))]);
+  assert.equal(JSON.parse(result.stdout).counts.denied, 1);
+  const plan = guide.split("```json\n")[2].split("\n```")[0];
+  const trace = JSON.parse(cli(["trace", file, save("plan.json", plan)]).stdout);
+  assert.deepEqual(
+    trace.steps.map((s) => s.accepted),
+    [false, true, true],
+  );
+  assert.equal(trace.steps[2].after.state, "applied");
+});

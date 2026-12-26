@@ -4,10 +4,11 @@
 
 画面の振る舞いを一度記述し、設計レビュー、実装、テストで共有するための言語とツールです。
 
-[専用DSL（`.screen`）への移行](docs/decisions/0016-dsl-compiler.md)を進めています。現行のCLI・Viewer・エディタ連携で画面を扱う場合は `.screen.yaml` を使ってください。`.screen` は [Rustで検証中の記法](crates/screen-model/README.md)です。同じ画面を両方の形式で書く必要はありません。
+新しい画面は [専用DSL（`.screen`）](docs/domain/quickstart.md) で書き始められます。YabaneのCSV・週別はDSLを正本とし、CLIで検査・再生し、Viewerで確認できます。[移行中の画面](https://github.com/itwillrain/screen-spec/issues/116)では従来の `.screen.yaml` を引き続き編集してください。同じ画面を二重管理する必要はありません。
 
 ## 現行版の機能
 
+- RustでDSLをコンパイルし、共通IRで操作再生・検証・テスト項目生成
 - JSON Schema（draft 2020-12）によるYAMLの検証
 - `$ref` によるコンポーネント再利用（純粋参照・OpenAPI 互換）
 - 特定の UI フレームワークに依存しない
@@ -30,7 +31,7 @@ packages/core/               パース・$ref 解決（async/loader 注入）・
 packages/cli/                screen-spec CLI
 apps/docs/                   言語仕様ドキュメントサイト（Blume）
 apps/viewer/                 画面詳細設計書ビューア（React SPA・Swagger UI 型）
-examples/                    サンプル YAML
+examples/                    画面DSL・移行中の画面YAML・Fixture
 docs/spec/                   言語仕様メモ
 ```
 
@@ -72,6 +73,18 @@ pnpm install --frozen-lockfile
 ```
 
 ## 検証（CLI）
+
+[Rustの準備](crates/screen-model/README.md)後、リポジトリのルートで実行します。
+
+```bash
+pnpm run build:packages
+cargo build --manifest-path crates/screen-model/Cargo.toml --bin screen-check --locked --offline
+export SCREEN_SPEC_COMPILER="$PWD/crates/screen-model/target/debug/screen-check"
+node packages/cli/dist/index.js validate examples/yabane/screens/*.screen
+node packages/cli/dist/index.js verify examples/yabane/screens/exchange.screen apply examples/yabane/exchange.failed.domain.json
+```
+
+### 移行中の画面YAMLの例
 
 ```bash
 pnpm run validate examples/pages/users/edit.screen.yaml
@@ -169,7 +182,7 @@ pnpm --filter @screen-spec/docs run build   # 静的ビルド（apps/docs/dist�
 
 ## ビューア（Swagger UI 型）
 
-設計書を閲覧するクライアント SPA。ブラウザが spec(YAML) を fetch し、その場で `$ref` 解決・検証して表示する。
+設計書を閲覧するクライアント SPA。CSV・週別はDSLから生成した共通IRとFixtureを使う。旧画面YAMLはブラウザで `$ref` を解決・検証する。
 複数画面（`*.screen.yaml`）を一覧し、各画面の項目・状態遷移図・API 連携、および**画面間遷移図**を表示する。
 
 ```bash
@@ -195,5 +208,3 @@ GitHub Pages では docs をルート、viewer を `/screen-spec/viewer/` に配
 - ✅ 画面仕様・テストデータからのテスト項目候補生成・Viewer表示
 - ✅ テスト項目のMarkdown/CSV出力（core・CLI・Viewer）
 - ✅ 複数画面・testDataの横断検証
-
-

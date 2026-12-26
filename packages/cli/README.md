@@ -48,6 +48,7 @@ Cart.screen には[架空ECの画面例](../../docs/domain/action-grammar.md)を
 [CSV・週別の実行例](../../examples/yabane/README.md)を参照。コンパイラを設定し、画面DSLとJSONの定義域を渡す。旧画面YAMLの探索や代替読込は行わない。
 
 - `verify` は全入力で開始不可なら終了0、開始できる反例があれば3、入力不足・型不一致・上限で判断が残れば4。状態と観測値を指定し、処理中の要求がない時点で評価する。そこに至る履歴は `trace` で確認する。
+- [通常画面の例](../../docs/domain/quickstart.md)では、状態を宣言した同期画面のボタンを検査できる。全データ・下書きの名前を `fields` に指定する（bool、string、int、money とその任意型）。初期値は補わない。同じ操作を呼ぶボタンが複数ある場合は `"target":"footer.applyButton"` のように階層を含むIDを指定する。配列・flowとの混在、API呼出、権限の評価は対象外。
 - CSVの `apply` はflowの状態、候補数、チェック値を使う。対応範囲は常時表示のボタンから呼ぶ真偽値付き通知。転送する文字列は、その状態に入る全遷移でコピーされるときだけ存在を仮定する。値の内容は検証しない。
 - `diagnose` と `coverage` は通知引数の真偽を分ける。Fixtureは `given` の指定パスだけを射影する。選択可能な分岐がなければ比率はnull。入力を列挙し切れたかは `domainComplete` も確認する。
 - 週別の `applyPlan` は `verify` に `{"state":"editing","fields":{"previewReady":[false]}}` を渡すと反映不可。trueは最新の試算が成功し、その後に編集していない状態を表す。反映の成否は外部応答なので分岐網羅率には含めない。
