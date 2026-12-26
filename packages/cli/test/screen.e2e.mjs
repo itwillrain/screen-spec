@@ -566,22 +566,22 @@ test("Yabane documentation matches both canonical screen files", () => {
 });
 
 test("canonical CSV and weekly screens preserve fixture expectations and legacy control IDs", async () => {
-  const { parseYaml } = await import("@screen-spec/core");
   const { createCompiledRuntime, toViewerIr } = await import("@screen-spec/core/runtime");
-  const load = (file, legacy) => {
-    const ir = composed(file);
-    const { screen } = parseYaml(readFileSync(legacy + ".yaml", "utf8"));
-    const viewer = toViewerIr(ir);
+  // The published control addresses are a contract independent of the current implementation.
+  const load = (file, expected) => {
+    const viewer = toViewerIr(composed(file));
     const controls = viewer.items.filter((item) => item.group !== null);
     assert.deepEqual(
       controls.map((item) => [item.group, item.id, item.kind]),
-      screen.layout.sections.flatMap((section) =>
-        section.fields.map((id) => [section.id, id, screen.fields[id].type]),
-      ),
+      expected,
     );
     return viewer.program;
   };
-  const csv = load(csvScreen, exchange);
+  const csv = load(csvScreen, [
+    ["import", "candidateTaskCount", "label"],
+    ["import", "replace", "checkbox"],
+    ["import", "applyButton", "button"],
+  ]);
   const candidates = await casesFor("exchange");
   assert.equal(candidates.length, 2);
   for (const { id, given, expected } of candidates) {
@@ -612,7 +612,13 @@ test("canonical CSV and weekly screens preserve fixture expectations and legacy 
       ...(Object.hasOwn(m.weeks, week) ? { override: m.weeks[week] } : {}),
     }))
     .reverse();
-  const rt = createCompiledRuntime(load(weeklyScreen, weekly), { assignments });
+  const rt = createCompiledRuntime(
+    load(weeklyScreen, [
+      ["allocation", "weeklyRate", "number"],
+      ["allocation", "applyButton", "button"],
+    ]),
+    { assignments },
+  );
   assert.deepEqual(
     cases.map(({ id }) => rt.read("weeklyRate", [id, week]) ?? ""),
     cases.map((c) => c.expected.fields.weeklyRate),
@@ -644,6 +650,26 @@ test("canonical CSV and weekly screens preserve fixture expectations and legacy 
   assert.equal(rt.status().state, "applied");
 });
 
+test("a failed reread clears the received count and prevents apply", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const rt = createCompiledRuntime(composed(csvScreen));
+  const state = () => rt.status().flows.importCsv;
+  const read = () => rt.input("importCsv", "read", { csv: "input" }).id;
+  assert.equal(state(), "idle");
+  const first = read();
+  assert.equal(state(), "reading");
+  assert.equal(rt.reply("importCsv", first, "success", { candidate: "old", count: 1 }), null);
+  assert.equal(state(), "preview");
+  assert.equal(rt.read("candidateTaskCount"), 1);
+  const next = read();
+  assert.equal(state(), "reading");
+  assert.equal(rt.read("candidateTaskCount"), undefined);
+  assert.equal(rt.reply("importCsv", next, "failure", { error: "invalid" }), null);
+  assert.equal(state(), "failed");
+  assert.equal(rt.read("candidateTaskCount"), undefined);
+  assert.equal(rt.send("applyButton"), false);
+});
+
 test("verify and coverage use observed DSL fields without reading a screen YAML", (t) => {
   const save = fixture(t);
   const domain = "examples/yabane/exchange.failed.domain.json";
@@ -659,6 +685,9 @@ test("verify and coverage use observed DSL fields without reading a screen YAML"
   const preview = verify(config.domain, 3);
   assert.equal(preview.counts.allowed, 2);
   assert.equal(preview.counterexample.input.fields.candidateTaskCount, 1);
+  for (const state of ["idle", "reading", "applied"]) {
+    assert.deepEqual(verify({ ...config.domain, state }).counts, { denied: 4, allowed: 0, inconclusive: 0 });
+  }
   assert.equal(verify({ ...config.domain, maxInputs: 1 }, 4).exhaustive, false);
   assert.equal(verify({ state: "preview", fields: { replace: [false] } }, 4).counts.inconclusive, 1);
   const report = run(["coverage", csvScreen, "apply", coverage, fixtures]);
@@ -704,7 +733,14 @@ test("verify and coverage use observed DSL fields without reading a screen YAML"
       },
     }),
   );
-  assert.equal(run(["coverage", csvScreen, "apply", coverage, partial]).ratio, 0.5);
+  const half = run(["coverage", csvScreen, "apply", coverage, partial]);
+  assert.equal(half.ratio, 0.5);
+  assert.deepEqual(half.branches[1].missingExample.fields, { candidateTaskCount: 1, replace: true });
+  assert.deepEqual(report.diagnostics.counts, { selected: 2, denied: 2, noMatch: 0, inconclusive: 0 });
+  assert.deepEqual(
+    report.fixtures.map((f) => f.result),
+    [false, true].map((value) => ({ kind: "selected", branch: "replace=" + value, to: "applied" })),
+  );
   cli(["coverage", csvScreen, "apply", coverage, "examples/yabane/weekly.fixtures.yaml"], 1);
   const changed = save("changed.screen", readFileSync(csvScreen, "utf8").replace("require hasTasks", ""));
   assert.equal(
@@ -726,7 +762,8 @@ test("verify and coverage use observed DSL fields without reading a screen YAML"
   assert.equal(weekly({ previewReady: [true] }, 3).status, "counterexample");
   assert.equal(weekly({}, 4).status, "inconclusive");
 });
-test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", (t) => {
+test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", async (t) => {
+  const { testItemsToCsv, generateTestItems } = await import("@screen-spec/core");
   const save = fixture(t);
   for (const [path, name, count] of [
     [weeklyScreen, "weekly", 5],
@@ -737,7 +774,15 @@ test("DSL testgen reuses fixture rows, rejecting mismatched screen IDs", (t) => 
       cli(["testgen", file, ...args])
         .stdout.split("\n")
         .filter((line) => line.startsWith("fixture."));
-    const expected = rows("examples/yabane/" + name + ".screen.yaml");
+    const id = "yabane-" + name;
+    const fixtures = await casesFor(name);
+    const expected = testItemsToCsv(generateTestItems({ id }, { screen: id, fixtures }))
+      .split("\n")
+      .filter((line) => line.startsWith("fixture."));
+    assert.deepEqual(
+      expected.map((line) => line.split(",")[0]),
+      fixtures.map((f) => "fixture." + f.id + ".initial"),
+    );
     assert.equal(expected.length, count);
     assert.deepEqual(rows(path), expected);
     const isolated = save(name + ".screen", readFileSync(path, "utf8"));

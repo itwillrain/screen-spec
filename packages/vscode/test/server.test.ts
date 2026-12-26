@@ -147,6 +147,37 @@ it.each(["vim-lsp", "standard"])(
         });
         await expect.poll(() => diagnostics(2)).toEqual([]);
       }
+      for (const [sample, prefix, field, declaration, code] of [
+        ["weekly", "bind cell.", "override", "override: percent", "not-draft"],
+        ["exchange", "importCsv.received.", "count", "count = 0", "unknown-received"],
+      ]) {
+        const path = new URL("examples/yabane/screens/" + sample + ".screen", root);
+        const textDocument = { uri: path.href };
+        const valid = readFileSync(path, "utf8").replace(/\r?\n/g, "\r\n");
+        const broken = valid.replace(prefix + field, prefix + "missingField");
+        const doc = TextDocument.create(path.href, "screen-spec", 1, broken);
+        const position = doc.positionAt(broken.indexOf("missingField"));
+        const query = { textDocument, position };
+        const diagnostics = (version: number) =>
+          sent.find((p) => p.uri === path.href && p.version === version)?.diagnostics;
+        await client.sendNotification(DidOpenTextDocumentNotification.type, {
+          textDocument: { ...textDocument, text: broken, languageId: doc.languageId, version: 1 },
+        });
+        await expect.poll(() => diagnostics(1)).toMatchObject([{ code, range: { start: position } }]);
+        expect(await client.sendRequest(CompletionRequest.type, query)).toContainEqual(
+          expect.objectContaining({ label: field }),
+        );
+        expect(await client.sendRequest(DefinitionRequest.type, query)).toBeNull();
+        await client.sendNotification(DidChangeTextDocumentNotification.type, {
+          textDocument: { ...textDocument, version: 2 },
+          contentChanges: [{ text: valid }],
+        });
+        await expect.poll(() => diagnostics(2)).toEqual([]);
+        expect(await client.sendRequest(DefinitionRequest.type, query)).toMatchObject({
+          uri: path.href,
+          range: { start: doc.positionAt(valid.indexOf(declaration)) },
+        });
+      }
       if (name === "vim-lsp") return;
       async function open(path: string, transform = (s: string) => s) {
         const uri = new URL(path, root);
@@ -161,13 +192,13 @@ it.each(["vim-lsp", "standard"])(
           at: (needle: string) => doc.positionAt(text.indexOf(needle)),
         };
       }
-      const weekly = await open(
-        "examples/yabane/weekly.screen.yaml",
-        (s) => "# 週📅\r\n" + s.replaceAll("\n", "\r\n").replace("eventId: applyPlan", "eventId: badEvent"),
+      const form = await open(
+        "packages/vscode/test/fixtures/form.screen.yaml",
+        (s) => "# 保存📅\r\n" + s.replaceAll("\n", "\r\n").replace("eventId: saveForm", "eventId: badEvent"),
       );
-      const pos = { textDocument: weekly.textDocument, position: weekly.at("badEvent") };
+      const pos = { textDocument: form.textDocument, position: form.at("badEvent") };
       expect(await client.sendRequest(CompletionRequest.type, pos)).toEqual([
-        expect.objectContaining({ label: "applyPlan" }),
+        expect.objectContaining({ label: "saveForm" }),
       ]);
       await expect
         .poll(() =>
@@ -179,8 +210,8 @@ it.each(["vim-lsp", "standard"])(
         )
         .toBe(true);
       await client.sendNotification(DidChangeTextDocumentNotification.type, {
-        textDocument: { ...weekly.textDocument, version: 2 },
-        contentChanges: [{ text: weekly.text.replace("badEvent", "applyPlan") }],
+        textDocument: { ...form.textDocument, version: 2 },
+        contentChanges: [{ text: form.text.replace("badEvent", "saveForm") }],
       });
       await expect.poll(() => sent.at(-1)?.version).toBe(2);
       expect(sent.at(-1)?.diagnostics).toEqual([]);

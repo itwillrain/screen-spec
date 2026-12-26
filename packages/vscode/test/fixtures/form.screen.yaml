@@ -1,0 +1,29 @@
+specVersion: "0.1"
+screen:
+  id: editor-form
+  group: Editor
+  name: 入力フォーム
+  layout:
+    sections:
+      - id: form
+        title: 入力
+        fields: [quantity, saveButton]
+  fields:
+    quantity:
+      label: 数量
+      type: number
+    saveButton:
+      label: 保存
+      type: button
+      eventId: saveForm
+  states:
+    editing: { name: 編集中, initial: true }
+    saved: { name: 保存済み }
+  events:
+    saveForm:
+      trigger: click
+      target: saveButton
+      from: editing
+      to: saved
+      expects:
+        state: saved

@@ -22,16 +22,18 @@ node --test packages/cli/test/screen.e2e.mjs
 
 ## 旧画面YAMLの撤去判断（#116）
 
-両方とも現時点では残す。公開Viewerの[一覧生成](../../apps/viewer/scripts/copy-specs.mjs)が拾うのは .screen.yaml。対象2画面だけを一時コピーして削除を試すと、画面は2→0件、Fixtureは2件のままで参照先がなくなる。統合DSLを読めるローカル実験と公開Viewerでは読込経路が異なる。
+両方とも現時点では残す。[ViewerのYAML一覧](../../apps/viewer/scripts/copy-specs.mjs)とDSL索引は別経路。[#210](https://github.com/itwillrain/screen-spec/pull/210) の 1667b58 で、対象2画面だけを一時コピーし、旧画面を両方残す・片方ずつ外す・両方外す場合を検査した。DSL索引は常に2件、Fixture文書も2件。YAML一覧は2件・1件・0件と減る。削除時は[一覧テスト](../../apps/viewer/scripts/large-sample-manifest.node-test.mjs)と旧リンクの移行も必要。
 
 | 旧画面 | 照合済み | 削除前に切り替える経路 |
 | --- | --- | --- |
-| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | 公開Viewerの一覧とリンク、yabane-exchange のFixture参照 |
-| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | 公開Viewerの一覧とリンク、yabane-weekly のFixture参照、エディタの旧形式の実習 |
+| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | Viewerの旧タブ・項目リンク・編集・診断、yabane-exchange のFixture参照 |
+| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | Viewerの旧タブ・項目リンク・編集・診断、yabane-weekly のFixture参照 |
 
 操作再生で観測した結果と、全入力の検証や網羅率は別に扱う。CSVの旧イベントが失敗後に期待する0と、DSLの受信記録なしは同じ意味にしない。週別の0〜100への入力補正と期間判定は引き続きホスト側で行う。
 
-削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。CSV・週別の verify、CSVの coverage、両画面の testgen は旧画面YAMLを読まずに実行できる。FixtureのYAMLは独立したテストデータとして残す。
+[v0.1 の固定入力](../../packages/core/test/fixtures/exchange-v01.yaml)は、旧形式の生成コード・遷移・性能比較の条件を維持するためのテスト専用データ。画面の変更は転記しない。
+
+削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。CSV・週別の verify、CSVの coverage、両画面の testgen、[エディタ実習と性能計測](../../packages/vscode/README.md)は旧画面YAMLを読まずに実行できる。FixtureのYAMLは独立したテストデータとして残す。
 
 ## 週別アサイン
 

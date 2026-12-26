@@ -1,6 +1,6 @@
 -- Run from the repository root after pnpm build:vscode.
 local function smoke()
-  vim.cmd.edit("examples/yabane/weekly.screen.yaml")
+  vim.cmd.edit("examples/yabane/screens/weekly.screen")
   local root = vim.fn.getcwd()
   local id = assert(vim.lsp.start({
     name = "screen_spec",
@@ -14,15 +14,18 @@ local function smoke()
     local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
     return assert(client:request_sync("textDocument/" .. method, params, 3000, 0)).result
   end
-  local items = request("completion", [[eventId: \zsapplyPlan]])
-  assert(items[1].label == "applyPlan")
+  local items = request("completion", [[bind cell\.\zsoverride]])
+  assert(items[1].label == "override")
+  local field = request("definition", [[bind cell\.\zsoverride]])
+  assert(field.uri == vim.uri_from_bufnr(0))
+  assert(vim.fn.getline(field.range.start.line + 1):find("draft override", 1, true))
   local function typo()
     for _, d in ipairs(vim.diagnostic.get(0)) do
-      if d.message:find("badEvent") then return true end
+      if d.code == "not-draft" then return true end
     end
     return false
   end
-  vim.cmd([[%s/eventId: applyPlan/eventId: badEvent/]])
+  vim.cmd([[%s/bind cell\.override/bind cell.wrong/]])
   assert(vim.wait(4000, typo), "diagnostic")
   vim.cmd.undo()
   assert(vim.wait(4000, function() return not typo() end), "clear diagnostic")
