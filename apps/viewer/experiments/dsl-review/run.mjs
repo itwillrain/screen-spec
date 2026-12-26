@@ -73,25 +73,13 @@ const checking = process.argv.includes("--check");
 const external = checking || scaling ? undefined : process.env.SCREEN_REVIEW_AFTER;
 if (checking && process.env.SCREEN_REVIEW_AFTER) console.log("--check は組み込みの変更例を検査します。");
 function prepare() {
-  const document = readFileSync(
-    resolve(root, "../../../../docs/domain/composition-syntax.md"),
-    "utf8",
-  ).replaceAll("\r\n", "\n");
-  const blocks = [...document.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  function screen(name, filename) {
-    const matches = blocks.filter((block) => block.startsWith("screen " + name + " "));
-    if (matches.length !== 1) throw new Error("Missing or ambiguous composition example: " + name);
-    const file = resolve(tmp, "before-" + filename);
-    writeFileSync(file, matches[0] + "\n");
-    return compile(filename, "composition-v1", file);
-  }
   const catalog = compile("experiments/ir-verification/catalog.screen", 1);
 
   const tmp = mkdtempSync(resolve(tmpdir(), "screen-review-"));
   const dir = external || tmp;
   try {
-    const csv = screen("Exchange", "exchange.screen");
-    const weekly = screen("Weekly", "weekly.screen");
+    const csv = compile("examples/yabane/screens/exchange.screen", "composition-v1");
+    const weekly = compile("examples/yabane/screens/weekly.screen", "composition-v1");
     return {
       csv: {
         ...csv,

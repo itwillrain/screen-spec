@@ -1,19 +1,43 @@
 # Yabane で画面仕様を検証する
 
-## どのファイルを使うか
+## 編集する画面定義
 
-| 対象 | 現行ツールで確認できること | RustのDSLで確認できること |
+CSVと週別の仕様変更は次の2ファイルに集約する。各画面に表示項目、操作、失敗後の復帰をまとめている。
+
+| 画面 | 正本 | 実行時に確認すること |
 | --- | --- | --- |
-| 週別アサイン | [1セル](weekly.screen.yaml)と[2名×2週](matrix.screen.yaml)の項目、配置、操作 | [メンバーと週をキーにした繰り返し項目](weekly.screen)、下書きと実効値 |
-| CSV取り込み | [候補件数に応じたチェックボックスの表示と反映ボタンの活性](exchange.screen.yaml) | [読込中の再要求、取消、成功・失敗、反映要求](exchange.screen) |
+| CSV取り込み | [screens/exchange.screen](screens/exchange.screen) | 未受信と0件、追加と入替、再読込・取消後の遅延応答 |
+| 週別アサイン | [screens/weekly.screen](screens/weekly.screen) | 複合キー、空欄と明示0、期間外の保持、試算と反映 |
 
-同名のファイルでも扱える範囲が異なります。[移行時](https://github.com/itwillrain/screen-spec/issues/116)は下の判定例や独立したテストで結果を照合します。片方のファイルをもう片方へ機械的にコピーすると、表現できない条件が抜け落ちます。
+[CLIの準備](../../crates/screen-model/README.md)後にリポジトリ直下で実行する。
+
+```sh
+node packages/cli/dist/index.js validate examples/yabane/screens/exchange.screen examples/yabane/screens/weekly.screen
+node packages/cli/dist/index.js compile examples/yabane/screens/weekly.screen --viewer
+node experiments/m34-2-composition/sync.mjs --write
+node --test packages/cli/test/screen.e2e.mjs
+```
+
+[画面例](../../docs/domain/composition-syntax.md)はViewer実験版と実務評価用に正本から一方向で同期する。CIは同期漏れを検出する。操作の入力例は[再生契約](../../docs/domain/viewer-ir.md)を参照。従来の [exchange.screen](exchange.screen) と [weekly.screen](weekly.screen) は単体の flow-v1・array-v1 を検査する固定例。画面の変更は転記しない。
+
+## 旧画面YAMLの撤去判断（#116）
+
+両方とも現時点では残す。公開Viewerの[一覧生成](../../apps/viewer/scripts/copy-specs.mjs)が拾うのは .screen.yaml。対象2画面だけを一時コピーして削除を試すと、画面は2→0件、Fixtureは2件のままで参照先がなくなる。統合DSLを読めるローカル実験と公開Viewerでは読込経路が異なる。
+
+| 旧画面 | 照合済み | 削除前に切り替える経路 |
+| --- | --- | --- |
+| [exchange.screen.yaml](exchange.screen.yaml) | 項目ID・種類・配置、既存2件の追加／入替要求、未受信と0件、失敗と取消 | 公開Viewerの一覧とリンク、yabane-exchange のFixture参照、failed の4入力を検査する verify、preview の分岐2件を数える coverage |
+| [weekly.screen.yaml](weekly.screen.yaml) | 項目ID・種類・配置、既存5件の表示・編集可否・実効値、試算失敗と反映再試行 | 公開Viewerの一覧とリンク、yabane-weekly のFixture参照、testgen --test-data の初期表示5件、エディタの旧形式の実習 |
+
+操作再生で観測した結果と、全入力の検証や網羅率は別に扱う。CSVの旧イベントが失敗後に期待する0と、DSLの受信記録なしは同じ意味にしない。週別の0〜100への入力補正と期間判定は引き続きホスト側で行う。
+
+削除は画面ごとに行う。上記の経路を移し、[受入基準](https://github.com/itwillrain/screen-spec/issues/159)に沿う実際の表示・操作性能と回帰を確認してから旧画面とその参照を外す。Fixtures、検証入力、独立した期待値、別画面の [matrix.screen.yaml](matrix.screen.yaml) は削除対象に含めない。下記のYAMLコマンドは移行中の比較用。
 
 ## 週別アサイン
 
 **1セルの反映と、2名×2週の編集を別の例で確認する。** 佐藤の標準稼働率は80%。2026年12月14日（月）から始まる週を編集する。実装から読み取った挙動を記録した。業務上の正しさはレビューで判断する。
 
-- [画面仕様](weekly.screen.yaml) と [初期データ5件](weekly.fixtures.yaml) は Screen Spec v0.1 の文書。
+- [旧画面](weekly.screen.yaml) と [初期データ5件](weekly.fixtures.yaml) は Screen Spec v0.1 の文書。
 - [ドメイン整理と未解決事項](../../docs/domain/yabane.md) は言語の変更を検討するための資料。
 - [Yabane の参照版](https://github.com/itwillrain/yabane/tree/efb60b36dba213bed190936188129f7486b28543/src/features/assignment) と [画面テスト](https://github.com/itwillrain/yabane/blob/efb60b36dba213bed190936188129f7486b28543/src/features/assignment/Team.test.tsx) を基準にした。
 
@@ -77,7 +101,7 @@ pnpm run testgen examples/yabane/weekly.screen.yaml --test-data examples/yabane/
 
 ## CSV 取り込み（M11）
 
-[画面](exchange.screen.yaml)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。既存の Event と Field を使い、読込開始・成功・失敗と反映方法の選択を確認する。
+[旧画面](exchange.screen.yaml)・[Fixture](exchange.fixtures.yaml) は取り込みモード、既存タスクあり、同時読込なしを前提とした抜粋。候補数は実際の Yabane の候補概要から得る観測用の値。候補なしは 0、未観測は値なしとして区別する。既存の Event と Field を使い、読込開始・成功・失敗と反映方法の選択を確認する。
 
 ```sh
 pnpm run validate examples/yabane/exchange.screen.yaml examples/yabane/exchange.fixtures.yaml

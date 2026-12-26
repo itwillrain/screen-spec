@@ -58,7 +58,7 @@ export async function check(url) {
       await expect(dialog).toHaveCount(0);
       await expect(button(jump)).toBeFocused();
     };
-    const csv = "exchange.screen";
+    const csv = "examples/yabane/screens/exchange.screen";
     const from = 'button applyButton "計画に反映" -> importCsv.apply(replaceExisting)';
     await visit("現在は idle", csv, from, true);
     expect(fetched).toEqual(["first.json"]);
@@ -208,7 +208,7 @@ export async function check(url) {
     await expect(button("0を入力")).toBeDisabled();
     await visit(
       "期間外",
-      "weekly.screen",
+      "examples/yabane/screens/weekly.screen",
       'number weeklyRate "稼働率" bind cell.override display cell.shown',
     );
     await press("計画に反映の定義");

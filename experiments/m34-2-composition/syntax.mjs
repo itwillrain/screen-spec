@@ -8,9 +8,11 @@ import { createCompiledRuntime } from "../../packages/core/dist/runtime.js";
 
 const read = (path) =>
   readFileSync(new URL("../../" + path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-const [csv, weekly, short] = [
-  ...read("docs/domain/composition-syntax.md").matchAll(/```text\n([\s\S]*?)\n```/g),
-].map((m) => m[1]);
+const csv = read("examples/yabane/screens/exchange.screen");
+const weekly = read("examples/yabane/screens/weekly.screen");
+const short = [...read("docs/domain/composition-syntax.md").matchAll(/```text\n([\s\S]*?)\n```/g)].find((m) =>
+  m[1].startsWith("derive shown "),
+)[1];
 const tmp = mkdtempSync(join(tmpdir(), "screen-review-"));
 function compile(text) {
   const file = join(tmp, "case.screen");

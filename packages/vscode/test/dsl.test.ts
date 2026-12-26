@@ -257,13 +257,11 @@ it("コロン付きのモデル・配列・下書きでも型補完と参照先�
 it("統合画面の補完と定義移動はフローと行のスコープを守る", async () => {
   const service = new DslService(dir + "dist");
   try {
-    const examples = readFileSync(
-      new URL("../../../docs/domain/composition-syntax.md", import.meta.url),
-      "utf8",
-    )
-      .split("```text")
-      .slice(1, 3)
-      .map((s) => s.split("```")[0].replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"));
+    const examples = ["exchange", "weekly"].map((name) =>
+      readFileSync(new URL("../../../examples/yabane/screens/" + name + ".screen", import.meta.url), "utf8")
+        .replaceAll("\r\n", "\n")
+        .replaceAll("\n", "\r\n"),
+    );
     for (const [index, prefix, choices, definition] of [
       [0, "reset candidate, ", ["count", "error"], "count = 0"],
       [0, "copy candidate, ", ["count", "error"], "count = 0"],

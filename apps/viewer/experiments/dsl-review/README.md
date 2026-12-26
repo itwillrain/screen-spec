@@ -22,7 +22,7 @@ pnpm --filter @screen-spec/viewer run review:dsl
 
 ## 表示の確認
 
-CSV・週別は `docs/domain/composition-syntax.md` の Exchange と Weekly のコードブロックを起動時に一時ファイルへ抽出し、`composition-v1` として実行する。コンパイラと core は #204 以降の同一版を使う。3例とも `toViewerIr` で `viewer-v1` に揃える。項目の種類・表示名・行番号は `items`、値・表示・操作可否・入力は `read / visible / available / send` を使う。読込や試算など外部とのやり取りはボタンで模擬する。
+CSV・週別は #207 で正本になった `examples/yabane/screens/exchange.screen` と `examples/yabane/screens/weekly.screen` を直接コンパイルし、`composition-v1` として実行する。コンパイラと core は #204 以降の同一版を使う。3例とも `toViewerIr` で `viewer-v1` に揃える。項目の種類・表示名・行番号は `items`、値・表示・操作可否・入力は `read / visible / available / send` を使う。読込や試算など外部とのやり取りはボタンで模擬する。
 
 | 原本 | 操作と期待値 | 現時点の境界 |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ CSV・週別は `docs/domain/composition-syntax.md` の Exchange と Weekly の�
 
 ## 操作できないときの定義確認
 
-CSV・週別は項目横の定義ボタンから、コンパイラが返す項目の宣言行を開く。行番号は抽出した画面の先頭を1行目とする。操作不可のときは状態や観測値と合わせて確認する。個別の条件式や拒否理由の位置は未提供。商品一覧は数量変更の拒否後に `product.quantity` の宣言行へ移動する。行情報がなければ移動先を推測しない。Esc または「理由に戻る」で操作状態を維持して戻る。
+CSV・週別は項目横の定義ボタンから、コンパイラが返す項目の宣言行を開く。行番号は原本の先頭を1行目とする。操作不可のときは状態や観測値と合わせて確認する。個別の条件式や拒否理由の位置は未提供。商品一覧は数量変更の拒否後に `product.quantity` の宣言行へ移動する。行情報がなければ移動先を推測しない。Esc または「理由に戻る」で操作状態を維持して戻る。
 
 ## 週別の試算・反映
 

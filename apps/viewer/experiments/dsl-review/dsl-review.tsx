@@ -182,10 +182,7 @@ function Review({ project, folder }: { project: Index; folder: string }) {
             <h2>{current.title}</h2>
             {example.ir && <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>}
           </div>
-          <code>
-            {name !== "catalog" && "docs/domain/composition-syntax.md 内の "}
-            {example.path}
-          </code>
+          <code>{example.path}</code>
           {example.diagnostic ? (
             <Reason
               example={example}
@@ -207,9 +204,7 @@ function Review({ project, folder }: { project: Index; folder: string }) {
           )}
         </section>
       )}
-      <p>
-        CSVと週別は統合DSLの項目行を開きます。行番号は抽出した画面内の位置です。商品一覧も共通IRの宣言行を開きます。
-      </p>
+      <p>定義へのリンクは共通IRが示す原本の項目宣言行を開きます。</p>
     </main>
   );
 }
