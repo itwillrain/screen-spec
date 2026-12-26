@@ -9,6 +9,8 @@ node experiments/admin-migration/check.mjs candidate.json
 
 引数なしでは現在の画面定義とOpenAPIを照合する。新規作成時にIDを省略できる notification-edit が、必須の notificationId を要求する PUT に接続されているため、現時点では missing に1件を出し終了値1になる。この例に新規作成APIはない。通常CIでは既知の1件を明示して検出し、増減時は業務上の扱いを再確認する。
 
-引数ありでは移行候補の外部契約を配列で渡す。各要素は screen の内側に相当するオブジェクト。id で照合し、route、params、design、layout、ui、transitions、apiBindings、accessControl、fieldBindings の追加・欠落・変更箇所を changed に返す。画面の順番は不問。画像やレイアウト内部の順番は区別する。差分または必須パスの不足があれば終了値1。候補は移行作業中に生成し、複製を正本として保存しない。
+引数ありでは移行候補の画面契約を配列で渡す。各要素は screen の内側に相当するオブジェクト。id で照合し、fields、events、states、data、route、params、design、layout、ui、transitions、apiBindings、accessControl、fieldBindings の追加・欠落・変更箇所を changed に返す。画面の順番は不問。画像やレイアウト内部の順番は区別する。差分または必須パスの不足があれば終了値1。候補は移行作業中に生成し、複製を正本として保存しない。
 
 対象はサンプルのインラインのパス引数と、全APIで一意な operationId。OpenAPIのパス共通引数と操作単位の引数を両方調べる。外部参照の解決、実際の遷移元が渡す値、認可、画像の描画、API実行は保証しない。照合用DSLの実行結果は別途、監査ログとRoleのCLI結合試験で確認する。これだけで公開先を切り替えない。
+
+#116 の9例は毎回1か所だけ変え、画面IDと元のJSON Pointerまで確認する。項目の入力種別・上限・固有画像、送信失敗のHTTP status、保存分岐の順序も対象。これは記述上の比較で、同じ参照先の内容変更や実行結果の同等性は別途検証する。候補から項目や操作が未取得の場合も欠落として扱う。
