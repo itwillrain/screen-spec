@@ -1,0 +1,185 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f4ef;
+  color: #203732;
+  font:
+    16px/1.7 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 960px;
+  margin: auto;
+  padding: clamp(12px, 4vw, 40px);
+}
+header,
+.bar,
+.track,
+dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  border-bottom: 1px solid #bac8c2;
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+}
+header span {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+h1 {
+  font-size: clamp(20px, 3vw, 28px);
+  line-height: 1.5;
+}
+h2 {
+  font-size: 19px;
+}
+section,
+article,
+form,
+dialog {
+  padding: clamp(14px, 3vw, 26px);
+  background: white;
+  border: 1px solid #d5ddd8;
+  border-radius: 12px;
+}
+section,
+form {
+  margin: 18px 0;
+}
+button {
+  cursor: pointer;
+  background: #145d51;
+  color: white;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 14px;
+  margin: 3px;
+}
+button:disabled {
+  cursor: default;
+  color: #6e7573;
+  background: #eef0ef;
+}
+button:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #cc5d17;
+  outline-offset: 2px;
+}
+.track {
+  gap: 3px;
+  margin: 20px 0;
+}
+.track button {
+  flex: 1;
+  padding: 5px 0;
+  margin: 0;
+  min-width: 22px;
+  color: #145d51;
+  background: #e5f0ec;
+}
+.track [aria-current] {
+  background: #145d51;
+  color: white;
+}
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+article b {
+  font-size: 20px;
+}
+dl div {
+  border-top: 1px solid #dee4df;
+  padding: 7px 0;
+}
+dd {
+  font-weight: 700;
+  margin: 0;
+}
+.changed {
+  background: #ffefc9;
+  border-left: 4px solid #ac6618;
+  padding: 6px;
+}
+.link {
+  background: none;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: #145d51;
+}
+dialog {
+  width: min(96vw, 820px);
+  color: inherit;
+  max-height: 90vh;
+}
+dialog::backdrop {
+  background: #132e2bb8;
+}
+dialog ol,
+pre {
+  font: 14px/1.75 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+dialog ol {
+  max-height: 50vh;
+  overflow: auto;
+  background: #f4f6f5;
+  padding-left: 3.5em;
+}
+#definition {
+  background: #ffe6a7;
+  font-weight: bold;
+}
+textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 6px;
+  font: inherit;
+}
+@media (max-width: 520px) {
+  .bar strong {
+    order: -1;
+    flex-basis: 100%;
+  }
+  button {
+    font-size: 14px;
+    padding: 9px;
+  }
+}
+dialog .actions button + button,
+dialog [role="status"] {
+  display: none;
+}
+.doc table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: clamp(13px, 2vw, 16px);
+}
+.doc th,
+.doc td {
+  padding: 8px;
+  border: 1px solid #c8d4cc;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.doc th {
+  background: #ebf2ed;
+}
