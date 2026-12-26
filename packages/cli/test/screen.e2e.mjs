@@ -1558,3 +1558,100 @@ test(
     await checkForm(cart, optional);
   },
 );
+
+test("role list and detail preserve the selected ID and reject unrelated responses", async () => {
+  const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
+  const { parseYaml } = await import("@screen-spec/core");
+  const root = "examples/pages/permissions/";
+  function compile(name) {
+    const file = root + name + ".screen";
+    const ir = JSON.parse(cli(["compile", file, "--contracts", root + "contracts.tsv"]).stdout);
+    const { screen } = parseYaml(readFileSync(file + ".yaml", "utf8"));
+    assert.equal(ir.title, screen.name);
+    assert.equal(ir.initial, "loading");
+    for (const id of Object.keys(screen.fields))
+      assert.ok(
+        ir.views.some((v) => v.id === id),
+        id,
+      );
+    for (const [id, event] of Object.entries(screen.events)) {
+      const action = ir.actions.find((a) => a.name === id);
+      assert.deepEqual(action.from, [event.from]);
+      if (event.action) {
+        const fetch = ir.actions.find((a) => a.name === action.start.effects[0][1].name);
+        assert.equal(fetch.call.pending, event.to);
+        assert.equal(
+          fetch.call.api,
+          "Permissions." + screen.apiBindings[event.action.apiCall].openapi.operationId,
+        );
+      } else assert.equal(action.start.to ?? event.from, event.to);
+    }
+    return { ir, screen };
+  }
+  const list = compile("role-list"),
+    detail = compile("role-detail");
+  assert.equal(list.screen.transitions.toRoleDetail.to, detail.screen.id);
+  assert.equal(detail.screen.route, "/roles/{roleId}");
+  assert.equal(detail.screen.params.path.roleId.required, true);
+  const role = { id: "R2", name: "確認者", description: "参照", userCount: 1, permissionCount: 1 };
+  const first = { ...role, id: "R1" };
+  const rt = createCompiledRuntime(list.ir, { roleRows: [first, role] });
+  assert.equal(rt.send("emptyButton"), false);
+  assert.deepEqual(rt.send("loadedButton"), []);
+  rt.send("keyword", { value: "確認" });
+  const [search] = rt.send("searchButton");
+  assert.deepEqual([search.api, search.args], ["Permissions.listRoles", ["確認"]]);
+  assert.equal(rt.send("loadedButton"), false);
+  assert.equal(rt.send("row.open", { key: ["R2"] }), false);
+  assert.equal(rt.reply(search.id, { kind: "success", result: { data: [role, role], total: 2 } }), false);
+  assert.deepEqual(rt.reply(search.id, { kind: "success", result: { data: [role, first], total: 2 } }), []);
+  rt.send("loadedButton");
+  assert.equal(rt.send("row.open", { key: ["R3"] }), false);
+  assert.deepEqual(rt.send("row.open", { key: ["R2"] }), []);
+  const roleId = rt.snapshot().data.selectedId;
+  assert.equal(roleId, "R2");
+  const [sort] = rt.send("sortButton");
+  assert.equal(rt.snapshot().data.selectedId, "");
+  rt.reply(sort.id, { kind: "failure" });
+  const [retry] = rt.send("searchButton");
+  rt.reply(retry.id, { kind: "success", result: { data: [], total: 0 } });
+  assert.equal(rt.send("loadedButton"), false);
+  assert.deepEqual(rt.send("emptyButton"), []);
+  assert.equal(rt.snapshot().state, "empty");
+
+  const open = (id) => createCompiledRuntime(detail.ir, { roleId: id, permissionRows: [] });
+  assert.equal(open("").send("fetchButton"), false);
+  const permission = { id: "P", resource: "users", action: "read", effect: "allow" };
+  for (const [id, count, visible] of [
+    ["R1", 1, false],
+    ["R2", 0, false],
+    ["R2", 1, true],
+  ]) {
+    const page = open(roleId);
+    assert.equal(page.send("loadedButton"), false);
+    const [request] = page.send("fetchButton");
+    assert.deepEqual([request.api, request.args], ["Permissions.getRoleById", ["R2"]]);
+    assert.equal(page.send("fetchButton"), false);
+    assert.deepEqual(
+      page.reply(request.id, {
+        kind: "success",
+        result: { data: { ...role, id, userCount: count }, permissions: [permission] },
+      }),
+      [],
+    );
+    assert.equal(page.reply(request.id, { kind: "failure" }), false);
+    if (id !== roleId) {
+      assert.equal(page.send("loadedButton"), false);
+      assert.equal(page.read("name"), undefined);
+      assert.equal(page.send("showUsersButton"), false);
+      assert.ok(page.send("fetchButton"));
+      continue;
+    }
+    assert.deepEqual(page.send("loadedButton"), []);
+    assert.equal(page.read("name"), role.name);
+    assert.equal(page.read("permission.effect", ["P"]), "allow");
+    assert.equal(page.read("showUsersButton") !== undefined, visible);
+    assert.equal(page.send("showUsersButton") !== false, visible);
+    assert.deepEqual(page.send("backButton"), []);
+  }
+});
