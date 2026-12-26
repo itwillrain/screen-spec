@@ -1,3 +1,4 @@
+import { auditDocument } from "../../../examples/pages/audit/project.mjs";
 import { roleDocument } from "../../../examples/pages/permissions/project.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -1033,11 +1034,15 @@ test("audit DSL sends the OpenAPI query, updates the table and permits retry", a
   const ir = JSON.parse(cli(["compile", file, ...options]).stdout);
   const { parseYaml } = await import("@screen-spec/core");
   const { screen } = parseYaml(readFileSync("examples/pages/audit/log.screen.yaml", "utf8"));
+  assert.deepEqual(auditDocument(ir).screen, screen);
   const binding = screen.apiBindings.listAuditLogs;
   const api = parseYaml(readFileSync(resolve("examples/pages/audit", binding.openapi.specRef), "utf8")).paths[
     "/audit-logs"
   ].get;
   assert.equal(api.operationId, binding.openapi.operationId);
+  const changed = structuredClone(api);
+  changed.parameters.find((p) => p.name === "dateFrom").schema.format = "date-time";
+  assert.throws(() => auditDocument(ir, changed), /dateFrom/);
   assert.deepEqual(
     api.parameters.map((p) => p.name),
     Object.keys(binding.request.query),
