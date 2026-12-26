@@ -4,6 +4,7 @@ import { createCompiledRuntime, type CompositionIr, type ScreenIr } from "@scree
 import "../../src/themes.css";
 import "./review.css";
 
+import { Scale } from "./scale";
 import { Integrated } from "./integrated";
 import { useScenario } from "./scenario";
 import { SourceButton, SourceDialog, useReviewLocation } from "./navigation";
@@ -211,4 +212,6 @@ function Review() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<Review />);
+createRoot(document.getElementById("root")!).render(
+  import.meta.env.MODE === "scale" ? <Scale /> : <Review />,
+);
