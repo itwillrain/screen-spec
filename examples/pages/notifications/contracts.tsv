@@ -2,3 +2,4 @@ Notifications.listNotifications	read	NoticePage	string	string	int
 Notifications.getNotificationById	read	NoticeResult	string
 Notifications.archiveNotificationById	change	NoticeResult	string
 Notifications.updateNotificationById	change	NoticeResult	string	string	string	string	string	string
+Notifications.createNotification	change	NoticeResult	string	string	string	string	string

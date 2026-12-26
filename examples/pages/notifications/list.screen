@@ -36,7 +36,7 @@ screen NotificationList "お知らせ一覧画面" {
   action search: loaded { run fetchRows(1) }
   action sortNotifications: loaded { run fetchRows(page) }
   action changePage: loaded { run fetchRows(requestedPage) }
-  action fetchRows(target: int): loaded {
+  action fetchRows(target: int): loaded require query.length <= 100 {
     selectedId = ""
     call Notifications.listNotifications(query, filter, target) {
       concurrency reject
