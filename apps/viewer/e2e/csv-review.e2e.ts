@@ -159,3 +159,38 @@ test("検証パネルは開いたときに生成し、閉じても判定結果�
   await toggle.click();
   await expect(panel).toContainText("全件操作不可");
 });
+
+for (const width of [320, 375, 1280]) {
+  test("再生から前進Tabで選択手順の定義を開いて戻る " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(csv);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const source = button("この手順の定義へ");
+    async function replay(count: number, definition: RegExp, partial = false) {
+      const action = button(partial ? "ここまで再生" : "全手順を再生");
+      await action.press("Enter");
+      await expect(page.locator(".timeline")).toContainText(count + "手を再生し、すべて");
+      await expect(action).toBeFocused();
+      await page.keyboard.press("Tab");
+      if (partial) {
+        await expect(button("全手順を再生")).toBeFocused();
+        await page.keyboard.press("Tab");
+      }
+      await expect(source).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("dialog")).toHaveAccessibleDescription(definition);
+      await page.goBack();
+      await expect(source).toBeFocused();
+      await expect(page.locator(".timeline")).toContainText(count + "手を再生し、すべて");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await press(page, "2件を受信");
+    await replay(1, /outcome success/);
+    await page.getByRole("checkbox").check();
+    for (const name of ["Aを読込", "Bを再読込", "B成功（2件）", "A成功（遅延）", "計画に反映"])
+      await press(page, name);
+    await replay(7, /input apply/);
+    await page.locator(".timeline ol button").nth(2).press("Enter");
+    await replay(3, /input read/, true);
+  });
+}
