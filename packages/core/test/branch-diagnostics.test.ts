@@ -86,8 +86,16 @@ describe("有限の Input Domain の分岐診断", () => {
     });
   });
 
-  it("後続の式が未対応なら、その分岐の隠蔽は断定しない", () => {
+  it("数値比較が成立しても先に選ばれる分岐があれば隠蔽を検出する", () => {
     const report = diagnoseBranches(screen([first, { ...second, when: "fields.amount > 0" }]), "edit", {
+      state: "viewing",
+      fields: { role: ["admin"], amount: [1] },
+    });
+    expect(report.branches[1]).toMatchObject({ status: "shadowed", unknownConditionCount: 0 });
+  });
+
+  it("後続の式が未対応なら、その分岐の隠蔽は断定しない", () => {
+    const report = diagnoseBranches(screen([first, { ...second, when: "event.amount > 0" }]), "edit", {
       state: "viewing",
       fields: { role: ["admin"], amount: [1] },
     });

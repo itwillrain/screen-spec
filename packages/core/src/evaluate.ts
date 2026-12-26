@@ -1,4 +1,4 @@
-import { parseCondition, type CondOperand, type ParsedCondition } from "./expr.js";
+import { parseCondition, type ConditionNode, type CondOperand, type ParsedCondition } from "./expr.js";
 
 type InconclusiveReason =
   | "missing-input"
@@ -47,23 +47,92 @@ function operandValue(operand: CondOperand, fields: Readonly<Record<string, unkn
   return { kind: "inconclusive", reason: "type-mismatch", reference: operand.raw };
 }
 
-/** M7: 評価済みの Field 値とパース済みの式から、暗黙の型変換なしに等価比較する。 */
+function supportedOperand(value: CondOperand) {
+  return value.type === "literal" || (value.root === "fields" && value.path.length === 1);
+}
+export function supportsCondition(node: ConditionNode): boolean {
+  if (node.type !== "comparison") return node.parts.every(supportsCondition);
+  return (
+    (node.op === "==" ||
+      node.op === "!=" ||
+      [node.left, node.right].every((x) => x.type === "ref" || typeof x.value === "number")) &&
+    supportedOperand(node.left) &&
+    supportedOperand(node.right)
+  );
+}
+
+/** M7: 評価済みの Field 値とパース済みの式から、暗黙の型変換なしに比較する。 */
 export function evaluateCondition(
   condition: ParsedCondition,
   fields: Readonly<Record<string, unknown>>,
 ): ConditionResult {
   if (condition.errors.length || !condition.ast)
     return { kind: "inconclusive", reason: "invalid-expression" };
-  const ast = condition.ast;
-  if (ast.type !== "comparison" || (ast.op !== "==" && ast.op !== "!=")) {
-    return { kind: "inconclusive", reason: "unsupported-expression" };
+  return evaluateNode(condition.ast, fields);
+}
+function evaluateNode(ast: ConditionNode, fields: Readonly<Record<string, unknown>>): ConditionResult {
+  if (ast.type !== "comparison") {
+    // A false clause cannot hide an invalid observation from verification.
+    let value = ast.type === "and";
+    for (const part of ast.parts) {
+      const result = evaluateNode(part, fields);
+      if (result.kind === "inconclusive") return result;
+      value = ast.type === "and" ? value && result.value : value || result.value;
+    }
+    return { kind: "known", value };
   }
+
   const left = operandValue(ast.left, fields);
   if (left.kind === "inconclusive") return left;
   const right = operandValue(ast.right, fields);
   if (right.kind === "inconclusive") return right;
   if (typeof left.value !== typeof right.value) return { kind: "inconclusive", reason: "type-mismatch" };
+  if (ast.op !== "==" && ast.op !== "!=") {
+    const a = left.value,
+      b = right.value;
+    if (typeof a !== "number" || typeof b !== "number")
+      return { kind: "inconclusive", reason: "type-mismatch" };
+    switch (ast.op) {
+      case ">":
+        return { kind: "known", value: a > b };
+      case "<":
+        return { kind: "known", value: a < b };
+      case ">=":
+        return { kind: "known", value: a >= b };
+      case "<=":
+        return { kind: "known", value: a <= b };
+      default:
+        return { kind: "inconclusive", reason: "unsupported-expression" };
+    }
+  }
   return { kind: "known", value: ast.op === "==" ? left.value === right.value : left.value !== right.value };
+}
+
+// Hoist the common field/literal check out of repeated domain evaluations.
+function prepareGuard(source: string) {
+  const condition = parseCondition(source);
+  const ast = condition.ast;
+  if (
+    !condition.errors.length &&
+    ast?.type === "comparison" &&
+    (ast.op === "==" || ast.op === "!=") &&
+    supportedOperand(ast.left) &&
+    ast.left.type === "ref" &&
+    ast.right.type === "literal" &&
+    (typeof ast.right.value === "boolean" || typeof ast.right.value === "string")
+  ) {
+    const key = ast.left.path[0],
+      literal = ast.right.value,
+      equal = ast.op === "==",
+      reference = ast.left.raw;
+    return (fields: Readonly<Record<string, unknown>>): ConditionResult => {
+      const value = own(fields, key);
+      if (value === undefined) return { kind: "inconclusive", reason: "missing-input", reference };
+      if (typeof value !== typeof literal) return { kind: "inconclusive", reason: "type-mismatch" };
+      return { kind: "known", value: equal ? value === literal : value !== literal };
+    };
+  }
+  return (fields: Readonly<Record<string, unknown>>) => evaluateCondition(condition, fields);
 }
 
 interface EvaluationField {
@@ -168,8 +237,8 @@ export function prepareOperation(
   ) {
     return unsupported;
   }
-  const visible = field?.visibleWhen === undefined ? undefined : parseCondition(field.visibleWhen);
-  const enabled = field?.enabledWhen === undefined ? undefined : parseCondition(field.enabledWhen);
+  const visible = field?.visibleWhen === undefined ? undefined : prepareGuard(field.visibleWhen);
+  const enabled = field?.enabledWhen === undefined ? undefined : prepareGuard(field.enabledWhen);
   const branches = event.branches?.map((branch) => ({
     id: branch.id,
     to: branch.to,
@@ -200,12 +269,12 @@ export function prepareOperation(
     }
     if (input.externalAvailability === false) return { kind: "denied", reason: "external-availability" };
     if (visible) {
-      const result = evaluateCondition(visible, input.fields);
+      const result = visible(input.fields);
       if (result.kind === "inconclusive") return { ...result, at: "visibleWhen" };
       if (!result.value) return { kind: "denied", reason: "visibility" };
     }
     if (enabled) {
-      const result = evaluateCondition(enabled, input.fields);
+      const result = enabled(input.fields);
       if (result.kind === "inconclusive") return { ...result, at: "enabledWhen" };
       if (!result.value) return { kind: "denied", reason: "enabled" };
     }

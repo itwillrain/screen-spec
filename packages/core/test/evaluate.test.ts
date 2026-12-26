@@ -1,3 +1,4 @@
+import { analyzeScreen } from "../src/analyze.js";
 import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { resolveDocument } from "../src/node.js";
@@ -35,7 +36,7 @@ describe("条件評価", () => {
     ['fields.role != "viewer"', {}, "missing-input"],
     ['fields.role != "viewer"', { role: null }, "type-mismatch"],
     ["fields.value == 0", { value: "0" }, "type-mismatch"],
-    ["fields.value > 0", { value: 1 }, "unsupported-expression"],
+    ["fields.value > 0", { value: "1" }, "type-mismatch"],
     ["event.value == true", {}, "unsupported-expression"],
     ["fields.value == 0.0.0", { value: 0 }, "invalid-expression"],
     ["fields.constructor == null", {}, "missing-input"],
@@ -254,9 +255,32 @@ describe("評価対象の境界", () => {
     });
   });
 
-  it("部分的に対応していない論理式で断定しない", () => {
+  it("数値の境界と論理積・論理和の優先順位を保持する", () => {
+    const expr = parseCondition("fields.n > 0 && fields.n <= 2 || fields.n >= 5 && fields.n < 7");
+    for (const n of [0, 1, 2, 3, 4, 5, 6, 7])
+      expect(evaluateCondition(expr, { n })).toEqual({ kind: "known", value: [1, 2, 5, 6].includes(n) });
     expect(
-      evaluateCondition(parseCondition("fields.a == true && fields.b == false"), { a: true, b: false }),
-    ).toMatchObject({ kind: "inconclusive", reason: "unsupported-expression" });
+      evaluateCondition(parseCondition("fields.a == true || fields.b == false"), { a: true }),
+    ).toMatchObject({ kind: "inconclusive", reason: "missing-input" });
+  });
+  it("先頭が偽でも後続の欠損・型違い・未対応式を拒否の証明にしない", () => {
+    const expr = parseCondition("fields.a == true && fields.b == false");
+    expect(evaluateCondition(expr, { a: false })).toMatchObject({
+      kind: "inconclusive",
+      reason: "missing-input",
+    });
+    expect(evaluateCondition(expr, { a: false, b: "false" })).toMatchObject({
+      kind: "inconclusive",
+      reason: "type-mismatch",
+    });
+    expect(evaluateCondition(expr, { a: true, b: false })).toEqual({ kind: "known", value: true });
+    const enabledWhen = "fields.a == true && event.b > 0";
+    expect(evaluateCondition(parseCondition(enabledWhen), { a: false, b: 1 })).toMatchObject({
+      kind: "inconclusive",
+      reason: "unsupported-expression",
+    });
+    expect(analyzeScreen({ fields: { complete: { type: "button", enabledWhen } } })).toContainEqual(
+      expect.objectContaining({ code: "unsupported-expression", where: "complete" }),
+    );
   });
 });
