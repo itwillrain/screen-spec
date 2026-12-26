@@ -1,3 +1,4 @@
+import { supportsCondition } from "./evaluate.js";
 // 状態機械（states/events）と API 連携式（apiBindings）の意味解析。
 //  - 未定義の状態参照は error（構造的な誤り）
 //  - initial の 0 個 / 複数、到達不能な状態、未定義参照（apiBinding / フィールド / route）は warning
@@ -350,7 +351,15 @@ function analyzeVisibility(s: ScreenLike, diagnostics: Diagnostic[]): void {
     for (const prop of ["visibleWhen", "enabledWhen"] as const) {
       const cond = asString((f as Record<string, unknown>)[prop]);
       if (!cond) continue;
-      const { errors, refs } = parseCondition(cond);
+      const { errors, refs, ast } = parseCondition(cond);
+      if (ast && errors.length === 0 && !supportsCondition(ast))
+        diagnostics.push({
+          severity: "warning",
+          code: "unsupported-expression",
+          message:
+            "この条件は画面データのRuntimeで評価できません。fields の単一項目とリテラルの ==、!=、および && を使用してください。",
+          where: key,
+        });
       for (const err of errors) {
         diagnostics.push({
           severity: "warning",
@@ -817,7 +826,15 @@ function analyzeStateMachine(s: ScreenLike, diagnostics: Diagnostic[]): void {
       } else {
         const condition = asString(branch.when);
         if (condition) {
-          const { errors, refs } = parseCondition(condition);
+          const { errors, refs, ast } = parseCondition(condition);
+          if (ast && errors.length === 0 && !supportsCondition(ast))
+            diagnostics.push({
+              severity: "warning",
+              code: "unsupported-expression",
+              message:
+                "この条件は画面データのRuntimeで評価できません。fields の単一項目とリテラルの ==、!=、および && を使用してください。",
+              where: `${key}.${branchPath}.when`,
+            });
           for (const error of errors)
             diagnostics.push({
               severity: "warning",

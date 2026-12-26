@@ -1223,7 +1223,7 @@ test("M35: explicit observations agree across verify, the runtime and viewer rep
   probe({ connected: true, pending: false, todo: "ready" });
   assert.equal(reads, 1);
   const { createScreenRuntime } = await import("@screen-spec/core/runtime");
-  const legacy = createScreenRuntime({
+  const model = {
     fields: {
       complete: {
         type: "button",
@@ -1232,9 +1232,24 @@ test("M35: explicit observations agree across verify, the runtime and viewer rep
       },
     },
     events: { submit: { trigger: "click", target: "complete", from: "idle", to: "saving" } },
-  });
-  for (const [, fields] of cases.slice(0, 8)) {
-    assert.equal(legacy.available("submit", { state: "idle", fields }).reason, "unsupported-expression");
+  };
+  const runtime = createScreenRuntime(model);
+  const { verifyOperationUnavailable } = await import("@screen-spec/core");
+  for (const [name, fields, expected] of cases) {
+    const input = { state: "idle", fields };
+    const actual = runtime.evaluate("submit", input);
+    const outcome = fields.pending === null ? "type-mismatch" : expected;
+    assert.equal(actual.kind === "inconclusive" ? actual.reason : actual.kind, outcome, name);
+    const report = verifyOperationUnavailable(model, "submit", {
+      state: "idle",
+      fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, [value]])),
+    });
+    assert.equal(
+      report.status,
+      outcome === "selected" ? "counterexample" : outcome === "denied" ? "verified" : "inconclusive",
+      name,
+    );
+    if (outcome === "selected") assert.equal(actual.to, "saving");
   }
   const defaults = compile(
     save(

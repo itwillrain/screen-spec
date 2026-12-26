@@ -1,3 +1,4 @@
+import { analyzeScreen } from "../src/analyze.js";
 import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { resolveDocument } from "../src/node.js";
@@ -254,9 +255,24 @@ describe("評価対象の境界", () => {
     });
   });
 
-  it("部分的に対応していない論理式で断定しない", () => {
-    expect(
-      evaluateCondition(parseCondition("fields.a == true && fields.b == false"), { a: true, b: false }),
-    ).toMatchObject({ kind: "inconclusive", reason: "unsupported-expression" });
+  it("先頭が偽でも後続の欠損・型違い・未対応式を拒否の証明にしない", () => {
+    const expr = parseCondition("fields.a == true && fields.b == false");
+    expect(evaluateCondition(expr, { a: false })).toMatchObject({
+      kind: "inconclusive",
+      reason: "missing-input",
+    });
+    expect(evaluateCondition(expr, { a: false, b: "false" })).toMatchObject({
+      kind: "inconclusive",
+      reason: "type-mismatch",
+    });
+    expect(evaluateCondition(expr, { a: true, b: false })).toEqual({ kind: "known", value: true });
+    const enabledWhen = "fields.a == true && fields.b > 0";
+    expect(evaluateCondition(parseCondition(enabledWhen), { a: false, b: 1 })).toMatchObject({
+      kind: "inconclusive",
+      reason: "unsupported-expression",
+    });
+    expect(analyzeScreen({ fields: { complete: { type: "button", enabledWhen } } })).toContainEqual(
+      expect.objectContaining({ code: "unsupported-expression", where: "complete" }),
+    );
   });
 });

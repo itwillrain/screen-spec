@@ -37,12 +37,12 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 - 入力の `fields` は **Effective Field Value** のスナップショット（既定値と Binding を解決した後）。評価器は原文の `default` を再適用しない。例えばユーザー編集の role が既定値に解決された場合は `viewer` を渡す。判定表の入力不足は、その解決を経ても値を取得できない時点を指す。
 - 現在状態、Actor の画面閲覧・Event 実行権限、操作対象の閲覧権限（change 操作では編集権限も）、表示・活性の条件を確認する。業務側で得た操作可否が必要なら `externalAvailability` に真偽を渡し、未取得なら `unknown` を明示する。省略は外部判定が不要な場合に限る。
 - 戻り値の `selected`（Branch ID・遷移先）、`denied`（操作不可と理由）、`no-match`、`inconclusive`（判定不能と理由・該当箇所）を区別する。期待値や API 結果を評価結果として扱わない。
-- M7 の比較は `fields.<id>` と文字列・真偽値・有限数・null の等価／不等価に限定する。型が異なる比較は判定不能。空文字・0・false・null は未指定とは別の値。論理演算、大小比較、他の参照 root、Component の Event、旧形式の権限は未対応として判定不能を返す。
+- M7 の比較は `fields.<id>` と文字列・真偽値・有限数・null の等価／不等価に限定する。型が異なる比較は判定不能。空文字・0・false・null は未指定とは別の値。`&&` は等価・不等価の比較を左から結合する。偽が確定しても残りの入力検査は省略しない。欠損・型違い・未対応は最初に見つかった理由で判定不能とし、拒否の証明に使わない。null と真偽値の比較も型違いとなる。専用DSLで明示的に null を拒否する場合とは区別する。検証時に未対応式を警告する。論理和、大小比較、他の参照 root、Component の Event、旧形式の権限は未対応として判定不能を返す。
 - 共有 Event の操作 Field が一意でなければ呼び出し側が指定する。Yabane の期間・試算・保存処理は評価器に移植しない。結果は画面仕様の単一 Event に関するものであり、UI 実装やサーバー認可、API 呼出後の遷移を検証したものではない。
 
 ## M8 の有限定義域と分岐診断
 
-`screen-spec diagnose <screen.yaml> <eventId> <domain.json>` は、検証済みの単一画面の Branched Event を対象に、明示された Input Domain の直積を列挙する opt-in コマンド。既存の v0.1 YAML や Fixture に新しいキーは追加しない。
+`screen-spec diagnose <screen.view.json> <eventId> <domain.json>` は、検証済みの単一画面の Branched Event を対象に、明示された Input Domain の直積を列挙する opt-in コマンド。既存の v0.1 YAML や Fixture に新しいキーは追加しない。
 
 [定義域の例](../../packages/cli/test/fixtures/overlap.domain.json) は次の通り。
 
@@ -83,7 +83,7 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 
 ### M9 の実行方法
 
-`screen-spec verify <screen.yaml> <eventId> <domain.json>` は、Input Domain の `state` を観測状態とし、指定した Event の操作開始が不可能であることを検証する。例えば [送信中の定義域](../../packages/cli/test/fixtures/submission.domain.json) を使って submit を検証する。YAML の `expects` とは独立した事前条件であり、新しい YAML キーは追加しない。
+`screen-spec verify <screen.view.json> <eventId> <domain.json>` は、Input Domain の `state` を観測状態とし、指定した Event の操作開始が不可能であることを検証する。例えば [送信中の定義域](../../packages/cli/test/fixtures/submission.domain.json) を使って submit を検証する。YAML の `expects` とは独立した事前条件であり、新しい YAML キーは追加しない。
 
 - M7 の Operation Availability を再利用し、分岐選択前に評価する。操作可能が確定していれば No Match や選択の判定不能でも反例。操作可否自体が判定不能なら、理由と入力例を返す。
 - 全入力で操作不可なら `verified`。操作可能な入力が1つでもあれば `counterexample`（探索上限に達していても反例を保持）。それ以外は `inconclusive`。判定結果と、列挙した範囲の `exhaustive` は別々に報告する。
@@ -94,7 +94,7 @@ M6.5 のテストは入力例と現行の契約の対応を確認する。M7 で
 
 ## M10 の分岐網羅率
 
-`screen-spec coverage <screen.yaml> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]` で指定した単一 Branched Event の Branch Coverage を算出する。[ユーザー編集の設定例](../../examples/pages/users/edit.edit.coverage.json) を使う。
+`screen-spec coverage <screen.view.json> <eventId> <coverage.json> <fixtures.yaml> [<fixtures.yaml> ...]` で指定した単一 Branched Event の Branch Coverage を算出する。[ユーザー編集の設定例](../../examples/pages/users/edit.edit.coverage.json) を使う。
 
 ```json
 {
