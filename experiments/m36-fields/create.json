@@ -1,0 +1,12 @@
+{
+  "id": "user-create",
+  "fields": {
+    "email": { "$ref": "../../examples/components/fields.yaml#/components/fields/EmailField" }
+  },
+  "apiBindings": {
+    "create": {
+      "openapi": { "operationId": "createUser", "specRef": "../../examples/openapi/users.yaml" },
+      "request": { "body": { "email": "{fields.email}" } }
+    }
+  }
+}

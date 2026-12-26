@@ -1243,3 +1243,80 @@ test("M35: explicit observations agree across verify, the runtime and viewer rep
     );
   }
 });
+
+test("M36: a shared email change reaches only bound inputs, requests and tests", async (t) => {
+  const { revision, impact, prepareInput } = await import("../../../experiments/m36-fields/email.mjs");
+  const save = fixture(t);
+  const before = await revision(50);
+  const after = await revision(100);
+  const renamed = await revision(50, "連絡先");
+  const expected = ["user-create.email", "user-edit.email"];
+  assert.deepEqual(impact(before, after), {
+    inputs: expected,
+    requests: ["createUser.email", "updateUserById.email"],
+    tests: ["user-create.email.length", "user-edit.email.length"],
+  });
+  assert.deepEqual(impact(before, renamed), {
+    inputs: expected,
+    requests: [],
+    tests: ["user-create.email.label", "user-edit.email.label"],
+  });
+  assert.deepEqual(impact(before, before), { inputs: [], requests: [], tests: [] });
+  for (const id of expected) {
+    const forms = [before, after, renamed].map((version) => {
+      const { attributes, source, observe } = prepareInput(version, id);
+      const ir = JSON.parse(cli(["compile", save("email.screen", source)]).stdout);
+      return { attributes, label: ir.views[0].label, submit: observe(ir) };
+    });
+    await t.test(id + ".label", () => {
+      assert.deepEqual(
+        forms.map((form) => form.label),
+        ["メールアドレス", "メールアドレス", "連絡先"],
+      );
+    });
+    await t.test(id + ".length", () => {
+      for (const [index, { attributes, submit }] of forms.entries()) {
+        const answers = index === 1 ? [true, true, true, true, false] : [true, true, false, false, false];
+        assert.equal(attributes.maxLength, index === 1 ? 100 : 50);
+        for (const [i, n] of [49, 50, 51, 100, 101].entries()) {
+          const email = "x".repeat(n - 5) + "@a.co";
+          assert.equal(email.length <= attributes.maxLength, answers[i]);
+          assert.equal(submit({ email }).kind, answers[i] ? "selected" : "denied", id + " " + n);
+        }
+      }
+    });
+    await t.test(id + ".format", () => {
+      for (const { attributes, submit } of forms) {
+        assert.equal(attributes.type, "email");
+        assert.equal(attributes.required, true);
+        for (const email of ["", "broken", "a@b", "a b@c.co"])
+          assert.equal(submit({ email, valid: true }).kind, "denied");
+        for (const fields of [{}, { email: null }, { email: 1 }])
+          assert.equal(submit(fields).kind, "inconclusive");
+      }
+    });
+  }
+});
+
+test("M36: report incompatible limits and cycles at their definitions", async () => {
+  const { revision, conflicts, catalog, apiDocument } =
+    await import("../../../experiments/m36-fields/email.mjs");
+  const api = apiDocument();
+  const email = api.components.schemas.UserInput.properties.email;
+  assert.equal(email.maxLength, undefined);
+  assert.deepEqual(conflicts(await revision(100), api), []);
+  email.maxLength = 50;
+  assert.deepEqual(conflicts(await revision(50), api), []);
+  assert.deepEqual(
+    conflicts(await revision(100), api),
+    ["createUser", "updateUserById"].map(
+      (op) =>
+        op +
+        ": fields.yaml#/components/fields/EmailField/validations/2/value (100) > users.yaml#/components/schemas/UserInput/properties/email/maxLength (50)",
+    ),
+  );
+  assert.equal(email.maxLength, 50);
+  const fields = catalog();
+  fields.components.fields.EmailField = { $ref: "#/components/fields/EmailField" };
+  await assert.rejects(revision(50, undefined, fields), /Circular .*fields.yaml#.*EmailField/);
+});
