@@ -44,7 +44,7 @@ export async function revision(limit, label, document = catalog()) {
   return { screens };
 }
 
-function requests(screen, key) {
+export function requests(screen, key) {
   const result = [];
   for (const { request, openapi } of Object.values(screen.apiBindings ?? {})) {
     for (const [property, expr] of Object.entries(request?.body ?? {})) {
