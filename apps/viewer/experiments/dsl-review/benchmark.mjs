@@ -1,3 +1,4 @@
+import { toViewerIr } from "@screen-spec/core/runtime";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -46,7 +47,7 @@ export function generate(count, examples, compile, dir, out) {
       after: { ...revision(base.after.source), description: base.after.description },
     };
     assert.notEqual(screen.revision, screen.after.revision);
-    items.push(item);
+    items.push({ ...item, fields: toViewerIr(screen.ir).items.map((view) => view.id) });
     screens[id] = screen;
     writeFileSync(resolve(folder, id + ".json"), JSON.stringify(screen));
   }

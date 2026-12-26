@@ -74,6 +74,12 @@ async function check(browser, url, width) {
     await click("変更前後で全手順を比較");
     await expect(page.locator(".point")).toContainText("70%");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "overflow");
+    await page.locator(".fixtures summary").click();
+    await expect(page.locator(".fixtures [data-fixture]")).toHaveCount(5);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "fixture overflow",
+    );
     await page.route("**/specs/manifest.json", (route) => route.fulfill({ json: [] }));
     await page.goto(url + "?screen=yabane-exchange");
     await expect(button("Aを読込")).toBeVisible();
@@ -103,6 +109,7 @@ async function main() {
     try {
       const url = server.resolvedUrls.local[0];
       for (const width of [1280, 320]) await check(browser, url, width);
+      await checkFixtures(browser, url);
       if (process.argv.includes("--scale")) await scale(browser, url);
     } finally {
       await browser.close();
@@ -133,5 +140,121 @@ async function scale(browser, url) {
       console.log(JSON.stringify(row));
     }
     console.log("summary", size, JSON.stringify(summary(rows)));
+  }
+}
+// Isolate the Yabane manifests without editing any source file or build output.
+async function checkFixtures(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const legacy = ["exchange", "weekly"];
+    let screens = [],
+      extra = [],
+      override;
+    const manifest = (name, files) =>
+      page.route("**/specs/" + name + ".json", (route) => route.fulfill({ json: files() }));
+    await manifest("manifest", () => screens.map((id) => "yabane/" + id + ".screen.yaml"));
+    await manifest("test-data-manifest", () => [
+      ...legacy.map((id) => "yabane/" + id + ".fixtures.yaml"),
+      ...extra,
+    ]);
+    await manifest("component-manifest", () => []);
+    await page.route("**/specs/invalid.fixtures.yaml", (route) =>
+      route.fulfill({ json: { testData: override } }),
+    );
+    const warnings = page.locator(".warnings li");
+    const nav = (id) => page.locator('[data-nav-id="yabane-' + id + '"]');
+    const open = async () => {
+      await page.goto(url);
+      await expect(nav("exchange")).toHaveCount(1);
+      await expect(nav("weekly")).toHaveCount(1);
+      await expect(page.locator("[data-nav-id]")).toHaveCount(screens.includes("matrix") ? 3 : 2);
+    };
+    const cases = {
+      exchange: {
+        appendCandidate: "candidateTaskCount=1 / replace=false",
+        replaceCandidate: "candidateTaskCount=1 / replace=true",
+      },
+      weekly: {
+        inherited: 'weeklyRate=""',
+        explicitZero: "weeklyRate=0",
+        overridden: "weeklyRate=50",
+        beforeStart: "weeklyRate=0",
+        afterEnd: "weeklyRate=0",
+      },
+    };
+    for (const keep of [
+      ["matrix", ...legacy],
+      ["matrix", "exchange"],
+      ["matrix", "weekly"],
+      ["matrix"],
+      [],
+    ]) {
+      screens = keep;
+      await open();
+      await expect(warnings).toHaveCount(0);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      for (const id of legacy) {
+        await nav(id).click();
+        const list = page.locator(".fixtures");
+        await list.locator("summary").click();
+        const expected = Object.entries(cases[id]);
+        await expect(list.locator("[data-fixture]")).toHaveCount(expected.length);
+        for (const [fixture, value] of expected) {
+          const row = list.locator('[data-fixture="' + fixture + '"]');
+          await expect(row.locator("p")).toHaveText(value);
+          await expect(row.locator("code")).toContainText("yabane/" + id + ".fixtures.yaml");
+        }
+        await expect(page.getByText("従来の仕様を開く（YAML）")).toHaveCount(keep.includes(id) ? 1 : 0);
+        const link = list.getByRole("button").first();
+        await link.click();
+        await expect(page.getByRole("dialog")).toHaveAccessibleDescription(
+          id === "exchange" ? /label candidateTaskCount/ : /number weeklyRate/,
+        );
+        await page.keyboard.press("Escape");
+        await expect(link).toBeFocused();
+      }
+    }
+    extra = ["invalid.fixtures.yaml"];
+    for (const [screen, fixtures, reason] of [
+      ["unknownScreen", [], /未知の画面/],
+      ["yabane-weekly", [{ id: "bad", expected: { fields: { notAField: 1 } } }], /未知のfield "notAField"/],
+      ["yabane-weekly", [{ id: "bad", params: { notAParam: 1 } }], /未知のparam "notAParam"/],
+      ["yabane-exchange", [{ id: "appendCandidate" }], /testData文書間で重複/],
+      ["yabane-weekly", [{ id: "same" }, { id: "same" }], /same.*重複/],
+    ]) {
+      override = { screen, fixtures };
+      await open();
+      await expect(warnings).toHaveCount(1);
+      await expect(warnings).toContainText(reason);
+      await expect(warnings).toContainText("invalid.fixtures.yaml");
+    }
+    // A field present only in the legacy document must not pass as a DSL field.
+    screens = ["matrix", ...legacy];
+    extra = [];
+    await page.route("**/specs/dsl/first.json", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const weekly = data.items.find((item) => item.id === "yabane-weekly");
+      weekly.fields = weekly.fields.filter((field) => field !== "weeklyRate");
+      await route.fulfill({ json: data });
+    });
+    await open();
+    await expect(warnings.filter({ hasText: /未知のfield "weeklyRate"/ })).toHaveCount(5);
+    await page.unroute("**/specs/dsl/first.json");
+    extra = ["invalid.fixtures.yaml"];
+    override = { screen: "yabane-weekly", fixtures: [{ id: "bad", expected: { fields: [] } }] };
+    await open();
+    await expect(page.getByRole("alert")).toContainText("invalid.fixtures.yaml");
+    await nav("weekly").click();
+    await expect(page.locator("[data-fixture]")).toHaveCount(5);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS Viewer fixture checks: five manifests, seven cases, invalid references and missing data",
+    );
+  } finally {
+    await context.close();
   }
 }

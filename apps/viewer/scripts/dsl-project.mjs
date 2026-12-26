@@ -1,3 +1,4 @@
+import { toViewerIr } from "@screen-spec/core/runtime";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,7 +31,7 @@ export function writeDslProject(out) {
     ]) {
       if (!example.ir) throw new Error(example.path + ": " + example.diagnostic.message);
       const item = { id, kind, title: example.ir.title };
-      items.push(item);
+      items.push({ ...item, fields: toViewerIr(example.ir).items.map((view) => view.id) });
       const screen = { ...item, ...example };
       if (items.length === 1) screens[id] = screen;
       else writeFileSync(resolve(out, id + ".json"), JSON.stringify(screen));

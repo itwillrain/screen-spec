@@ -1,10 +1,11 @@
+import { analyzeProject, analyzeTestData, type ProjectTestData } from "@screen-spec/core";
 import type { CompositionIr } from "@screen-spec/core/runtime";
 import type { Revision } from "../experiments/dsl-review/compare";
 import type { ScreenView } from "./screen-view";
 
 type Item = { id: string; title: string; kind: "csv" | "weekly" };
 export type DslScreen = Item & Revision<CompositionIr> & { ir: CompositionIr };
-export type DslProject = { items: Item[]; screens: Record<string, DslScreen> };
+export type DslProject = { items: (Item & { fields: string[] })[]; screens: Record<string, DslScreen> };
 export const folder = import.meta.env.BASE_URL + "specs/dsl/";
 export async function loadDsl(): Promise<DslProject> {
   const response = await fetch(folder + "first.json");
@@ -12,7 +13,13 @@ export async function loadDsl(): Promise<DslProject> {
   const project: DslProject = await response.json();
   if (
     !Array.isArray(project.items) ||
-    !project.items.every((item) => /^[a-z0-9-]+$/.test(item.id) && ["csv", "weekly"].includes(item.kind)) ||
+    !project.items.every(
+      (item) =>
+        /^[a-z0-9-]+$/.test(item.id) &&
+        ["csv", "weekly"].includes(item.kind) &&
+        Array.isArray(item.fields) &&
+        item.fields.every((id) => typeof id === "string" && id.length > 0),
+    ) ||
     new Set(project.items.map((item) => item.id)).size !== project.items.length
   )
     throw new Error("DSLの索引が不正です。");
@@ -58,4 +65,35 @@ export function legacyLocation() {
     params.get("mode") === "edit" ||
     ["tab", "field", "component", "instance", "design", "event", "api"].some((key) => params.has(key))
   );
+}
+
+// Keep transitions and events from legacy documents while resolving fixture
+// fields against the same compiled item IDs as the DSL testgen command.
+export function projectDiagnostics(
+  screens: ScreenView[],
+  documents: ProjectTestData[],
+  project?: DslProject,
+) {
+  const fields = new Map(
+    project?.items.map((item) => [item.id, Object.fromEntries(item.fields.map((id) => [id, {}]))]),
+  );
+  const inputs = screens.map(({ id, resolvedScreen }) => {
+    const compiled = fields.get(id);
+    if (!compiled) return { id, screen: resolvedScreen };
+    fields.delete(id);
+    return {
+      id,
+      screen: {
+        ...(resolvedScreen && typeof resolvedScreen === "object" ? resolvedScreen : {}),
+        fields: compiled,
+      },
+    };
+  });
+  for (const [id, compiled] of fields) inputs.push({ id, screen: { fields: compiled } });
+  return [
+    ...analyzeProject(inputs, documents),
+    ...documents.flatMap(({ testData, source }) =>
+      analyzeTestData(testData).map((issue) => ({ ...issue, where: source ?? issue.where })),
+    ),
+  ];
 }

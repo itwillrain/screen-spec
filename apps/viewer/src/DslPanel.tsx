@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { generateTestItems, type ProjectTestData } from "@screen-spec/core";
+import { toViewerIr } from "@screen-spec/core/runtime";
+import { memo, useState } from "react";
 import { Integrated } from "../experiments/dsl-review/integrated";
-import { SourceDialog, useReviewLocation } from "../experiments/dsl-review/navigation";
+import { SourceButton, SourceDialog, useReviewLocation } from "../experiments/dsl-review/navigation";
 import type { DslScreen } from "./dsl-directory";
 import "../experiments/dsl-review/review.css";
 
-export default function DslPanel({ screen }: { screen: DslScreen }) {
+export default function DslPanel({ screen, documents }: { screen: DslScreen; documents: ProjectTestData[] }) {
   const [reset, setReset] = useState(0);
   const { locate, close } = useReviewLocation([screen.kind], screen.kind);
   const { line, warning } = locate(screen);
@@ -18,6 +20,7 @@ export default function DslPanel({ screen }: { screen: DslScreen }) {
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
       <Integrated key={reset} name={screen.kind} ir={screen.ir} example={screen} />
       {line !== undefined && <SourceDialog example={screen} line={line} close={close} />}
+      <FixtureList screen={screen} documents={documents} />
       <details>
         <summary>コンパイル元を確認</summary>
         <pre>{screen.source}</pre>
@@ -25,3 +28,44 @@ export default function DslPanel({ screen }: { screen: DslScreen }) {
     </div>
   );
 }
+
+const FixtureList = memo(function FixtureList({
+  screen,
+  documents,
+}: {
+  screen: DslScreen;
+  documents: ProjectTestData[];
+}) {
+  const fixtures = documents.flatMap(({ testData, source }) => {
+    if (!testData || typeof testData !== "object" || !("screen" in testData) || testData.screen !== screen.id)
+      return [];
+    return generateTestItems({ id: screen.id }, testData)
+      .filter((item) => item.category === "fixture")
+      .map((item) => ({ item, source }));
+  });
+  if (!fixtures.length) return null;
+  const lines = new Map(toViewerIr(screen.ir).items.map((item) => [item.id, item.line]));
+  return (
+    <details className="fixtures">
+      <summary>初期表示の期待値 · {fixtures.length}件</summary>
+      <p>Fixtureに記載された期待値です。現在の操作結果とは独立しています。</p>
+      {fixtures.map(({ item, source }, index) => (
+        <section key={index} data-fixture={item.fixtureId}>
+          <h3>{item.title}</h3>
+          <code>
+            {source} · {item.fixtureId}
+          </code>
+          <p>{item.expected}</p>
+          {Object.keys(item.expectedFields ?? {}).map((id) => {
+            const line = lines.get(id);
+            return line ? (
+              <SourceButton key={id} name={screen.kind} example={screen} line={line} label={id + " の定義"} />
+            ) : (
+              <p key={id}>定義を特定できません · {id}</p>
+            );
+          })}
+        </section>
+      ))}
+    </details>
+  );
+});
