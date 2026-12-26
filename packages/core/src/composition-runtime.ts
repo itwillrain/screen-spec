@@ -1,6 +1,6 @@
 import { createScreenEngine, type ScreenIr } from "./ir-runtime.js";
 import { bindArray } from "./array-runtime.js";
-import { createFlowRuntime, type FlowIr } from "./flow-runtime.js";
+import { createBoundFlow, type FlowIr } from "./flow-runtime.js";
 
 type Binding =
   | ["label", string, string]
@@ -53,7 +53,7 @@ let instance = 0;
 export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) {
   const defaults = new Map(ir.drafts);
   const drafts = new Map(defaults);
-  const flows = new Map(ir.flows.map(([name, flow]) => [name, createFlowRuntime(flow)]));
+
   const arrays = new Map(
     ir.arrays.map((array) => {
       const rows = initial[array.array];
@@ -63,6 +63,15 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
     }),
   );
   const screen = ir.screen && createScreenEngine(ir.screen, initial);
+  const flows = new Map(
+    ir.flows.map(([name, flow]) => [
+      name,
+      createBoundFlow(name, flow, ir.views, defaults, (draft, value) => {
+        if (screen) screen.setFlag(draft, value);
+        else drafts.set(draft, value);
+      }),
+    ]),
+  );
   const fields = new Set(ir.screen?.data.map((f) => f.name));
   const flag = (name: string) => (screen ? screen.flag(name) : drafts.get(name));
   for (const [name, value] of Object.entries(initial)) {
@@ -132,32 +141,8 @@ export function createCompositionRuntime(ir: CompositionIr, initial: Data = {}) 
         return false;
     }
   }
-  // A flow-gated checkbox passed back to that flow is a choice about the
-  // current result. Only a committed reset of its count clears the choice.
-  const choices = ir.views.flatMap(({ binding: b }) => {
-    if (b[0] !== "checkbox") return [];
-    const [, flow, draft, count] = b;
-    if (!ir.views.some(({ binding: arg }) => arg[0] === "input" && arg[1] === flow && arg[4] === draft))
-      return [];
-    const resetBy = ir.flows
-      .find(([name]) => name === flow)?.[1]
-      .rules.filter(
-        (rule) =>
-          rule.kind === "input" &&
-          rule.writes.some(([key, op, value]) => key === count && op === "set" && value === 0),
-      )
-      .map((rule) => rule.name);
-    return [{ flow, draft, resetBy, initial: lookup(defaults, draft) }];
-  });
   function input(flow: string, name: string, payload: Data = {}) {
-    const result = lookup(flows, flow).input(name, payload);
-    if (result !== false)
-      for (const choice of choices) {
-        if (choice.flow !== flow || !choice.resetBy?.includes(name)) continue;
-        if (screen) screen.setFlag(choice.draft, choice.initial);
-        else drafts.set(choice.draft, choice.initial);
-      }
-    return result;
+    return lookup(flows, flow).input(name, payload);
   }
   function send(
     id: string,
