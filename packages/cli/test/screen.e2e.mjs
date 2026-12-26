@@ -1905,11 +1905,15 @@ test("user list passes the selected ID and user edit respects actor and target i
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const { adminContract, checkUpdate } = await import("../../../experiments/phase7/handoff.mjs");
   const { list, edit, api, fields } = await adminContract();
+  const { userDocument } = await import("../../../examples/pages/users/project.mjs");
+  const { parseYaml } = await import("@screen-spec/core");
   const root = "examples/pages/users/";
   function compile(name, screen) {
     const ir = JSON.parse(
       cli(["compile", root + name + ".screen", "--contracts", root + "contracts.tsv"]).stdout,
     );
+    const candidate = userDocument(name, ir);
+    assert.deepEqual(candidate, parseYaml(readFileSync(root + name + ".screen.yaml", "utf8")));
     checkAdminScreen(ir, screen, "Users");
     return ir;
   }
