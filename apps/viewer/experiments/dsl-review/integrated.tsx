@@ -1,3 +1,4 @@
+import { slot } from "./review-state";
 import { recorder } from "./trace";
 import {
   createCompiledRuntime,
@@ -7,7 +8,8 @@ import {
 } from "@screen-spec/core/runtime";
 import type { Revision } from "./compare";
 import { SourceButton } from "./navigation";
-import { useScenario } from "./scenario";
+import { CsvCheck, type CheckMemory } from "./csv-check";
+import { useScenario, type ScenarioMemory } from "./scenario";
 
 const keys = [
   ["a", "w1"],
@@ -53,7 +55,7 @@ function session(ir: CompositionIr) {
     return result;
   }
   let first: Pending | undefined, second: Pending | undefined;
-  function race(stage: number) {
+  function race(stage: number, success = false) {
     if (stage === 0) {
       first = start("read", "old");
       return first ? "Aを要求" : "読込要求なし";
@@ -68,12 +70,14 @@ function session(ir: CompositionIr) {
       return result === false ? "B成功を拒否" : "B成功を受理";
     }
     if (!first) throw new Error("Missing A");
-    const result = respond(first, "failure", { error: "obsolete" });
+    const result = success
+      ? respond(first, "success", { candidate: "obsolete", count: 2 })
+      : respond(first, "failure", { error: "obsolete" });
     first = undefined;
-    return result === false ? "Aの遅延失敗を拒否" : "A失敗を受理";
+    return "Aの遅延" + (success ? "成功" : "失敗") + (result === false ? "を拒否" : "を受理");
   }
   function stage() {
-    return !first ? 0 : second ? 2 : runtime.snapshot().flows.importCsv.state === "reading" ? 1 : 3;
+    return second ? 2 : !first ? 0 : runtime.snapshot().flows.importCsv.state === "reading" ? 1 : 3;
   }
   function readCsv(value: number | "failure" | "cancel") {
     const request = start("read", "sample");
@@ -131,6 +135,13 @@ function session(ir: CompositionIr) {
     };
     if (!weekly) {
       const count = runtime.read("candidateTaskCount");
+      const candidate = snap.flows.importCsv.data.candidate;
+      facts.採用候補 =
+        candidate === "fresh"
+          ? "B（fresh）"
+          : candidate === "obsolete"
+            ? "A（obsolete）"
+            : String(candidate ?? "未観測");
       facts.受信した候補数 = count === undefined ? "未観測" : String(count) + "件";
       facts.入替欄 = runtime.visible("replace") ? "表示" : "非表示";
       facts.入替 = runtime.read("replace") ? "あり" : "なし";
@@ -156,6 +167,12 @@ function session(ir: CompositionIr) {
     trace,
     race,
     stage,
+    canReplyA: () => Boolean(first && (second || stage() === 3)),
+    rejectRefresh() {
+      const request = start("refresh", "new");
+      if (request) second = request;
+      return request ? "Bを要求" : "再読込を拒否";
+    },
     runtime,
     observe,
     send,
@@ -168,16 +185,54 @@ function session(ir: CompositionIr) {
   };
 }
 
+function csvLine(source: string, event: Record<string, unknown>) {
+  const declaration =
+    event.send === "applyButton"
+      ? "input apply"
+      : event.send === "replace"
+        ? "checkbox replace"
+        : event.reply
+          ? "outcome " + event.reply
+          : event.cancel
+            ? "cancel " + event.cancel
+            : "input " + event.input;
+  const matches = source
+    .split(/\r?\n/)
+    .flatMap((line, i) => (line.trimStart().startsWith(declaration + " ") ? [i + 1] : []));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// The owner is the immutable loaded screen object. A new revision, reload
+// or another tab cannot inherit inputs. Rebuild the runtime from commands.
+type Memory = ScenarioMemory<ReturnType<typeof session>> & CheckMemory;
+const reviews = new WeakMap<object, Memory>();
+export function csvMemory(screen: object, reset = false) {
+  if (reset) reviews.delete(screen);
+  let memory = reviews.get(screen);
+  if (!memory) {
+    memory = { steps: slot(), review: slot(), check: slot(), comparison: slot() };
+    reviews.set(screen, memory);
+  }
+  return memory;
+}
+
 export function Integrated({
+  memory,
   name,
   ir,
   example,
 }: {
+  memory?: Memory;
   name: "csv" | "weekly";
   ir: CompositionIr;
   example: Revision<CompositionIr>;
 }) {
-  const { session: live, perform, last, history } = useScenario(ir, example, session);
+  const {
+    session: live,
+    perform,
+    last,
+    history,
+  } = useScenario(ir, example, session, name === "csv" ? csvLine : undefined, memory);
   const { runtime } = live;
   const facts = live.observe();
   const inside = name === "weekly" && runtime.get("assignments", keys[0], "inPeriod") === true;
@@ -187,6 +242,18 @@ export function Integrated({
     const { id, label, binding, line } = view;
     if (!binding || !label || !runtime.visible(id)) return null;
     const enabled = runtime.available(id);
+    const rule =
+      binding[0] === "input"
+        ? ir.flows
+            .find(([flow]) => flow === binding[1])?.[1]
+            .rules.find((r) => r.name === binding[2] && r.kind === "input")
+        : undefined;
+    const blocked =
+      rule && !rule.from.includes(facts.状態)
+        ? "必要な状態は " + rule.from.join(" / ") + " です。"
+        : rule?.positive && runtime.snapshot().flows[binding[1]]?.data[rule.positive] === 0
+          ? rule.positive + " > 0 を満たしていません。"
+          : "";
     const link = (
       <SourceButton name={name} example={example} line={line ?? undefined} label={label + "の定義"} />
     );
@@ -269,9 +336,19 @@ export function Integrated({
             {!enabled && name === "csv" && (
               <aside>
                 <strong>
-                  現在は {facts.状態}、候補は{facts.受信した候補数}です。反映できません。
+                  現在は {facts.状態}、候補は{facts.受信した候補数}です。{blocked}反映できません。
                 </strong>
-                <SourceButton name={name} example={example} line={line ?? undefined} />
+                <div className="actions">
+                  <SourceButton name={name} example={example} line={line ?? undefined} />
+                  {rule && (
+                    <SourceButton
+                      name={name}
+                      example={example}
+                      line={csvLine(example.source, { input: rule.name })}
+                      label="反映条件の定義へ"
+                    />
+                  )}
+                </div>
               </aside>
             )}
           </div>
@@ -296,6 +373,19 @@ export function Integrated({
           >
             {raceLabel}
           </button>
+          {live.canReplyA() && (
+            <>
+              <button onClick={() => perform("A成功（遅延）", (s) => s.race(3, true))}>A成功（遅延）</button>
+              {stage === 2 && (
+                <button onClick={() => perform("A失敗（遅延）", (s) => s.race(3))}>A失敗（遅延）</button>
+              )}
+            </>
+          )}
+          {stage === 0 && facts.状態 === "preview" && (
+            <button onClick={() => perform("候補確認中に再読込", (s) => s.rejectRefresh())}>
+              候補確認中に再読込
+            </button>
+          )}
           {stage === 0 && (
             <>
               <button onClick={() => perform("0件を受信", (s) => s.readCsv(0))}>0件を受信</button>
@@ -316,6 +406,18 @@ export function Integrated({
         </div>
       )}
       {live.viewer.items.map(render)}
+      {name === "csv" &&
+        live.viewer.items.map((button) =>
+          button.id === "applyButton" ? (
+            <CsvCheck
+              key={button.id}
+              viewer={live.viewer}
+              button={button}
+              example={example}
+              memory={memory}
+            />
+          ) : null,
+        )}
       {name === "weekly" && (
         <>
           <div className="actions">

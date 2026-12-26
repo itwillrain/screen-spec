@@ -1,7 +1,9 @@
+import { legacyReview } from "./compatibility";
 import { test, expect } from "@playwright/test";
 const csv = "/?screen=yabane-exchange&tab=verify&event=apply";
 
 test("反例と記録の位置を保ち、定義とテスト項目を往復する", async ({ page }) => {
+  await legacyReview(page);
   await page.goto(csv);
   const run = page.getByRole("button", { name: "検証する" });
   await page.getByText("候補あり・なし").click();
@@ -37,6 +39,7 @@ test("反例と記録の位置を保ち、定義とテスト項目を往復す�
 });
 
 test("打ち切りと判定不能を分け、イベント別に入力と結果を復元する", async ({ page }) => {
+  await legacyReview(page);
   await page.goto(csv);
   const input = page.getByLabel("入力条件（JSON）");
   await expect(input).toBeHidden();
@@ -58,16 +61,9 @@ test("打ち切りと判定不能を分け、イベント別に入力と結果�
 });
 
 test("問題一覧から診断のある項目を開ける", async ({ page }) => {
-  await page.route("**/yabane/exchange.screen.yaml", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      body: (await response.text()).replace(
-        "visibleWhen: fields.candidateTaskCount",
-        "visibleWhen: fields.missing",
-      ),
-    });
-  });
+  await legacyReview(page, (text) =>
+    text.replace("visibleWhen: fields.candidateTaskCount", "visibleWhen: fields.missing"),
+  );
   await page.goto("/");
   const problems = page.getByRole("region", { name: "問題一覧" });
   await problems
@@ -79,6 +75,7 @@ test("問題一覧から診断のある項目を開ける", async ({ page }) => 
 
 test("項目詳細を閉じて編集した入力に戻り、未検査がある反例も区別する", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 820 });
+  await legacyReview(page);
   await page.goto(csv);
   await page.getByText("入力条件を編集").click();
   const input = page.getByLabel("入力条件（JSON）");
@@ -101,13 +98,7 @@ test("項目詳細を閉じて編集した入力に戻り、未検査がある�
 });
 
 test("仕様エラーがある画面では検証を止めて診断を案内する", async ({ page }) => {
-  await page.route("**/yabane/exchange.screen.yaml", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      body: (await response.text()).replace("type: checkbox", "type: nonexistent"),
-    });
-  });
+  await legacyReview(page, (text) => text.replace("type: checkbox", "type: nonexistent"));
   await page.goto(csv);
   await expect(page.getByText(/画面仕様にエラーがあるため/)).toBeVisible();
   await expect(page.getByRole("button", { name: "検証する" })).toHaveCount(0);

@@ -4,7 +4,7 @@ import { memo, useMemo, useState, useLayoutEffect } from "react";
 import { AuditReview } from "./AuditReview";
 import { RoleReview } from "./RoleReview";
 import { Matrix } from "./Matrix";
-import { Integrated } from "../experiments/dsl-review/integrated";
+import { Integrated, csvMemory } from "../experiments/dsl-review/integrated";
 import {
   replaceFieldLocation,
   SourceButton,
@@ -41,8 +41,20 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       ) : tab === "problems" ? (
         <p role="status">旧YAMLの診断は利用できません。Fixtureの参照は画面一覧の横断警告で確認できます。</p>
       ) : null}
-      <p>応答は模擬データです。別の画面に移動すると操作履歴を消去します。</p>
-      <button onClick={() => setReset((n) => n + 1)}>初期状態に戻す</button>
+      <p>
+        応答は模擬データです。
+        {screen.kind === "csv"
+          ? "操作履歴はこのタブでのみ保持し、再読み込みで消去します。"
+          : "別の画面に移動すると操作履歴を消去します。"}
+      </p>
+      <button
+        onClick={() => {
+          if (screen.kind === "csv") csvMemory(screen, true);
+          setReset((n) => n + 1);
+        }}
+      >
+        初期状態に戻す
+      </button>
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
       {screen.kind === "observation" ? (
         <Observation key={reset} screen={screen} />
@@ -53,7 +65,13 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       ) : screen.kind === "matrix" ? (
         <Matrix key={reset} ir={screen.ir} />
       ) : (
-        <Integrated key={reset} name={screen.kind} ir={screen.ir} example={screen} />
+        <Integrated
+          memory={screen.kind === "csv" ? csvMemory(screen) : undefined}
+          key={reset}
+          name={screen.kind}
+          ir={screen.ir}
+          example={screen}
+        />
       )}
       {line !== undefined && <SourceDialog example={screen} line={line} close={close} />}
       <FixtureList screen={screen} documents={documents} />

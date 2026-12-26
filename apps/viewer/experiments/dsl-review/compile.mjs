@@ -71,6 +71,20 @@ export function prepareScreens(dir, external) {
   return {
     csv: {
       ...csv,
+      alternatives: external
+        ? []
+        : [
+            candidate(
+              csv,
+              "composition-v1",
+              "reset candidate, count, error\n      start parseCsv",
+              "reset candidate, error\n      start parseCsv",
+              "入替解除漏れ（読込時の件数リセットを削除）",
+              dir,
+              false,
+            ),
+            candidate(csv, "composition-v1", '"計画に反映"', '"計画へ反映"', "文言のみ変更", dir, false),
+          ],
       after: candidate(
         csv,
         "composition-v1",
