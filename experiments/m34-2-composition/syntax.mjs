@@ -19,7 +19,10 @@ function compile(text) {
 }
 function flow() {
   const [, states, body] = csv.match(/flow importCsv \{\n    state \{ initial (.+) \}\n([\s\S]*?)\n  \}/);
-  const initial = new Map([...body.matchAll(/field (\w+) \S+ (\S+)/g)].map((m) => [m[1], m[2]]));
+  // Let the compiler resolve compact defaults. Omit rules during this first pass.
+  const header = "screen exchange " + states.replaceAll(",", "") + "\n";
+  const declarations = body.slice(0, body.indexOf("rules"));
+  const initial = new Map(compile(header + declarations).fields);
   const [, rule, condition] = body.match(/rules \{ (\w+) = (.+) \}/);
   const expanded = body
     .replace(/    rules .+\n/, "")
@@ -30,11 +33,11 @@ function flow() {
         .split(", ")
         .map((k) => {
           assert.ok(initial.has(k));
-          return verb === "reset" ? "set " + k + " " + initial.get(k) : "copy " + k;
+          return verb === "reset" ? "set " + k + " " + JSON.stringify(initial.get(k)) : "copy " + k;
         })
         .join("\n"),
     );
-  const source = "screen exchange " + states.replaceAll(",", "") + "\n" + expanded;
+  const source = header + expanded;
   assert.deepEqual(compile(source), compile(read("examples/yabane/exchange.screen")));
   console.log("CSV flow IR matches");
 }

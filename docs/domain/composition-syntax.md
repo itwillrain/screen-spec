@@ -2,27 +2,47 @@
 
 [統合設計 #186](screen-composition.md) のA案に基づく記法レビュー。[移行 #116](https://github.com/itwillrain/screen-spec/issues/116) の対象。各画面を一つの .screen にまとめる方針は採用済み。以下は構文候補で、現行CLIに直接渡すことはできない。
 
+## 項目は 名前: 型、初期値は = で書く
+
+型を一度書けばよい場所では field を省く。draft は編集中の値を識別するため残す。文字列は string、真偽値は bool で揃える。型と初期値が別の意味を持つときは片方を省略しない。
+
+| 用途               | これまで                        | 推奨                             |
+| ------------------ | ------------------------------- | -------------------------------- |
+| フローの件数       | `field count count 0`           | `count = 0`                      |
+| フローの任意文字列 | `field candidate text? null`    | `candidate: string?`             |
+| フローの要求引数   | `csv:text`                      | `csv: string`                    |
+| 配列の外部入力     | `field inPeriod boolean`        | `inPeriod: bool`                 |
+| 配列の下書き       | `draft override percent?`       | `draft override: percent?`       |
+| 画面の下書き       | `draft { agreed bool = false }` | `draft { agreed: bool = false }` |
+| モデルの配列       | `items Item[]`                  | `items: Item[]`                  |
+
+**型を省けるのはフローの初期値が一意に型を決める場合だけ。** 非負整数は count（0〜4,294,967,295）、真偽値は bool、引用符で囲む文字列は string。名前には依存しない。型を明示するなら `amount: count = 0` と書く。null だけでは型が決まらない。フローの任意項目は初期値を省くと null になる。内部の初期値は受信済みの値に数えない。
+
+配列の `percent?` は週指定なしを表す。null の代入は受け付けない。画面や配列では同じ0が int、money、percent などを表せるため型を明示する。既存の単体構文も読み取れる。実行時の型タグと生成形式は維持する。
+
+単体の[CSV](../../examples/yabane/exchange.screen)・[週別](../../examples/yabane/weekly.screen)と通常画面の型宣言は実行できる。以下の統合例の flow・array の入れ子、reset などは引き続き設計案。
+
 ## CSV取り込み
 
 **「候補がある」と「反映できる」を分ける。** チェックボックスと操作が参照する件数条件は hasTasks に一度だけ書く。状態と引数の検査は apply の呼び出しに任せる。
 
 ```text
 screen Exchange "CSV取り込み" {
-  draft { replaceExisting bool = false }
+  draft { replaceExisting: bool = false }
 
   flow importCsv {
     state { initial idle, reading, preview, failed, applied }
-    field candidate text? null
-    field count count 0
-    field error text? null
+    candidate: string?
+    count = 0
+    error: string?
     rules { hasTasks = count > 0 }
 
     input read from idle, preview, failed, reading -> reading
       reset candidate, count, error
-      start parseCsv reject csv:text
+      start parseCsv reject csv: string
 
     input refresh from reading -> reading
-      start parseCsv latest csv:text
+      start parseCsv latest csv: string
 
     cancel cancelRead from reading -> idle
 
@@ -34,7 +54,7 @@ screen Exchange "CSV取り込み" {
 
     input apply from preview -> applied
       require hasTasks
-      request updatePlan candidate replace:bool
+      request updatePlan candidate replace: bool
   }
 
   group import {
@@ -54,7 +74,7 @@ screen Exchange "CSV取り込み" {
 | copy は同名項目をまとめる                 | 片方でも欠損・型違いなら全体を拒否し、要求を保持する。応答の全項目を自動コピーしない                                          |
 | received.count を残す                     | 内部値は初期状態でも0。受信前は値なし、0件成功時は数値0。どちらでも入替欄は非表示                                             |
 | hasTasks を共用する                       | 正数でも反映後は再実行不可。操作可否をそのまま可視性に使うと引数や状態に表示が引きずられる                                    |
-| importCsv と replaceExisting を省略しない | 入力の所属と、クリック時に渡す引数を一行で特定できる。replace:bool はフロー入力の型、replaceExisting は画面の下書き           |
+| importCsv と replaceExisting を省略しない | 入力の所属と、クリック時に渡す引数を一行で特定できる。replace: bool はフロー入力の型、replaceExisting は画面の下書き          |
 | reject と latest を明示する               | 同じ解析先でも多重操作の扱いが異なる。updatePlan は通知のみで、applied は要求発行までを表す                                   |
 
 ## 週別アサイン
@@ -66,9 +86,9 @@ screen Weekly "週別アサイン" {
   state { initial editing, applied }
 
   array assignments key (member, week) {
-    field standard percent
-    field inPeriod boolean
-    draft override percent?
+    standard: percent
+    inPeriod: bool
+    draft override: percent?
     editable inPeriod
     derive shown = if inPeriod then override else 0
     derive effective = if inPeriod then (override ?? standard) else 0

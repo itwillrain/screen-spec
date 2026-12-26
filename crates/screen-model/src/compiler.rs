@@ -88,12 +88,26 @@ impl Model {
                 }
                 continue;
             }
+            // Both spellings feed the same symbol table and type checks.
+            let compact;
+            let parts = if let Some((left, ty)) = text.split_once(':') {
+                let mut names = left.split_whitespace();
+                let (kind, name) = match (names.next(), names.next(), names.next()) {
+                    (Some(name), None, None) => ("field", name),
+                    (Some("draft"), Some(name), None) => ("draft", name),
+                    _ => return Err(error("syntax", line, text)),
+                };
+                compact = [kind, name, ty.trim()];
+                &compact[..]
+            } else {
+                parts.as_slice()
+            };
             let Some(&id) = parts.get(1) else { return Err(error("syntax", line, text)) };
             if !identifier(id) || !names.insert(id) {
                 return Err(error("name", line, id));
             }
-            match parts.as_slice() {
-                ["field", _, "boolean"] => { fields.insert(id.to_owned(), Type::Boolean); }
+            match parts {
+                ["field", _, "bool" | "boolean"] => { fields.insert(id.to_owned(), Type::Boolean); }
                 ["field", _, "percent"] => { fields.insert(id.to_owned(), Type::Percent); }
                 ["draft", _, "percent?"] if draft.is_none() => {
                     draft = Some(id.to_owned());
