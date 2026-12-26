@@ -190,6 +190,7 @@ it.each(["vim-lsp", "standard"])(
         });
       }
       for (const [sample, action] of [
+        ["../yabane/screens/matrix", "openMatrix"],
         ["audit/log", "search"],
         ["permissions/role-list", "search"],
         ["permissions/role-detail", "showUsers"],
@@ -242,67 +243,14 @@ it.each(["vim-lsp", "standard"])(
           textDocument: query.textDocument,
         });
       }
-      if (name === "vim-lsp") return;
-      async function open(path: string, transform = (s: string) => s) {
-        const uri = new URL(path, root);
-        const text = transform(readFileSync(uri, "utf8"));
-        const doc = TextDocument.create(uri.href, "yaml", 1, text);
-        await client.sendNotification(DidOpenTextDocumentNotification.type, {
-          textDocument: { uri: uri.href, text, version: 1, languageId: "yaml" },
-        });
-        return {
-          textDocument: { uri: uri.href },
-          text,
-          at: (needle: string) => doc.positionAt(text.indexOf(needle)),
-        };
-      }
-      const form = await open(
-        "packages/vscode/test/fixtures/form.screen.yaml",
-        (s) => "# 保存📅\r\n" + s.replaceAll("\n", "\r\n").replace("eventId: saveForm", "eventId: badEvent"),
-      );
-      const pos = { textDocument: form.textDocument, position: form.at("badEvent") };
-      expect(await client.sendRequest(CompletionRequest.type, pos)).toEqual([
-        expect.objectContaining({ label: "saveForm" }),
-      ]);
-      await expect
-        .poll(() =>
-          sent
-            .at(-1)
-            ?.diagnostics.some(
-              (d) => d.range.start.line === pos.position.line && d.message.includes("badEvent"),
-            ),
-        )
-        .toBe(true);
-      await client.sendNotification(DidChangeTextDocumentNotification.type, {
-        textDocument: { ...form.textDocument, version: 2 },
-        contentChanges: [{ text: form.text.replace("badEvent", "saveForm") }],
+      const retired = { uri: new URL("retired.screen.yaml", root).href };
+      await client.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { ...retired, languageId: "yaml", version: 1, text: "screen: invalid" },
       });
-      await expect.poll(() => sent.at(-1)?.version).toBe(2);
-      expect(sent.at(-1)?.diagnostics).toEqual([]);
-      const edit = await open("packages/vscode/test/fixtures/reference.screen.yaml");
-      const fields = await open("examples/components/fields.yaml", (s) => "\n\n" + s);
-      expect(
-        await client.sendRequest(DefinitionRequest.type, {
-          textDocument: edit.textDocument,
-          position: edit.at("EmailField"),
-        }),
-      ).toMatchObject({ ...fields.textDocument, range: { start: fields.at("EmailField") } });
-      await expect.poll(() => sent.find((p) => p.uri === edit.textDocument.uri)?.diagnostics).toEqual([]);
-      await client.sendNotification(DidChangeTextDocumentNotification.type, {
-        textDocument: { ...fields.textDocument, version: 2 },
-        contentChanges: [{ text: fields.text.replace("EmailField", "Removed") }],
-      });
-      await expect
-        .poll(() => sent.some((p) => p.uri === edit.textDocument.uri && p.diagnostics.length > 0))
-        .toBe(true);
-      await client.sendNotification(DidChangeTextDocumentNotification.type, {
-        textDocument: { ...fields.textDocument, version: 3 },
-        contentChanges: [{ text: fields.text }],
-      });
-      await expect
-        .poll(() => sent.filter((p) => p.uri === edit.textDocument.uri).at(-1)?.diagnostics)
-        .toEqual([]);
-      expect(sent.some((p) => p.uri === fields.textDocument.uri)).toBe(false);
+      const oldQuery = { textDocument: retired, position: { line: 0, character: 0 } };
+      expect(await client.sendRequest(CompletionRequest.type, oldQuery)).toEqual([]);
+      expect(await client.sendRequest(DefinitionRequest.type, oldQuery)).toBeNull();
+      expect(sent.some((p) => p.uri === retired.uri)).toBe(false);
     } finally {
       client.dispose();
       proc.kill();

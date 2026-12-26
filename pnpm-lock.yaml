@@ -113,9 +113,6 @@ importers:
 
   packages/vscode:
     devDependencies:
-      '@screen-spec/core':
-        specifier: workspace:*
-        version: link:../core
       '@types/vscode':
         specifier: 1.95.0
         version: 1.95.0

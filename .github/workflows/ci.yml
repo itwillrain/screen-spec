@@ -52,10 +52,29 @@ jobs:
       - name: Install dependencies
         if: steps.changes.outputs.markdown != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
-
       - name: Check formatting, lint, types, dependencies and tests
         if: steps.changes.outputs.markdown != 'true'
         run: pnpm run check:ci
+      - name: Exercise DSL editors and measure incremental diagnostics
+        if: github.event_name == 'pull_request' && steps.changes.outputs.markdown != 'true'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- packages/vscode/; then exit 0; fi
+          for i in {1..7}; do node --import tsx packages/vscode/test/measure.ts 300; done
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends neovim
+          nvim --version | head -1
+          timeout 60s nvim --headless -u NONE -i NONE -c 'luafile packages/vscode/test/neovim.lua'
+          if ! command -v code; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o "$RUNNER_TEMP/ms.asc"
+            test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/ms.asc" | awk -F: '$1=="fpr"{print $10}')" = BC528686B50D79E339D3721CEB3E94ADBE1229CF
+            gpg --dearmor < "$RUNNER_TEMP/ms.asc" | sudo tee /usr/share/keyrings/vscode.gpg > /dev/null
+            echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/vscode.gpg] https://packages.microsoft.com/repos/code stable main' | sudo tee /etc/apt/sources.list.d/vscode.list
+            sudo apt-get update -qq
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y code
+          fi
+          code --version
+          timeout 90s xvfb-run -a /usr/share/code/code --disable-gpu --disable-extensions --user-data-dir="$RUNNER_TEMP/code" --extensions-dir="$RUNNER_TEMP/addons" --extensionDevelopmentPath="$PWD/packages/vscode" --extensionTestsPath="$PWD/packages/vscode/test/host.cjs" "$PWD"
+          grep -Fx "VS Code Screen Spec OK" "$RUNNER_TEMP/editor-result"
 
       - name: Check the built CLI against the offline compiler
         if: steps.changes.outputs.markdown != 'true'

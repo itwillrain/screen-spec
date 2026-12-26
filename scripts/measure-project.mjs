@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { generateScreenModule, parseYaml, resolveRefs } from "@screen-spec/core";
-import { ScreenSource, diagnose } from "../packages/vscode/src/language.ts";
+import { generateScreenModule, parseYaml, resolveRefs, validateSpec } from "@screen-spec/core";
+
 import { project, checkImpact } from "./project-scale.mjs";
 
 const count = Number(process.argv[2]);
@@ -27,13 +27,13 @@ if (process.argv[3] === "impact") {
     const cache = new Map();
     const start = performance.now();
     for (const uri of urls) {
-      const source = new ScreenSource(load(uri));
+      const source = load(uri);
       cache.set(uri, source);
-      assert.deepEqual(await diagnose(source, uri, load), []);
+      assert.deepEqual((await validateSpec(source, uri, load)).issues, []);
     }
     const initial = performance.now() - start;
     const uri = urls.at(-1);
-    const text = cache.get(uri).text;
+    const text = cache.get(uri);
     const fault = text.replace("eventId: apply27", "eventId: typo");
     const corrected = text.replace(
       "eventId: apply27\n      enabledWhen: fields.candidateTaskCount != 0",
@@ -43,20 +43,20 @@ if (process.argv[3] === "impact") {
     const times = [];
     for (let i = 0; i < 10; i++) {
       const t0 = performance.now();
-      const bad = new ScreenSource(fault);
+      const bad = fault;
       cache.set(uri, bad);
-      const issues = await diagnose(bad, uri, load);
+      const issues = (await validateSpec(bad, uri, load)).issues;
       const t1 = performance.now();
       assert.equal(issues.length, 1);
       assert.match(issues[0].message, /typo/);
       const t2 = performance.now();
-      const good = new ScreenSource(corrected);
+      const good = corrected;
       cache.set(uri, good);
-      const result = await diagnose(good, uri, load);
+      const result = (await validateSpec(good, uri, load)).issues;
       const t3 = performance.now();
       assert.deepEqual(result, []);
       const t4 = performance.now();
-      const { screen } = await resolveRefs(parseYaml(good.text), uri, load);
+      const { screen } = await resolveRefs(parseYaml(good), uri, load);
       const output = generateScreenModule(screen);
       const t5 = performance.now();
       assert.equal(screen.fields.applyButton27.enabledWhen, "fields.candidateTaskCount == 1");

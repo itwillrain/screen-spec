@@ -72,49 +72,17 @@ function document(path: string) {
     getWordRangeAtPosition: () => undefined,
   };
 }
-it("拡張が補完・F12を登録し、参照元は未保存の変更で再診断される", async () => {
-  const screen = document("../packages/vscode/test/fixtures/reference.screen.yaml");
-  const shared = document("components/fields.yaml");
-  host.documents.push(screen, shared);
+it("画面プロバイダをDSLだけに登録する", () => {
   const subscriptions: ExtensionContext["subscriptions"] = [];
   activate({ subscriptions, extensionPath: dir } as ExtensionContext);
   try {
-    const completion = host.completion.mock.calls[0][1];
-    const definition = host.definition.mock.calls[0][1];
-    expect(
-      completion.provideCompletionItems(screen, screen.text.indexOf("eventId: submit") + 10),
-    ).toContainEqual(expect.objectContaining({ label: "submit" }));
-    expect(await definition.provideDefinition(screen, screen.text.indexOf("EmailField"))).toMatchObject({
-      uri: shared.uri,
-      position: shared.text.indexOf("EmailField:"),
-    });
-    await vi.waitFor(() => expect(host.report).toHaveBeenCalledTimes(1), { timeout: 5000 });
-    const change = host.change.mock.calls[0][0];
-    shared.text = shared.text.replace("EmailField:", "Removed:");
-    shared.version++;
-    change({ document: shared, contentChanges: [{}] });
-    await vi.waitFor(
-      () =>
-        expect(host.report).toHaveBeenLastCalledWith(
-          screen.uri,
-          expect.arrayContaining([
-            expect.objectContaining({ message: expect.stringContaining("[resolve]") }),
-          ]),
-        ),
-      { timeout: 5000 },
-    );
-    shared.text = shared.text.replace("Removed:", "EmailField:");
-    shared.version++;
-    change({ document: shared, contentChanges: [{}] });
-    await vi.waitFor(() => expect(host.report).toHaveBeenCalledTimes(3), { timeout: 5000 });
-    expect(host.report.mock.calls[2][1]).toEqual(host.report.mock.calls[0][1]);
-    host.close.mock.calls[0][0](screen);
-    expect(host.remove).toHaveBeenCalledWith(screen.uri);
+    for (const provider of [host.completion, host.definition]) {
+      expect(provider.mock.calls.map(([selector]) => selector.pattern)).toEqual(["**/*.screen"]);
+    }
   } finally {
     for (const item of subscriptions) item?.dispose?.();
   }
 });
-
 it("VS Code の .screen で修正、補完、定義移動が同じ解析結果を使う", async () => {
   vi.clearAllMocks();
   const doc = document("yabane/screens/weekly.screen");
@@ -178,6 +146,7 @@ it("VS Code の .screen で修正、補完、定義移動が同じ解析結果�
 
 it.each([
   ["weekly", "editable inPeriod", "unknown-name"],
+  ["screens/matrix", "-> openMatrix", "action"],
   ["screens/weekly", "bind cell.override", "not-draft"],
   ["screens/exchange", "importCsv.received.count", "unknown-received"],
   ["exchange", "copy count", "unknown-field"],
