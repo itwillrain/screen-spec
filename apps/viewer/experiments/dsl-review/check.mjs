@@ -29,6 +29,10 @@ export async function check(url) {
       await expect(timeline).toContainText(count + "手を再生し、すべての結果と表示値が一致");
       expect(page.url()).toBe(before);
     };
+    const revision = page.getByRole("region", { name: "仕様変更の比較" });
+    const compare = "変更前後で全手順を比較";
+    const point = revision.locator(".point");
+    await expect(button(compare)).toBeDisabled();
     const jump = "DSLの定義へ";
     const noJump = () => expect(button(jump)).toHaveCount(0);
     const visit = async (reason, path, declaration, escape = false) => {
@@ -88,10 +92,12 @@ export async function check(url) {
     await page.goForward();
     await expect(page.getByRole("dialog")).toHaveAccessibleDescription("when count > 0");
     await press("理由に戻る");
+    await expect(button(jump)).toBeFocused();
     await expect(page.getByRole("checkbox")).toBeChecked();
 
     await expect(comparison).toContainText("なし → あり");
     await press("前の手順");
+    await expect(comparison).toContainText("1手目");
     await replay(1, true);
     await expect(page.getByRole("checkbox")).toBeChecked();
     await press("次の手順");
@@ -127,6 +133,19 @@ export async function check(url) {
     await fact("受信した候補数", "未観測");
     await expect(button("反映を試す")).toBeDisabled();
     await replay(5);
+    await press(compare);
+    await expect(revision).toContainText("最初の差分は1手目");
+    await expect(point).toContainText("反映操作");
+    await expect(point).toContainText("変更前 操作不可");
+    await expect(point).toContainText("変更後 操作可能");
+    await press("次の差分");
+    await expect(point).toContainText("2手目");
+    await expect(button("次の差分")).toBeDisabled();
+    await press("前の差分");
+    await expect(point).toContainText("1手目");
+    await revision.getByText("変更した原文を確認").press("Enter");
+    await expect(revision.locator("code").first()).toContainText("when count > 0");
+    await fits();
     await expect(comparison).toContainText("遅延応答を拒否");
     await fact("状態", "idle");
     for (const replace of [false, true]) {
@@ -139,6 +158,8 @@ export async function check(url) {
       await status('"replace":' + replace);
       await visit("現在は applied", csv, from);
       await replay(replace ? 3 : 2);
+      await press(compare);
+      await expect(revision).toContainText("表示値に差はありません");
       await expect(comparison).toContainText("操作可能 → 操作不可");
       await fact("状態", "applied");
       await fact("受信した候補数", "2件");
@@ -169,7 +190,15 @@ export async function check(url) {
     await replay(1, true);
     await fact("下書き", "空欄");
     await replay(3);
+    await press(compare);
+    await expect(point).toContainText("3手目");
+    await expect(point).toContainText("変更前 空欄");
+    await expect(point).toContainText("変更後 80%");
+    await expect(point).not.toContainText("実効値");
+    await fact("下書き", "空欄");
     await press("50を入力");
+    await expect(point).toHaveCount(0);
+    await expect(revision).not.toContainText("最初の差分");
     await expect(timeline).not.toContainText("一致しました");
     await fact("下書き", "50%");
     await fact("別の行 b / w1", "70%");
@@ -202,6 +231,15 @@ export async function check(url) {
     await expect(comparison).toContainText("変更を拒否");
     await press("最後の手順");
     await replay(9);
+    await press(compare);
+    await expect(point).toContainText("変更前 商品 a の変更を拒否");
+    await expect(point).toContainText("変更後 商品 a の数量を変更");
+    await expect(point).toContainText("商品 a の数量");
+    await expect(page.getByText("商品 a 数量 1", { exact: true })).toBeVisible();
+    await fact("選択した商品", "b");
+    await press("次の差分");
+    await expect(point).toContainText("2手目");
+    await expect(point).not.toContainText("操作結果");
     await expect(timeline.getByRole("list", { name: "記録した操作" }).getByRole("button")).toHaveCount(7);
     await page.getByText("コンパイル元を確認").press("Enter");
     await expect(page.locator("pre").first()).toContainText("screen Catalog");
@@ -232,6 +270,14 @@ export async function checkDiagnostic(url) {
     await page.getByRole("button", { name: "CSV取り込み" }).click();
     await page.getByRole("button", { name: "2件を受信" }).click();
     await expect(page.getByRole("button", { name: "反映を試す" })).toBeEnabled();
+    const compare = page.getByRole("button", { name: "変更前後で全手順を比較" });
+    await compare.click();
+    await expect(page.getByText(/表示値に差はありません/)).toBeVisible();
+    await page.getByRole("button", { name: "週別アサイン" }).click();
+    await expect(page.getByRole("alert")).toContainText("変更後の定義エラー");
+    await expect(compare).toHaveCount(0);
+    await page.getByRole("button", { name: "期間内に戻す" }).click();
+    await expect(page.getByRole("button", { name: "0を入力", exact: true })).toBeEnabled();
     console.log("PASS: compiler diagnostic and partial review");
   } finally {
     await browser.close();

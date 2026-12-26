@@ -1,9 +1,5 @@
+import { Comparison, differences, type Revision, type Observation, type Session, type Step } from "./compare";
 import { useState } from "react";
-
-type Values = Record<string, string>;
-type Session = { observe: () => Values };
-type Observation = { before: Values; after: Values; result: string };
-type Step<T> = Observation & { label: string; execute: (session: T) => string };
 
 function measure<T extends Session>(session: T, execute: Step<T>["execute"]): Observation {
   const before = session.observe();
@@ -11,12 +7,9 @@ function measure<T extends Session>(session: T, execute: Step<T>["execute"]): Ob
   return { before, result, after: session.observe() };
 }
 
-function changes(before: Values, after: Values) {
-  return Object.keys({ ...before, ...after }).filter((key) => before[key] !== after[key]);
-}
-
 // Commands take the target explicitly. Replay must never act on the live instance.
-export function useScenario<T extends Session>(create: () => T) {
+export function useScenario<I, T extends Session>(ir: I, revision: Revision<I>, factory: (input: I) => T) {
+  const create = () => factory(ir);
   const [session] = useState(create);
   const [steps, setSteps] = useState<Step<T>[]>([]);
   function perform(label: string, execute: Step<T>["execute"]) {
@@ -28,16 +21,21 @@ export function useScenario<T extends Session>(create: () => T) {
     perform,
     last: steps.at(-1)?.result,
     count: steps.length,
-    history: <Timeline create={create} steps={steps} />,
+    history: (
+      <>
+        <Timeline create={create} steps={steps} />
+        <Comparison key={steps.length} revision={revision} original={create} create={factory} steps={steps} />
+      </>
+    ),
   };
 }
 
 function Difference({ before, after }: Pick<Observation, "before" | "after">) {
-  const keys = changes(before, after);
+  const keys = differences(before, after);
   if (!keys.length) return <p>表示値の変化なし</p>;
   return (
     <ul className="changes">
-      {keys.map((key) => (
+      {keys.map(({ key }) => (
         <li key={key}>
           <strong>{key}</strong>{" "}
           <span>
@@ -81,8 +79,8 @@ function Timeline<T extends Session>({ create, steps }: { create: () => T; steps
       }
       if (
         actual.result !== saved.result ||
-        changes(saved.before, actual.before).length ||
-        changes(saved.after, actual.after).length
+        differences(saved.before, actual.before).length ||
+        differences(saved.after, actual.after).length
       ) {
         setReview({
           length: steps.length,
