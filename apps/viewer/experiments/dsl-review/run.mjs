@@ -68,8 +68,9 @@ function candidate(base, expected, from, to, description, dir) {
   return { ...compiled, description };
 }
 
+const scaling = process.argv.includes("--scale");
 const checking = process.argv.includes("--check");
-const external = checking ? undefined : process.env.SCREEN_REVIEW_AFTER;
+const external = checking || scaling ? undefined : process.env.SCREEN_REVIEW_AFTER;
 if (checking && process.env.SCREEN_REVIEW_AFTER) console.log("--check は組み込みの変更例を検査します。");
 function prepare() {
   const document = readFileSync(
@@ -131,7 +132,22 @@ async function serve(data, outDir = resolve(root, "dist")) {
   return preview(options);
 }
 
-if (checking) {
+if (scaling) {
+  const { measure } = await import("./benchmark.mjs");
+  const dir = mkdtempSync(resolve(tmpdir(), "screen-scale-"));
+  try {
+    const options = { ...config, mode: "scale", build: { outDir: resolve(dir, "dist"), emptyOutDir: false } };
+    // The regular three-example payload is excluded from the measured bundle.
+    await build({
+      ...options,
+      plugins: [react()],
+      define: { __EXAMPLES__: JSON.stringify({ csv: {}, weekly: {}, catalog: {} }) },
+    });
+    await measure(options, examples, compile, dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+} else if (checking) {
   for (const example of Object.values(examples)) {
     if (example.diagnostic) throw new Error(example.path + ": " + example.diagnostic.message);
   }
