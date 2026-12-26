@@ -1,3 +1,4 @@
+import "../../../experiments/phase7/navigation.node-test.mjs";
 import { notificationDocument } from "../../../examples/pages/notifications/project.mjs";
 import "../../../experiments/admin-migration/notification.node-test.mjs";
 import { notificationRequest } from "../../../examples/pages/notifications/request.mjs";
