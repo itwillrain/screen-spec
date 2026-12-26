@@ -1,3 +1,4 @@
+import { legacyReview } from "./compatibility";
 import { test, expect } from "@playwright/test";
 
 test("画面一覧から概要を開き、操作と定義を往復する", async ({ page }) => {
@@ -25,14 +26,18 @@ test("画面一覧から概要を開き、操作と定義を往復する", async
 
 test("同じ0でも活性の違いが読める。空文字は空欄のまま区別する", async ({ page }) => {
   await page.goto("/?screen=yabane-matrix");
+  const matrix = page.getByRole("region", { name: "週別の稼働率" });
+  const a = matrix.getByLabel("佐藤 2026-12-14の週 稼働率");
+  const b = matrix.getByLabel("鈴木 2026-12-14の週 稼働率");
+  await expect(a).toHaveValue("0");
+  await expect(a).toBeEnabled();
+  await expect(b).toHaveValue("0");
+  await expect(b).toBeDisabled();
+  await expect(matrix.getByLabel("佐藤 2026-12-21の週 稼働率")).toHaveValue("");
+  await page.locator(".fixtures summary").click();
   await expect(page.getByText("佐藤の明示0と鈴木の期間外0を比較")).toBeVisible();
-  const snapshot = page.getByRole("table", { name: "openMatrix の期待値" });
-  await expect(snapshot.getByRole("row").filter({ hasText: "a14" })).toContainText("0編集可");
-  await expect(snapshot.getByRole("row").filter({ hasText: "b14" })).toContainText("0編集不可");
-  await expect(snapshot.getByRole("row").filter({ hasText: "a21" })).toContainText("空欄");
-  await snapshot.getByRole("button", { name: /b14/ }).click();
-  await expect(page.locator(".field-detail")).toContainText("編集不可");
-  await expect(page.locator(".field-detail")).toContainText("未確認");
+  await page.getByRole("button", { name: "b14 の定義" }).first().click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/number b14/);
 });
 
 test("旧リンクで入力制約の値と参照元まで読める", async ({ page }) => {
@@ -48,6 +53,7 @@ test("旧リンクで入力制約の値と参照元まで読める", async ({ pa
 
 test("狭幅で概要を読み、ボタンに必須判定を付けない", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
+  await legacyReview(page);
   await page.goto("/?screen=yabane-exchange");
   const summary = page.getByRole("tabpanel", { name: "概要" });
   await expect(summary).toBeVisible();

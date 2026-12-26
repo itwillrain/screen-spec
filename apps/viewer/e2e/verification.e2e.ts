@@ -1,6 +1,8 @@
+import { legacyReview } from "./compatibility";
 import { expect, test } from "@playwright/test";
 
 test("キーボードで反例を絞り込み、根拠と復帰手順をたどる", async ({ page }) => {
+  await legacyReview(page);
   await page.goto("/?screen=yabane-exchange&tab=states&event=apply");
   const event = page.locator('[data-event-id="apply"]');
   await event.getByRole("button", { name: "この操作を検証" }).press("Enter");
@@ -34,6 +36,7 @@ test("キーボードで反例を絞り込み、根拠と復帰手順をたど�
 
 test("モバイルで操作検証がはみ出さず、記録の読込失敗時に前の結果を消す", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await legacyReview(page);
   await page.goto("/?screen=yabane-exchange&tab=verify&event=apply");
   await page.getByText(/復帰経路・反例の再生/).click();
   await expect(page.getByRole("button", { name: "次の操作" })).toBeVisible();

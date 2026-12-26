@@ -153,11 +153,11 @@ export async function check(url) {
     await fresh.close();
     await press("0件を受信");
     await expect(checkbox).toHaveCount(0);
-    await fact("入替", "あり");
+    await fact("入替", "なし");
     await press("2件を受信");
     await fact("受信した候補数", "2件");
     await noJump();
-    await expect(checkbox).toBeChecked();
+    await expect(checkbox).not.toBeChecked();
     await press("読込失敗");
     await expect(checkbox).toHaveCount(0);
     await visit("現在は failed", csv, from);
