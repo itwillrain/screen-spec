@@ -56,6 +56,14 @@ function runtime(listIr, detailIr) {
   }
 }
 
+async function defaultExample(page) {
+  const summary = page.getByRole("region", { name: "Roleの概要" });
+  await expect(summary.getByRole("heading")).toHaveText("確認者");
+  await expect(summary).toContainText("Role ID未指定");
+  await expect(summary).toContainText("既定の模擬例（R2）");
+  assert.equal(new URL(page.url()).searchParams.get("roleId"), null);
+}
+
 async function graph(page) {
   const image = page.getByRole("img", { name: "画面間遷移図" });
   await expect(image.locator("g.edgeLabel").filter({ hasText: "openRole" })).toBeVisible();
@@ -84,7 +92,7 @@ async function graph(page) {
     edges.map(([from, event, to]) => from + "から " + event + " で " + to + "へ").sort(),
   );
   await links.getByRole("button", { name: /から openRole / }).click();
-  await expect(page.getByRole("region", { name: "Roleの概要" })).toBeVisible();
+  await defaultExample(page);
   console.log("Graph shortcut", page.url(), await page.locator("main h2").first().innerText());
 }
 
@@ -100,24 +108,42 @@ async function review(page, width) {
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       "Page overflow at " + width,
     );
+  const rows = search.getByRole("listitem").getByRole("button");
+  const order = (items) => expect(rows).toHaveText(items.map((row) => row.name + "の詳細"));
+  const reversed = [...roles].reverse();
   await go("role-list");
+  await order(roles);
   await input.fill("あ".repeat(51));
   await button("検索する").click();
   await expect(search.getByRole("alert")).toHaveText("Role名は50文字以内で入力してください。");
-  await expect(search.getByRole("listitem")).toHaveCount(2);
+  await order(roles);
   await input.fill("あ".repeat(50));
   await button("検索する").click();
   await expect(search.getByRole("status")).toContainText("該当なし");
   await expect(search.getByRole("status")).toContainText("初期状態に戻す");
   await expect(input).toBeDisabled();
+  await expect(rows).toHaveCount(0);
+  await expect(button("検索する")).toBeDisabled();
+  await expect(button("並べ替え")).toBeDisabled();
+  await fits();
+  await button("検索をやり直す").press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await order(roles);
+  await input.fill("確認者");
+  await input.press("Enter");
+  await order([roles[1]]);
   await button("初期状態に戻す").click();
   await expect(input).toHaveValue("");
-  for (const row of [...roles].reverse()) {
-    await button("並べ替え").click();
-    await expect(search.getByRole("listitem").first()).toContainText("確認者の詳細");
+  await order(roles);
+  await button("並べ替え").click();
+  await order(reversed);
+  for (const row of reversed) {
     await button(row.name + "の詳細").click();
     await expect(summary.getByRole("heading")).toHaveText(row.name);
     assert.equal(new URL(page.url()).searchParams.get("roleId"), row.id);
+    await expect(summary).toContainText("Role ID指定（" + row.id + "）");
+    await expect(summary).not.toContainText("既定の模擬例");
     await fits();
     await expect(summary).toContainText(row.description);
     await expect(summary).toContainText(
@@ -133,20 +159,36 @@ async function review(page, width) {
       await fits();
     }
     await button("一覧へ戻る").click();
-    await expect(search.getByRole("listitem").first()).toContainText("未割当の詳細");
+    await order(reversed);
+    await button(row.name + "の詳細").press("Enter");
+    await expect(summary.getByRole("heading")).toHaveText(row.name);
+    await page.goBack();
+    await order(reversed);
+    await fits();
   }
+  await button("初期状態に戻す").click();
+  await order(roles);
+  await go("role-detail");
+  await defaultExample(page);
+  await fits();
   if (width === 1280) {
     await go("role-detail&roleId=R2");
+    await expect(summary).toContainText("Role ID指定（R2）");
+    await expect(summary).not.toContainText("既定の模擬例");
     await button(users).click();
     await summary.getByRole("link", { name: "絞り込まずにユーザー一覧を開く" }).click();
     await expect(page.locator("main")).toContainText("ユーザー一覧画面");
     assert.equal(new URL(page.url()).search, "?screen=user-list");
   }
-  await go("role-detail&roleId=unknown");
-  await expect(page.getByRole("alert").filter({ hasText: "指定されたRole" })).toBeVisible();
-  await expect(summary).toHaveCount(0);
-  await page.getByRole("link", { name: "一覧へ戻る" }).click();
-  await expect(search).toBeVisible();
+  for (const invalid of ["unknown", ""]) {
+    await go("role-detail&roleId=" + invalid);
+    await expect(page.getByRole("alert").filter({ hasText: "指定されたRole" })).toBeVisible();
+    await expect(summary).toHaveCount(0);
+    await expect(button(users)).toHaveCount(0);
+    await fits();
+    await page.getByRole("link", { name: "一覧へ戻る" }).click();
+    await order(roles);
+  }
   console.log("PASS Role search, sorted rows, details and unknown ID", width);
 }
 
