@@ -2,13 +2,14 @@ import { expect, test } from "@playwright/test";
 
 test("Role DSL keeps the selected key and the original reference URLs", async ({ page, request }) => {
   const files: string[] = await (await request.get("/specs/manifest.json")).json();
-  expect(files.filter((f) => f.endsWith(".screen.yaml"))).toHaveLength(6);
+  expect(files.filter((f) => f.endsWith(".screen.yaml"))).toHaveLength(5);
   expect(files.filter((f) => f.endsWith(".view.json"))).toEqual([
+    "pages/audit/log.view.json",
     "pages/permissions/role-detail.view.json",
     "pages/permissions/role-list.view.json",
   ]);
   const index = await (await request.get("/specs/dsl/first.json")).json();
-  expect(index.items).toHaveLength(5);
+  expect(index.items).toHaveLength(6);
   await page.goto("/?screen=role-list");
   const input = page.getByRole("textbox", { name: "Role名" });
   await input.fill("あ".repeat(51));

@@ -1033,8 +1033,22 @@ test("audit DSL sends the OpenAPI query, updates the table and permits retry", a
   const { createCompiledRuntime } = await import("@screen-spec/core/runtime");
   const ir = JSON.parse(cli(["compile", file, ...options]).stdout);
   const { parseYaml } = await import("@screen-spec/core");
-  const { screen } = parseYaml(readFileSync("examples/pages/audit/log.screen.yaml", "utf8"));
-  assert.deepEqual(auditDocument(ir).screen, screen);
+  const { screen } = auditDocument(ir);
+  assert.equal(screen.fields.dateFrom.type, "date");
+  assert.equal(screen.design.images[0].mappings.length, 8);
+  assert.deepEqual(Object.keys(screen.ui).sort(), [
+    "adminSidebar",
+    "appFooter",
+    "appHeader",
+    "auditPagination",
+    "auditTable",
+  ]);
+  assert.deepEqual(screen.transitions.toUserList, { to: "user-list", trigger: "navigateFromSidebar" });
+  assert.deepEqual(
+    screen.ui.auditTable.bindings["header.value"].value.map((c) => c.key),
+    ["occurredAt", "actor", "action", "target"],
+  );
+  assert.equal(screen.ui.auditTable.bindings["rows.rowKey"].value, "id");
   const binding = screen.apiBindings.listAuditLogs;
   const api = parseYaml(readFileSync(resolve("examples/pages/audit", binding.openapi.specRef), "utf8")).paths[
     "/audit-logs"
@@ -1954,8 +1968,8 @@ test("user list passes the selected ID and user edit respects actor and target i
   assert.equal(page.snapshot().messages.at(-1), "更新しました");
 });
 
-test("publish Role IR and detailed tabs from the same two DSL sources", async () => {
-  const { publishRoles } = await import("../../../apps/viewer/scripts/publish-roles.mjs");
+test("publish admin IR and detailed tabs from the same DSL sources", async () => {
+  const { publishAdmin } = await import("../../../apps/viewer/scripts/publish-admin.mjs");
   const { discoverSpecFiles } = await import("../../../apps/viewer/scripts/copy-specs.mjs");
   const { validateSpec, resolveRefs, analyzeProject } = await import("@screen-spec/core");
   const { resolveDocument, nodeFileLoader } = await import("@screen-spec/core/node");
@@ -1967,20 +1981,20 @@ test("publish Role IR and detailed tabs from the same two DSL sources", async ()
     mkdirSync(out);
     writeFileSync(join(dir, "manifest.json"), "[]");
     const items = [];
-    publishRoles(out, items);
+    publishAdmin(out, items);
     const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
     assert.deepEqual(
       items.map((i) => i.id),
-      ["role-list", "role-detail"],
+      ["role-list", "role-detail", "audit-log"],
     );
-    assert.equal(manifest.length, 2);
+    assert.equal(manifest.length, 3);
     const docs = await Promise.all(
       discoverSpecFiles(resolve("examples")).screens.map((file) =>
         resolveDocument(resolve("examples", file)),
       ),
     );
     for (const item of items) {
-      const file = "pages/permissions/" + item.id;
+      const file = item.id === "audit-log" ? "pages/audit/log" : "pages/permissions/" + item.id;
       assert.ok(!existsSync("examples/" + file + ".screen.yaml"));
       assert.ok(manifest.includes(file + ".view.json"));
       const raw = readFileSync(join(dir, file + ".view.json"), "utf8");
@@ -1993,7 +2007,7 @@ test("publish Role IR and detailed tabs from the same two DSL sources", async ()
       assert.equal(screen.id, item.id);
       if (item.id === "role-list")
         assert.equal(screen.fields.keyword.validations[0].message, "Role名は50文字以内で入力してください");
-      else {
+      else if (item.id === "role-detail") {
         assert.equal(screen.fields.showUsersButton.visibleWhen, "fields.userCount > 0");
         assert.equal(screen.fields.showUsersButton.enabledWhen, "fields.userCount > 0");
       }
@@ -2007,10 +2021,7 @@ test("publish Role IR and detailed tabs from the same two DSL sources", async ()
     }
     const documents = docs.map(({ screen }) => ({ id: screen.id, screen }));
     assert.equal(documents.length, 8);
-    assert.deepEqual(
-      analyzeProject(documents).filter((d) => d.severity === "error"),
-      [],
-    );
+    assert.deepEqual(analyzeProject(documents), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

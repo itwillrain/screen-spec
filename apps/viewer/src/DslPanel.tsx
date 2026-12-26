@@ -1,6 +1,7 @@
 import { generateTestItems, type ProjectTestData } from "@screen-spec/core";
 import { prepareButtonObservation, toViewerIr } from "@screen-spec/core/runtime";
 import { memo, useMemo, useState, useLayoutEffect } from "react";
+import { AuditReview } from "./AuditReview";
 import { RoleReview } from "./RoleReview";
 import { Matrix } from "./Matrix";
 import { Integrated } from "../experiments/dsl-review/integrated";
@@ -45,6 +46,8 @@ export default function DslPanel({ screen, documents }: { screen: DslScreen; doc
       {warning && location.hash !== "#main-content" && <p role="alert">{warning}</p>}
       {screen.kind === "observation" ? (
         <Observation key={reset} screen={screen} />
+      ) : screen.kind === "audit" ? (
+        <AuditReview key={reset} ir={screen.ir} />
       ) : screen.kind === "role" ? (
         <RoleReview key={screen.id + reset} ir={screen.ir} />
       ) : screen.kind === "matrix" ? (

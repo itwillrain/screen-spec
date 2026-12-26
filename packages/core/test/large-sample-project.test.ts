@@ -1,4 +1,4 @@
-// Role assertions run against the published compiler output in screen.e2e.mjs.
+// Role and audit assertions run against the published compiler output in screen.e2e.mjs.
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,6 @@ import { resolveDocument } from "../src/node.js";
 
 const examples = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../examples");
 const screens = [
-  "pages/audit/log.screen.yaml",
   "pages/notifications/detail.screen.yaml",
   "pages/notifications/edit.screen.yaml",
   "pages/notifications/list.screen.yaml",
@@ -16,7 +15,7 @@ const screens = [
 ];
 
 describe("large sample project", () => {
-  it("resolves every cross-screen transition inside the workspace", async () => {
+  it("reports the audit link when the compiled screens are missing", async () => {
     const documents = await Promise.all(
       screens.map(async (path) => {
         const document = (await resolveDocument(resolve(examples, path))) as { screen?: { id: string } };
@@ -24,6 +23,13 @@ describe("large sample project", () => {
       }),
     );
 
-    expect(analyzeProject(documents).filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
+    // The CLI suite resolves the actual compiled document and all eight screens together.
+    expect(analyzeProject(documents)).toEqual([
+      expect.objectContaining({
+        code: "unknown-screen-ref",
+        where: "user-list",
+        message: expect.stringContaining('"audit-log"'),
+      }),
+    ]);
   });
 });

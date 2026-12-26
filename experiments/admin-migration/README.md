@@ -30,3 +30,9 @@ roles.mjs は移行試験専用。遷移情報を未取得（unavailable）、�
 Role 2画面は examples/pages/permissions/*.screen が操作の正本。contracts.tsv と共にコンパイルし、project.mjs が共通表・API・遷移を接続する。画像・配置・説明は *.design.json、列・行キー・条件・応答の割り当てはIRから取得。旧画面YAMLの読み込みなしで動作する。Viewer の *.view.json はビルド生成物。変更はDSLまたはデザイン元に加える。
 
 ?screen=role-list で検索・並べ替え・選択、?screen=role-detail&roleId=R2 で模擬応答を確認する。ID省略時はR2。未割当のR1は利用者0人。空結果は初期状態に戻して再検索する。Users APIの3値に任意のRole IDを変換する規則が未定のため、利用者一覧は明示的に絞り込みなしで開く。
+
+## 監査ログ
+
+公開用の管理画面は examples/pages/compile.mjs に登録する。監査ログは audit/log.screen と contracts.tsv をコンパイルし、audit/project.mjs で OpenAPI の dateFrom（date）と共通UIを解決する。開始日はDSLでは文字列。Viewerは日付入力で受け付け、空欄を指定なしとして扱う。API側の形式変更、検索引数の取り違えは生成時にエラーになる。
+
+?screen=audit-log では模擬データ22件を20件ずつ表示する。日時で並べ替え、2ページ目のまま失敗させて表示が残ること、再検索で先頭に戻ること、該当なし、ユーザー一覧への移動を確認できる。管理画面の詳細JSONは生成物で、旧画面YAMLは不要。CLIの横断検査は生成した3画面と残る5画面を合わせて検査する。
