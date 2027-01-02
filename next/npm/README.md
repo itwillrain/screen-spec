@@ -36,3 +36,19 @@ npx screen-spec-web --project my-project --storage sqlite --port 4318
 画像登録・項目定義・イベント・模擬レビュー・承認版HTMLの出力を試せます。Figmaプラグインは試験版です。チーム共有、実際の承認権限、バックアップ、設計書のGit同期は未対応です。
 
 [GitHub](https://github.com/afterrainworks/screen-spec) · [不具合報告](https://github.com/afterrainworks/screen-spec/issues)
+
+## Git で共有するファイル保存（#412）
+
+`--help` に `files` がある版が対象です。利用側の package.json の scripts に次の1行を追加し、依存バージョンと lockfile を固定します。
+
+```json
+"spec": "screen-spec-web --storage files --dir docs/screen-spec --project my-project"
+```
+
+1. 初回は作業ディレクトリ配下の空または未作成の専用フォルダを指定して `pnpm spec` を実行します。既存資料があれば `docs/screen-spec/ledger` など別の場所を選びます。絶対パス、親参照、シンボリックリンクは使えません。
+2. http://127.0.0.1:4317/ で「ファイル保存」を確認し、画面を作成して編集します。保存が完了したら停止し、`project.json`（初期化時の案件名と形式番号）、`screens/<画面ID>.json`（下書き・承認版・枠）、`images/<画像キー>.png` を一緒にレビューし、コミットします。画像は差し替えても旧版を残します。未使用画像を含め機密情報がないことを確認してください。
+3. 別の clone では `pnpm install --frozen-lockfile`、`pnpm spec` の順で同じ台帳を開きます。案件名は project.json を優先します。ブラウザ・SQLite の既存データを自動で取り込むことはありません。今回の版には移行コマンドはありません。
+
+外部変更と競合した場合は保存を停止します。未保存の入力を退避してから、Git の差分と最新ファイルを確認してください。破損した場合はサーバーを停止し、JSON と参照先の画像を整合する版に戻します。異常終了で `.write-lock` や一時ファイルが残ったときは全プロセスの停止と退避を確認して取り除きます。
+
+信頼できるローカル作業ツリー用です。起動中に別ツールでディレクトリを差し替えたり、Git の切替・マージを実行したりしないでください。書き込み直前に再照合しますが、ロックを無視する外部プロセスと同時に書き込む用途には対応しません。Git 操作・静的配信・共同編集は行いません。

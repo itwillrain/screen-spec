@@ -1,5 +1,5 @@
 import { Workspace, History, useWrites } from "./Workspace";
-import { sqlite, team, account, request } from "./session.mjs";
+import { files, localLabel, localToken, team, account, request } from "./session.mjs";
 import { inspect } from "./contract.mjs";
 import Contract from "./Contract";
 import "./team.css";
@@ -41,7 +41,7 @@ const symbols = [Search, ListFilter, FileText, Plus, SquarePen, CheckCircle2];
 const tabs = ["概要", "項目", "イベント", "レビュー"];
 const projectName = decodeURIComponent(document.querySelector("meta[name=project]").content);
 const refKey =
-  (sqlite ? "screen-spec-sqlite:" : "screen-spec-v1:") +
+  (files ? "screen-spec-files:" : localToken ? "screen-spec-sqlite:" : "screen-spec-v1:") +
   document.querySelector("meta[name=workspace]").content;
 const pad = (n) => String(n).padStart(3, "0");
 function load() {
@@ -476,7 +476,7 @@ function App({ initial }) {
             ) : (
               <>
                 <Check />
-                {team ? "共有保存" : sqlite ? "SQLite保存" : "ブラウザ保存"}
+                {team ? "共有保存" : localToken ? localLabel + "保存" : "ブラウザ保存"}
               </>
             )}
           </span>
@@ -607,7 +607,11 @@ function App({ initial }) {
             </div>
             <footer>
               {matches.length} / {db.length} 画面　·　
-              {team ? "チーム共有" : sqlite ? "先行版　SQLiteに保存" : "先行版　データはこのブラウザに保存"}
+              {team
+                ? "チーム共有"
+                : localToken
+                  ? "先行版　" + localLabel + "に保存"
+                  : "先行版　データはこのブラウザに保存"}
             </footer>
           </>
         ) : (
@@ -871,7 +875,11 @@ function App({ initial }) {
               </section>
             )}
             <footer>
-              {team ? "チーム共有" : sqlite ? "先行版　·　SQLiteに保存" : "先行版　·　このブラウザに保存"}
+              {team
+                ? "チーム共有"
+                : localToken
+                  ? "先行版　·　" + localLabel + "に保存"
+                  : "先行版　·　このブラウザに保存"}
             </footer>
           </>
         )}

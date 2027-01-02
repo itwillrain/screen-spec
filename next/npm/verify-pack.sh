@@ -11,6 +11,7 @@ tar tzf "$file" | LC_ALL=C sort > "$tmp/files"
 diff -u - "$tmp/files" <<'LIST'
 package/README.md
 package/THIRD_PARTY_NOTICES.txt
+package/bin/files.mjs
 package/bin/web.mjs
 package/package.json
 package/web/Screen-Spec-Figma.zip

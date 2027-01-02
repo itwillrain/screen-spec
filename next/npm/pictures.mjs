@@ -26,7 +26,7 @@ export function pending(d) {
 }
 export function store(key, value) {
   if (
-    document.querySelector("meta[name=sqlite]") ||
+    document.querySelector("meta[name=sqlite],meta[name=files]") ||
     document.querySelector("meta[name=workspace]").content === "team"
   ) {
     return import("./session.mjs").then(({ request }) =>

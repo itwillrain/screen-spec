@@ -13,6 +13,7 @@
   },
   "files": [
     "bin/web.mjs",
+    "bin/files.mjs",
     "web/index.html",
     "web/Screen-Spec-Figma.zip",
     "THIRD_PARTY_NOTICES.txt"
@@ -25,7 +26,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test.mjs",
+    "test": "node --test test.mjs files.test.mjs",
     "prepack": "npm run build && npm test"
   },
   "devDependencies": {

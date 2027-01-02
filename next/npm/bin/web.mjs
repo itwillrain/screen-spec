@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { readFileSync, mkdirSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import { openFiles } from "./files.mjs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url));
 const { version } = JSON.parse(read("package.json"));
 const args = process.argv.slice(2);
@@ -12,29 +13,48 @@ if (args.includes("--version")) {
   process.exit(0);
 }
 if (args.includes("--help")) {
-  console.log("screen-spec-web [--port 4317] [--project NAME] [--storage browser|sqlite]");
+  console.log(
+    "screen-spec-web [--port 4317] [--project NAME] [--storage browser|sqlite|files] [--dir docs/screen-spec]",
+  );
   process.exit(0);
 }
-let port = 4317,
+let directory,
+  explicitProject,
+  port = 4317,
   storage = "browser",
   project = basename(process.cwd()) || "local";
 while (args.length) {
   const flag = args.shift(),
     val = args.shift();
   if (flag === "--port" && /^\d+$/.test(val) && +val > 0 && +val <= 65535) port = +val;
-  else if (flag === "--storage" && ["browser", "sqlite"].includes(val)) storage = val;
+  else if (flag === "--storage" && ["browser", "sqlite", "files"].includes(val)) storage = val;
+  else if (flag === "--dir" && val) directory = val;
   else if (flag === "--project" && val?.trim() && !val.startsWith("--") && val.length <= 100)
-    project = val.trim();
+    project = explicitProject = val.trim();
   else {
     console.error("未保存です。引数を確認してください。screen-spec-web --help");
     process.exit(2);
   }
 }
+if ((storage === "files") !== Boolean(directory)) {
+  console.error("--storage files と --dir を一緒に指定してください");
+  process.exit(2);
+}
+let files;
+if (directory) {
+  try {
+    files = openFiles(directory, explicitProject || "Screen Spec");
+    project = files.name;
+  } catch {
+    console.error("台帳を開けません。専用ディレクトリと project.json を確認してください。");
+    process.exit(1);
+  }
+}
 const scope = createHash("sha256")
-  .update(process.cwd() + "\0" + project)
+  .update(process.cwd() + "\0" + project + (directory ? "\0files:" + directory : ""))
   .digest("hex");
 // One file per workspace. No caller-supplied filesystem paths or project IDs.
-async function openLocal() {
+async function openDatabase() {
   const { DatabaseSync } = await import("node:sqlite");
   const dir = join(homedir(), ".screen-spec", "local");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -49,10 +69,17 @@ async function openLocal() {
   const update = db.prepare("UPDATE screens SET rev=rev+1, body=? WHERE id=? AND rev=?");
   const image = db.prepare("SELECT value FROM images WHERE key=?");
   const put = db.prepare("INSERT OR IGNORE INTO images VALUES(?,?)");
+  return { rows, image, put, update, add, current, file, db };
+}
+async function openLocal() {
+  const { rows, image, put, update, add, current, file, db } = files
+    ? { file: directory }
+    : await openDatabase();
   const token = randomUUID();
   async function handle(req, send) {
     const reply = (status, data) => send(status, JSON.stringify(data), "application/json");
-    const fail = (code) => reply(code, { error: "SQLiteに保存できません。" });
+    const fail = (code) =>
+      reply(code, { error: files ? "ファイルに保存できません。" : "SQLiteに保存できません。" });
     if (
       req.headers["x-screen-local"] !== token ||
       (req.headers.origin && req.headers.origin !== "http://" + host + ":" + port)
@@ -63,12 +90,8 @@ async function openLocal() {
       const pictures = pathname === "/api/images";
       if (!pictures && pathname !== "/api/rows") return fail(404);
       if (req.method === "GET") {
-        if (!pictures)
-          return reply(
-            200,
-            rows.all().map((x) => JSON.parse(x.body)),
-          );
-        const found = image.get(searchParams.get("key"));
+        if (!pictures) return reply(200, files ? files.all() : rows.all().map((x) => JSON.parse(x.body)));
+        const found = files ? files.get(searchParams.get("key")) : image.get(searchParams.get("key"));
         return found ? reply(200, found) : fail(404);
       }
       if (req.method !== "PUT" || req.headers["content-type"] !== "application/json") return fail(405);
@@ -88,20 +111,24 @@ async function openLocal() {
           !value.startsWith("data:image/png;base64,")
         )
           return fail(400);
-        if (!put.run(key, value).changes && image.get(key).value !== value) return fail(409);
+        if (files ? !files.put(key, value) : !put.run(key, value).changes && image.get(key).value !== value)
+          return fail(409);
         return reply(200, { key });
       }
       const rev = row?.rev ?? 0;
       if (
         typeof row?.id !== "string" ||
         !/^[A-Z][A-Z0-9_-]{1,19}$/.test(row.id) ||
-        !Number.isSafeInteger(rev) ||
-        rev < 0 ||
+        (!files && (!Number.isSafeInteger(rev) || rev < 0)) ||
         row.d?.id !== row.id ||
         !Array.isArray(row.approved) ||
         !Array.isArray(row.d.fields)
       )
         return fail(400);
+      if (files) {
+        const result = files.save(row);
+        return result.row ? reply(200, result.row) : reply(409, { error: "競合", current: result.current });
+      }
       const next = { ...row, rev: rev + 1 };
       const body = JSON.stringify(next);
       const result = rev ? update.run(body, row.id, rev) : add.run(row.id, body);
@@ -116,7 +143,7 @@ async function openLocal() {
   return { token, handle, file, db };
 }
 let local;
-if (storage === "sqlite") {
+if (storage === "sqlite" || files) {
   try {
     local = await openLocal();
   } catch {
@@ -126,7 +153,10 @@ if (storage === "sqlite") {
 }
 const html = read("web/index.html")
   .toString()
-  .replace("<title>", local ? '<meta name="sqlite" content="' + local.token + '"><title>' : "<title>")
+  .replace(
+    "<title>",
+    local ? '<meta name="' + storage + '" content="' + local.token + '"><title>' : "<title>",
+  )
   .replace("SCREEN_SPEC_PROJECT_KEY", scope)
   .replace("SCREEN_SPEC_PROJECT_NAME", () => encodeURIComponent(project));
 const plugin = read("web/Screen-Spec-Figma.zip");
@@ -163,6 +193,6 @@ server.listen(port, host, () =>
       ":" +
       port +
       "/  " +
-      (local ? "SQLite: " + local.file : "ブラウザ保存"),
+      (local ? (files ? "ファイル保存: " : "SQLite: ") + local.file : "ブラウザ保存"),
   ),
 );
